@@ -101,15 +101,11 @@ export interface ReheatPolicy {
 /** The catch-all's id on every axis; no value may declare it. */
 export const OTHER: AxisValue = '@other'
 
-/**
- * One value on an axis, as a host declares it. Only the id is required: the
- * label defaults to the id, the abbreviation to the label's first two
- * characters.
- */
+/** One value on an axis, as a host declares it. */
 export interface Value {
   /** The value a node's `values` names on this axis. */
   id: AxisValue
-  /** Display name, e.g. "Service". */
+  /** Display name, e.g. "Service". Default: the id. */
   label?: string
   /** A hue for every tier, or a fill and border per theme; absent, the tier picks (palette slot, adjacency-aware on glow). */
   color?: string | ThemedHue | ThemedColor
@@ -119,7 +115,7 @@ export interface Value {
   parent?: AxisValue
   /** Hover text, when the label alone does not identify the value (a file's full path under its basename). */
   tooltip?: string
-  /** One or two characters for a token: a control surface has no room for a name. */
+  /** One or two characters for a token: a control surface has no room for a name. Default: the label's first two characters. */
   abbreviation?: string
   /** 0..1: how far its glow halo and corridor swell. */
   weight?: number
@@ -188,46 +184,17 @@ export interface AxisFilter {
   chipsFor?(values: readonly AxisValue[]): readonly FilterChip[]
 }
 
-/** An axis's filter with every policy filled in. */
-export interface ResolvedFilter {
-  /** What an empty choice means. */
-  readonly emptyMeans: 'all' | 'none'
-  /** How a focus widens the axis. */
-  readonly widens: 'always' | 'whenActive'
-  /** Whether a change keeps the camera. */
-  readonly keepCamera: boolean
-  /** How the bar draws the chips. */
-  readonly presentation: 'chip' | 'tag'
-  /** The values chosen when the view first opens. */
-  initialChosen(values: readonly AxisValue[]): readonly AxisValue[]
-  /** The host's chips, or undefined for one per value. */
-  chipsFor?(values: readonly AxisValue[]): readonly FilterChip[]
-}
+/** An axis's filter with every policy but `chipsFor` filled in. */
+export type ResolvedFilter = Readonly<Required<Omit<AxisFilter, 'chipsFor'>>> & Pick<AxisFilter, 'chipsFor'>
 
-/** A value with every name filled in — what `ResolvedAxis.value` answers. */
-export interface ResolvedValue {
-  /** The value. */
-  readonly id: AxisValue
-  /** From the host's `labels`, else declared, else the id. */
-  readonly label: string
-  /** Declared, else the label's first two characters. */
-  readonly abbreviation: string
-  /** '' for none. */
-  readonly icon: string
+/** A value with every name filled in — what `ResolvedAxis.value` answers; `icon` is '' for none. */
+export interface ResolvedValue extends Readonly<Required<Pick<Value, 'id' | 'label' | 'abbreviation' | 'icon'>>>, Readonly<Pick<Value, 'tooltip' | 'weight'>> {
   /** Its fill and border per theme; undefined where the tier picks. */
   readonly color: ThemedColor | undefined
-  /** Its hover text, if declared. */
-  readonly tooltip: string | undefined
-  /** Its glow weight, if declared. */
-  readonly weight: number | undefined
 }
 
 /** An axis as the taxonomy resolved it — what `Taxonomy.axis` answers. */
-export interface ResolvedAxis {
-  /** The key a node's `values` names it by. */
-  readonly id: AxisId
-  /** Its display name. */
-  readonly label: string
+export interface ResolvedAxis extends Readonly<Pick<Axis, 'id' | 'label'>> {
   /** Every policy filled in; undefined when the axis does not filter. */
   readonly filter: ResolvedFilter | undefined
   /** The value a node sits on: the leaf `values[id]` names, declared or not; OTHER when it names none or a sub-group. */
@@ -354,10 +321,11 @@ export function resolveAxis(axis: Axis, styleOf?: (value: AxisValue) => Resolved
 
 /**
  * A filtering axis as the filter reads it: its policies, `absentMeans` from
- * `emptyMeans`, its names from `labels` then its values, and its chips in its
- * declared order, the rest after them as the graph presents them.
+ * `emptyMeans`, its names from `labels` then its values (on the style axis,
+ * its abbreviations from the style alone), and its chips in its declared
+ * order, the rest after them as the graph presents them.
  */
-export function resolveDescriptor(axis: ResolvedAxis, filter: ResolvedFilter, labels?: AxisLabels): ResolvedAxisDescriptor {
+export function resolveDescriptor(axis: ResolvedAxis, filter: ResolvedFilter, onStyle: boolean, labels?: AxisLabels): ResolvedAxisDescriptor {
   const named = (v: AxisValue) => axis.value(v, labels)
   const order = new Set(axis.valuesOver([]))
   const chipsFor = filter.chipsFor ?? (values => values.map(v => {
@@ -370,7 +338,7 @@ export function resolveDescriptor(axis: ResolvedAxis, filter: ResolvedFilter, la
     label: axis.label,
     absentMeans: filter.emptyMeans === 'none' ? 'hidden' : 'visible',
     labelFor: v => named(v).label,
-    abbreviationFor: v => named(v).abbreviation,
+    abbreviationFor: v => axis.value(v, onStyle ? undefined : labels).abbreviation,
     tooltipFor: v => named(v).tooltip,
     iconFor: v => named(v).icon,
     chipsFor: values => {
@@ -378,7 +346,7 @@ export function resolveDescriptor(axis: ResolvedAxis, filter: ResolvedFilter, la
       return chipsFor([...[...order].filter(v => present.has(v)), ...values.filter(v => !order.has(v))])
     },
   }
-  relabel.set(resolved, next => resolveDescriptor(axis, filter, next))
+  relabel.set(resolved, next => resolveDescriptor(axis, filter, onStyle, next))
   return resolved
 }
 

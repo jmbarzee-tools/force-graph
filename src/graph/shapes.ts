@@ -26,16 +26,13 @@ export interface Band {
 }
 
 /**
- * How one value on the style axis is drawn, sized, and physically weighted,
- * as a host declares it. Only the id is required; the rest is derived from
- * it and from the value's position in the declaration order (top of the
- * hierarchy first):
+ * A value with the style fields: how a leaf of the style axis, or its
+ * catch-all, is drawn, sized and physically weighted. Each field left out is
+ * derived from the value's position among the leaves (top of the hierarchy
+ * first):
  *
- *   - `label`: the id.
- *   - `color`: the palette's hue at the value's position (`PALETTE`); a
- *     declared hue takes a border of its RGB × 0.6 (`pairOf`).
- *   - `abbreviation`: the first two characters of the label.
- *   - `icon`: none.
+ *   - `color`: the palette's hue at that position (`PALETTE`); a declared
+ *     hue takes a border of its RGB × 0.6 (`pairOf`).
  *   - `size.r`: 12; `size.iconSize`: nine tenths of the radius, rounded, at least 9.
  *   - `physics.charge`: −40 × r; `physics.coreRadius`: 4 × r.
  *   - `physics.band.y`: the value's slice of the stack, by position — the
@@ -104,7 +101,7 @@ export interface ValueSpec extends Value {
  * A value spec with every default filled in — what `Taxonomy.styleOf` answers.
  *
  * Reached through the taxonomy, never by key lookup from the engine — a
- * miss has to resolve to the fallback rather than throw, because the
+ * miss has to resolve to the catch-all rather than throw, because the
  * resolution happens per node per frame inside the draw loop where an
  * exception stops the canvas repainting for good.
  */

@@ -74,9 +74,8 @@ export function App() {
 The containment edges from each service to its team are derived from
 `parentId`; the edge between the services is a dependency unless it says
 otherwise, and is classified as `'calls'` because that is the one declared type
-between two services; the style axis is the filter bar's one axis because it
-says `filter`; the filter, the locks, the axes shown, the search, the theme, the
-selection and the tuning are the view's own until the host asks for them.
+between two services; the style axis is the filter bar's one axis; the filter,
+the locks, the axes shown, the search, the theme, the selection and the tuning are the view's own until the host asks for them.
 
 ## The taxonomy
 
@@ -96,12 +95,7 @@ spreading the built object.
   and a `parent`: the sub-group on the same axis it sits under. A node sits
   on the leaf its `values[axis]` names, declared or not; one naming nothing,
   or a sub-group, lands in the catch-all, `OTHER` (`'@other'`), labelled by
-  `other` (default "Other"). `Taxonomy.axis(id)` resolves an axis: `leafOf`
-  a node, `valuesOver` the nodes (the declared values, parents before
-  children, then those the nodes present, then `OTHER` once a node lands
-  in it), a value's `ancestors` and `children`, and its names in `value`,
-  `labels` first. A parent no value is, a value its own ancestor, an id
-  declared twice and a declared `'@other'` are refused.
+  `other` (default "Other"). `Taxonomy.axis(id)` answers `leafOf`, `valuesOver`, `ancestors`, `children` and `value`.
 - **The style axis.** `styleAxis` names the axis every node is styled on.
   Its leaves, in tree order, top of the hierarchy first, are the style
   values, and only they and its `other` take the style fields of a

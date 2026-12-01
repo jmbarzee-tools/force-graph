@@ -51,9 +51,10 @@ describe('labels', () => {
     expect(labelled(taxonomy.axisFor('kind'), labels)!.labelFor('service')).toBe('Svc')
   })
 
-  it('abbreviates from the resolved label, unless the value declares one', () => {
+  it('abbreviates from the resolved label, unless the value declares one or it is a style value', () => {
     expect(labelled(taxonomy.axisFor('login'), labels)!.abbreviationFor('ada')).toBe('Ad')
     expect(labelled(taxonomy.axisFor('repo'), labels)!.abbreviationFor('fg')).toBe('FG')
+    expect(labelled(taxonomy.axisFor('kind'), labels)!.abbreviationFor('service')).toBe(taxonomy.styleOf('service').abbreviation)
   })
 
   it('keeps a chip its value: two values sharing a label stay two chips, and two buckets', () => {

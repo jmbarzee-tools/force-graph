@@ -7,7 +7,7 @@
 //
 // Two properties matter more than the shape itself:
 //
-//   - **Resolution never throws.** A lookup miss returns a declared fallback.
+//   - **Resolution never throws.** A lookup miss returns the declared catch-all.
 //     An unguarded miss is a `TypeError` inside a requestAnimationFrame
 //     callback, which React error boundaries do not cover: the canvas freezes
 //     on its last good frame with no error UI and no console boundary. It
@@ -106,7 +106,7 @@ export interface Taxonomy {
   /**
    * Style, size, physics and summary metadata for a value. Never throws — a
    * value the taxonomy does not declare, and an ABSENT value, both resolve to
-   * the fallback.
+   * the catch-all.
    */
   styleOf(value: AxisValue | undefined): ResolvedValueSpec
 }
@@ -163,17 +163,17 @@ export function engineOf(taxonomy: Taxonomy): TaxonomyEngine {
  * Everything with a sensible default is optional.
  */
 export interface TaxonomySpec {
-  /**
-   * Every axis a node is placed on, filtered by or coloured by, in order.
-   * The style axis's leaves are the style values, top of the hierarchy
-   * first: the order places each one's rest band down the stack when it
-   * declares none, and orders the control surfaces and the hover box's child
-   * counts. Its catch-all is drawn for a value it does not declare and for a
-   * node with none; absent, a grey disc with a question mark that rests
-   * anywhere in the stack, and a label or colour it leaves out is that disc's.
-   */
+  /** Every axis a node is placed on, filtered by or coloured by, in order. */
   axes: readonly Axis[]
-  /** The axis every node's style is read on. */
+  /**
+   * The axis every node's style is read on. Its leaves are the style values,
+   * top of the hierarchy first: the order places each one's rest band down
+   * the stack when it declares none, and orders the control surfaces and the
+   * hover box's child counts. Its catch-all is drawn for a value it does not
+   * declare and for a node with none; absent, a grey disc with a question
+   * mark that rests anywhere in the stack, and a label or colour it leaves
+   * out is that disc's.
+   */
   styleAxis: AxisId
   /** The edge types, in control-panel order. Absent, none: every edge draws untyped in its relation's stroke, and `validateGraph` says so. */
   edgeTypes?: readonly EdgeType[]
@@ -248,7 +248,7 @@ const STYLE_FIELDS = ['size', 'physics', 'whenHidden', 'summaryKind', 'ladder'] 
 
 /**
  * Build the container, refusing an incoherent spec: an axis declared twice
- * or by the group filter's id, a style axis no axis declares, a value
+ * or named `@groups`, a style axis no axis declares, a value
  * declared twice, by the catch-all's id or under a parent that is unknown or
  * its own descendant, a style field off the style axis's leaves and
  * catch-all, a weight outside 0..1, an edge type declared twice, running
@@ -299,6 +299,7 @@ export function createTaxonomy(spec: TaxonomySpec): Taxonomy {
     band(`${where}.physics.band.y`, declared.physics?.band?.y)
   }
   const axisIds = new Set<AxisId>()
+  let styleGroups = new Set<AxisValue | undefined>()
   for (const a of spec.axes) {
     if (axisIds.has(a.id)) problems.push(`axis ${JSON.stringify(a.id)} is declared twice`)
     if (a.id === GROUPS) problems.push(`axis ${JSON.stringify(a.id)} is the group filter's entry; name the axis otherwise`)
@@ -314,6 +315,7 @@ export function createTaxonomy(spec: TaxonomySpec): Taxonomy {
       parentOf.set(v.id, v.parent)
     }
     const groups = new Set(parentOf.values())
+    if (onStyle) styleGroups = groups
     for (const v of a.values ?? []) {
       const at = `${where}.values.${v.id}`
       if (v.parent !== undefined && !ids.has(v.parent)) problems.push(`${at}.parent is ${JSON.stringify(v.parent)}, which ${where} does not declare`)
@@ -332,9 +334,7 @@ export function createTaxonomy(spec: TaxonomySpec): Taxonomy {
   if (!axisIds.has(spec.styleAxis)) problems.push(`styleAxis is ${JSON.stringify(spec.styleAxis)}, which axes does not declare`)
   const style = spec.axes.find(a => a.id === spec.styleAxis)
   const styleSpecs = new Map((style?.values ?? []).map(v => [v.id, v]))
-  const groups = new Set((style?.values ?? []).map(v => v.parent))
-  // The style values are the style axis's leaves, in tree order.
-  const values = treeOrder(style?.values ?? []).filter(v => !groups.has(v))
+  const values = treeOrder(style?.values ?? []).filter(v => !styleGroups.has(v))
   const valueSet = new Set<AxisValue>(values)
   // The custom-property name is the value id in kebab case where that is
   // unique and non-empty; a value whose id kebab-cases to nothing or to
@@ -369,7 +369,7 @@ export function createTaxonomy(spec: TaxonomySpec): Taxonomy {
       if (declared.length === 0) problems.push(`edgeTypes.${e.id}.${end} names no value; name at least one, or leave it out for any`)
       declared.forEach((v, i) => {
         const at = `edgeTypes.${e.id}.${end}${declared.length > 1 ? `[${i}]` : ''} is ${JSON.stringify(v)}`
-        if (groups.has(v)) problems.push(`${at}, a sub-group of the style axis; name its leaves`)
+        if (styleGroups.has(v)) problems.push(`${at}, a sub-group of the style axis; name its leaves`)
         else if (!valueSet.has(v)) problems.push(`${at}, which the style axis does not declare`)
       })
     }
@@ -447,9 +447,9 @@ export function createTaxonomy(spec: TaxonomySpec): Taxonomy {
   values.forEach((v, i) => { specs[v] = resolveValueSpecDefaults(styleSpecs.get(v)!, i, n) })
   // The catch-all rests anywhere in the stack: it is nobody's tier.
   const otherSpec = style!.other ?? DEFAULT_OTHER
-  const fallback = resolveValueSpecDefaults({ id: OTHER, ...otherSpec, label: otherSpec.label ?? DEFAULT_OTHER.label, color: otherSpec.color ?? DEFAULT_OTHER.color }, 0, 1)
+  const catchAll = resolveValueSpecDefaults({ id: OTHER, ...otherSpec, label: otherSpec.label ?? DEFAULT_OTHER.label, color: otherSpec.color ?? DEFAULT_OTHER.color }, 0, 1)
   if (n > 0 && otherSpec.physics?.band?.y === undefined) {
-    fallback.physics.band.y = { min: specs[values[0]].physics.band.y.min, max: specs[values[n - 1]].physics.band.y.max }
+    catchAll.physics.band.y = { min: specs[values[0]].physics.band.y.min, max: specs[values[n - 1]].physics.band.y.max }
   }
   const edgeTypes = declaredEdgeTypes.map(e => resolveEdgeTypeDefaults(e, values))
   const strokeById = new Map(edgeTypes.map(e => [e.id, e.stroke] as const))
@@ -503,12 +503,12 @@ export function createTaxonomy(spec: TaxonomySpec): Taxonomy {
     const label = value ?? '<absent>'
     if (value !== OTHER && !warned.has(label)) {
       warned.add(label)
-      console.warn(
-        `[graph] no style declared for value ${JSON.stringify(label)}; using the fallback. ` +
-        'The graph will render, but this node is drawn with placeholder styling.',
-      )
+      console.warn(styleGroups.has(label)
+        ? `[graph] a node names ${JSON.stringify(label)}, a sub-group of the style axis, not a leaf; drawing it as the catch-all.`
+        : `[graph] no style declared for value ${JSON.stringify(label)}; drawing it as the catch-all. ` +
+          'The graph will render, but this node is drawn with placeholder styling.')
     }
-    return fallback
+    return catchAll
   }
   const { styleAxis } = spec
   const styleValueOf = (subject: StyleSubject): AxisValue | undefined => subject.values[styleAxis]
@@ -516,7 +516,7 @@ export function createTaxonomy(spec: TaxonomySpec): Taxonomy {
     hasOwn(specs, value) ? specs[value].abbreviation : value.slice(0, 2)
   const axes = spec.axes.map(a => resolveAxis(a, a.id === styleAxis ? styleOf : undefined))
   const byId = new Map(axes.map(a => [a.id, a]))
-  const filterAxes = axes.flatMap(a => (a.filter ? [resolveDescriptor(a, a.filter)] : []))
+  const filterAxes = axes.flatMap(a => (a.filter ? [resolveDescriptor(a, a.filter, a.id === styleAxis)] : []))
   const byAxis = new Map(filterAxes.map(d => [d.id, d]))
   const taxonomy: Taxonomy = {
     styleAxis: () => styleAxis,
