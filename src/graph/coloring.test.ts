@@ -13,10 +13,9 @@ const style = (id: string, label: string, light: string, dark: string): ValueSpe
 })
 const taxonomy = createTaxonomy({
   styleAxis: 'kind',
-  values: [style('service', 'Service', '#111111', '#eeeeee'), style('queue', 'Queue', '#222222', '#dddddd'), style('store', 'Store', '#333333', '#cccccc')],
-  filterAxes: [
-    { id: 'kind', emptyMeans: 'all' },
-    { id: 'team', emptyMeans: 'all', labelFor: v => v.toUpperCase(), chipsFor: values => [...values].sort().map(v => ({ id: v, label: v, values: [v] })) },
+  axes: [
+    { id: 'kind', label: 'kind', values: [style('service', 'Service', '#111111', '#eeeeee'), style('queue', 'Queue', '#222222', '#dddddd'), style('store', 'Store', '#333333', '#cccccc')], filter: { emptyMeans: 'all' } },
+    { id: 'team', label: 'team', values: ['blue', 'green', 'red'].map(id => ({ id, label: id.toUpperCase() })), filter: { emptyMeans: 'all', chipsFor: values => [...values].sort().map(v => ({ id: v, label: v, values: [v] })) } },
   ],
 })
 const node = (id: string, values: Record<string, string>, sets: string[] = []): GraphNode => ({ id, name: id, values, payload: { sets } })
@@ -24,7 +23,7 @@ const nodes = [node('a', { kind: 'queue', team: 'red' }, ['x']), node('b', { kin
 const resolve = (coloring: SetColoring, of = nodes) => resolveColoring(coloring, { nodes: of, edges: [] }, taxonomy, [])
 
 describe('resolveColoring by axis', () => {
-  it('defaults the keys to the graph’s values in chip order, labelled by labelFor, each in its slot', () => {
+  it('defaults the keys to the graph’s values in chip order, labelled by their values, each in its slot', () => {
     const { keys, of } = resolve({ by: 'axis', axis: 'team' })
     expect([...keys]).toEqual([
       ['blue', { label: 'BLUE', hue: PALETTE[0] }],

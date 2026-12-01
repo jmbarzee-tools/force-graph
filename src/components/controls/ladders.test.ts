@@ -10,7 +10,7 @@ const style = (id: string, ladder?: string): ValueSpec => ({
   color: { light: { fill: '#000000', border: '#000000' }, dark: { fill: '#ffffff', border: '#ffffff' } },
 })
 // `top` and `bottom` are one ladder with `middle` between them.
-const taxonomy = createTaxonomy({ styleAxis: 'kind', values: [style('top', 'tier'), style('middle'), style('bottom', 'tier')] })
+const taxonomy = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind', values: [style('top', 'tier'), style('middle'), style('bottom', 'tier')] }] })
 const mapping = styleIdentityMapping(taxonomy)
 const all = ['top', 'middle', 'bottom']
 

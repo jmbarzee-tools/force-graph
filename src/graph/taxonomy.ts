@@ -7,7 +7,7 @@
 //
 // Two properties matter more than the shape itself:
 //
-//   - **Resolution never throws.** A lookup miss returns a declared fallback.
+//   - **Resolution never throws.** A lookup miss returns the declared catch-all.
 //     An unguarded miss is a `TypeError` inside a requestAnimationFrame
 //     callback, which React error boundaries do not cover: the canvas freezes
 //     on its last good frame with no error UI and no console boundary. It
@@ -18,8 +18,8 @@
 //     construction.
 
 import type { ReactNode } from 'react'
-import type { AxisDescriptor, AxisId, AxisMapping, AxisMappingSpec, AxisValues, AxisValue, ResolvedAxisDescriptor } from './axis'
-import { createAxisMapping, hasOwn, resolveDescriptor } from './axis'
+import type { Axis, AxisId, AxisMapping, AxisMappingSpec, AxisValues, AxisValue, ResolvedAxis, ResolvedAxisDescriptor } from './axis'
+import { OTHER, createAxisMapping, hasOwn, resolveAxis, resolveDescriptor, treeOrder } from './axis'
 import type { GraphEdge, GraphNode } from './model'
 import type { EdgeType, EdgeTypeId, ValueSpec, ResolvedEdgeType, ResolvedValueSpec } from './shapes'
 import { NEUTRAL_STROKE, edgePairs, endpointValues, resolveEdgeType as resolveEdgeTypeDefaults, resolveValueSpec as resolveValueSpecDefaults } from './shapes'
@@ -75,18 +75,21 @@ export interface Taxonomy {
    * feature composes two.
    */
   styleAxis(): AxisId
-  /** The style axis's display name, for a control that names axes. */
+  /** The style axis's label, for a control that names axes. */
   styleLabel(): string
+  /** Every axis, in declaration order. */
+  axes(): readonly ResolvedAxis[]
+  /** One axis, or undefined when the spec does not declare it. */
+  axis(id: AxisId): ResolvedAxis | undefined
   /**
-   * The axes a filter may operate on, with their per-axis policies,
-   * every default filled in. Host-declared, like the entries: which axes
-   * exist is a domain fact. The engine reads only the policies and never
+   * The axes that declare a `filter`, with their per-axis policies, every
+   * default filled in. The engine reads only the policies and never
    * enumerates the ids.
    */
   filterAxes(): readonly ResolvedAxisDescriptor[]
   /** One axis's policies, or undefined if the host does not declare it. */
   axisFor(axis: AxisId): ResolvedAxisDescriptor | undefined
-  /** Every style value, in declaration order (top of the hierarchy first). */
+  /** Every style value: the style axis's leaves in tree order (top of the hierarchy first). */
   styleValues(): readonly AxisValue[]
   /** Every edge type, in control-panel order, its defaults filled in. */
   edgeTypes(): readonly ResolvedEdgeType[]
@@ -103,7 +106,7 @@ export interface Taxonomy {
   /**
    * Style, size, physics and summary metadata for a value. Never throws — a
    * value the taxonomy does not declare, and an ABSENT value, both resolve to
-   * the fallback.
+   * the catch-all.
    */
   styleOf(value: AxisValue | undefined): ResolvedValueSpec
 }
@@ -155,27 +158,23 @@ export function engineOf(taxonomy: Taxonomy): TaxonomyEngine {
 }
 
 /**
- * What a host declares in order to build an `Taxonomy`: the style axis and
- * its values, the edge types and the rule that classifies an edge, the filter
- * axes. Everything with a sensible default is optional.
+ * What a host declares in order to build an `Taxonomy`: its axes and the
+ * one that styles, the edge types and the rule that classifies an edge.
+ * Everything with a sensible default is optional.
  */
 export interface TaxonomySpec {
-  /** The axis every node's style is read on. */
+  /** Every axis a node is placed on, filtered by or coloured by, in order. */
+  axes: readonly Axis[]
+  /**
+   * The axis every node's style is read on. Its leaves are the style values,
+   * top of the hierarchy first: the order places each one's rest band down
+   * the stack when it declares none, and orders the control surfaces and the
+   * hover box's child counts. Its catch-all is drawn for a value it does not
+   * declare and for a node with none; absent, a grey disc with a question
+   * mark that rests anywhere in the stack, and a label or colour it leaves
+   * out is that disc's.
+   */
   styleAxis: AxisId
-  /** The style axis's display name. Absent, the axis id. */
-  styleLabel?: string
-  /**
-   * The style values, top of the hierarchy first. The order places each
-   * value's rest band down the stack when it declares none, and orders the
-   * control surfaces and the hover box's child counts.
-   */
-  values: readonly ValueSpec[]
-  /**
-   * Drawn for a value the taxonomy does not declare, and for a node with no
-   * value on the style axis. Absent, a grey disc with a question mark that
-   * rests anywhere in the stack; a label or colour left out is that disc's.
-   */
-  fallbackValue?: Omit<ValueSpec, 'id' | 'ladder'>
   /** The edge types, in control-panel order. Absent, none: every edge draws untyped in its relation's stroke, and `validateGraph` says so. */
   edgeTypes?: readonly EdgeType[]
   /**
@@ -188,8 +187,6 @@ export interface TaxonomySpec {
    * cannot tell apart.
    */
   classifyEdge?: (edge: GraphEdge, src: AxisValue | undefined, tgt: AxisValue | undefined, declared: EdgeTypeId | undefined) => EdgeTypeId | null | undefined
-  /** The axes the filter bar offers. Absent, the style axis alone, as an allow-list. */
-  filterAxes?: readonly AxisDescriptor[]
   /**
    * Computed scalars this host adds to the built-ins: each reads node
    * metadata — its own payload included — and the graph's structure, and
@@ -237,35 +234,108 @@ export interface TaxonomySpec {
   collapse?: (kept: GraphEdge, candidate: GraphEdge) => GraphEdge
 }
 
-/** The spec for a value the taxonomy does not declare, when the host declares none. */
-const DEFAULT_FALLBACK: Omit<ValueSpec, 'id' | 'ladder'> = {
-  label: 'Unknown',
+/** The style axis's catch-all when it declares no `other`. */
+const DEFAULT_OTHER: Omit<ValueSpec, 'id' | 'parent' | 'ladder'> = {
+  label: 'Other',
   icon: '?',
   color: { light: { fill: '#CBD5E1', border: '#94A3B8' }, dark: { fill: '#64748B', border: '#94A3B8' } },
   size: { r: 10 },
   summaryKind: 'none',
 }
 
+/** The fields only the style axis's leaves and its catch-all take: a node is drawn by them. */
+const STYLE_FIELDS = ['size', 'physics', 'whenHidden', 'summaryKind', 'ladder'] as const
+
 /**
- * Build the container, refusing an incoherent spec: a value declared twice, an
- * edge type declared twice, running between values nobody declared or naming
- * no value at an end, a ladder id empty or equal to a value's, a filter axis
- * declared twice, a colour no reader can parse, a band whose ends cross, a
- * policy outside its vocabulary, a scalar id already taken, a pair mapping
- * declared twice or whose buckets overlap or hold nothing. Every problem is
- * named at once, by its path in the spec.
+ * Build the container, refusing an incoherent spec: an axis declared twice
+ * or named `@groups`, a style axis no axis declares, a value
+ * declared twice, by the catch-all's id or under a parent that is unknown or
+ * its own descendant, a style field off the style axis's leaves and
+ * catch-all, a weight outside 0..1, an edge type declared twice, running
+ * between values nobody declared or naming no value at an end, a ladder id
+ * empty or equal to a value's, a colour no reader can parse, a band whose
+ * ends cross, a policy outside its vocabulary, a scalar id already taken, a
+ * pair mapping declared twice or whose buckets overlap or hold nothing.
+ * Every problem is named at once, by its path in the spec.
  * To derive a variant, build one from a spec (`createTaxonomy({ ...spec, … })`);
  * spreading the built object copies closures that still read the original's
  * fields.
  */
 export function createTaxonomy(spec: TaxonomySpec): Taxonomy {
   const problems: string[] = []
-  const values = spec.values.map(v => v.id)
-  const valueSet = new Set<AxisValue>()
-  for (const v of values) {
-    if (valueSet.has(v)) problems.push(`style value ${JSON.stringify(v)} is declared twice`)
-    valueSet.add(v)
+  // Every colour must be a form every reader parses without a browser (hex,
+  // rgb() or hsl()); the canvas would otherwise ignore it silently.
+  const colour = (where: string, c: string) => { if (!isSchemeColor(c)) problems.push(`${where} is ${JSON.stringify(c)}, not a hex, rgb() or hsl() colour`) }
+  const band = (where: string, b: { min: number; max: number } | undefined) => {
+    if (b && !(b.min <= b.max)) problems.push(`${where} runs from ${b.min} to ${b.max}; a band's min must not exceed its max`)
   }
+  const checkValue = (where: string, declared: Omit<ValueSpec, 'id'>, styled: boolean) => {
+    const c = declared.color
+    if (typeof c === 'string') colour(`${where}.color`, c)
+    else if (c !== undefined) {
+      for (const theme of ['light', 'dark'] as const) {
+        const t = c[theme]
+        if (typeof t === 'string') colour(`${where}.color.${theme}`, t)
+        else {
+          colour(`${where}.color.${theme}.fill`, t.fill)
+          colour(`${where}.color.${theme}.border`, t.border)
+        }
+      }
+    }
+    if (declared.weight !== undefined && !(declared.weight >= 0 && declared.weight <= 1)) problems.push(`${where}.weight is ${declared.weight}, outside 0..1`)
+    if (!styled) {
+      for (const field of STYLE_FIELDS) {
+        if (declared[field] !== undefined) problems.push(`${where}.${field} is a style field; only the style axis's leaves and its catch-all take one`)
+      }
+      return
+    }
+    if (declared.whenHidden !== undefined && declared.whenHidden !== 'ascend' && declared.whenHidden !== 'splice') {
+      problems.push(`${where}.whenHidden is ${JSON.stringify(declared.whenHidden)}, not 'ascend' or 'splice'`)
+    }
+    if (declared.summaryKind !== undefined && declared.summaryKind !== 'children' && declared.summaryKind !== 'degree' && declared.summaryKind !== 'none') {
+      problems.push(`${where}.summaryKind is ${JSON.stringify(declared.summaryKind)}, not 'children', 'degree' or 'none'`)
+    }
+    band(`${where}.physics.band.x`, declared.physics?.band?.x)
+    band(`${where}.physics.band.y`, declared.physics?.band?.y)
+  }
+  const axisIds = new Set<AxisId>()
+  let styleGroups = new Set<AxisValue | undefined>()
+  for (const a of spec.axes) {
+    if (axisIds.has(a.id)) problems.push(`axis ${JSON.stringify(a.id)} is declared twice`)
+    if (a.id === GROUPS) problems.push(`axis ${JSON.stringify(a.id)} is the group filter's entry; name the axis otherwise`)
+    axisIds.add(a.id)
+    const where = `axes.${a.id}`
+    const onStyle = a.id === spec.styleAxis
+    const ids = new Set<AxisValue>()
+    const parentOf = new Map<AxisValue, AxisValue | undefined>()
+    for (const v of a.values ?? []) {
+      if (ids.has(v.id)) problems.push(`${where}.values.${v.id} is declared twice`)
+      if (v.id === OTHER) problems.push(`${where}.values.${v.id}.id is the catch-all's; declare it as other`)
+      ids.add(v.id)
+      parentOf.set(v.id, v.parent)
+    }
+    const groups = new Set(parentOf.values())
+    if (onStyle) styleGroups = groups
+    for (const v of a.values ?? []) {
+      const at = `${where}.values.${v.id}`
+      if (v.parent !== undefined && !ids.has(v.parent)) problems.push(`${at}.parent is ${JSON.stringify(v.parent)}, which ${where} does not declare`)
+      const path = [v.id]
+      let p = v.parent
+      while (p !== undefined && !path.includes(p)) { path.push(p); p = parentOf.get(p) }
+      if (p === v.id) problems.push(`${at}.parent runs in a cycle (${[...path, p].join(' → ')})`)
+      checkValue(at, v, onStyle && !groups.has(v.id))
+    }
+    if (a.other) checkValue(`${where}.other`, a.other, onStyle)
+    const emptyMeans = a.filter === true ? undefined : a.filter?.emptyMeans
+    if (emptyMeans !== undefined && emptyMeans !== 'all' && emptyMeans !== 'none') {
+      problems.push(`${where}.filter.emptyMeans is ${JSON.stringify(emptyMeans)}, not 'all' or 'none'`)
+    }
+  }
+  if (!axisIds.has(spec.styleAxis)) problems.push(`styleAxis is ${JSON.stringify(spec.styleAxis)}, which axes does not declare`)
+  const style = spec.axes.find(a => a.id === spec.styleAxis)
+  const styleSpecs = new Map((style?.values ?? []).map(v => [v.id, v]))
+  const values = treeOrder(style?.values ?? []).filter(v => !styleGroups.has(v))
+  const valueSet = new Set<AxisValue>(values)
   // The custom-property name is the value id in kebab case where that is
   // unique and non-empty; a value whose id kebab-cases to nothing or to
   // another value's name takes a numbered one, so any string a host's data
@@ -277,36 +347,13 @@ export function createTaxonomy(spec: TaxonomySpec): Taxonomy {
     const kebab = cssSuffix(v)
     suffixOf.set(v, kebab !== '' && suffixCount.get(kebab) === 1 ? kebab : `v${i + 1}`)
   })
-  // Every colour must be a form every reader parses without a browser (hex,
-  // rgb() or hsl()); the canvas would otherwise ignore it silently.
-  const colour = (where: string, c: string) => { if (!isSchemeColor(c)) problems.push(`${where} is ${JSON.stringify(c)}, not a hex, rgb() or hsl() colour`) }
-  const band = (where: string, b: { min: number; max: number } | undefined) => {
-    if (b && !(b.min <= b.max)) problems.push(`${where} runs from ${b.min} to ${b.max}; a band's min must not exceed its max`)
-  }
-  const checkValue = (where: string, declared: Omit<ValueSpec, 'id'>) => {
-    if (declared.color) {
-      for (const theme of ['light', 'dark'] as const) {
-        colour(`${where}.color.${theme}.fill`, declared.color[theme].fill)
-        colour(`${where}.color.${theme}.border`, declared.color[theme].border)
-      }
-    }
-    if (declared.whenHidden !== undefined && declared.whenHidden !== 'ascend' && declared.whenHidden !== 'splice') {
-      problems.push(`${where}.whenHidden is ${JSON.stringify(declared.whenHidden)}, not 'ascend' or 'splice'`)
-    }
-    if (declared.summaryKind !== undefined && declared.summaryKind !== 'children' && declared.summaryKind !== 'degree' && declared.summaryKind !== 'none') {
-      problems.push(`${where}.summaryKind is ${JSON.stringify(declared.summaryKind)}, not 'children', 'degree' or 'none'`)
-    }
-    band(`${where}.physics.band.x`, declared.physics?.band?.x)
-    band(`${where}.physics.band.y`, declared.physics?.band?.y)
-  }
-  for (const v of spec.values) {
-    checkValue(`values.${v.id}`, v)
+  for (const v of values) {
     // A collapsed ladder is a token named by its id, so the id is no value's.
-    if (v.ladder === '') problems.push(`values.${v.id}.ladder is empty; name the ladder, or leave it out`)
-    else if (v.ladder !== undefined && valueSet.has(v.ladder)) problems.push(`values.${v.id}.ladder is ${JSON.stringify(v.ladder)}, a style value's id; name the ladder apart from its values`)
+    const { ladder } = styleSpecs.get(v)!
+    const where = `axes.${spec.styleAxis}.values.${v}.ladder`
+    if (ladder === '') problems.push(`${where} is empty; name the ladder, or leave it out`)
+    else if (ladder !== undefined && valueSet.has(ladder)) problems.push(`${where} is ${JSON.stringify(ladder)}, a style value's id; name the ladder apart from its values`)
   }
-  const fallbackSpec = spec.fallbackValue ?? DEFAULT_FALLBACK
-  checkValue('fallbackValue', fallbackSpec)
   const edgeIds = new Set<EdgeTypeId>()
   const pairKey = (relation: string, a: AxisValue, b: AxisValue) => JSON.stringify(a <= b ? [relation, a, b] : [relation, b, a])
   const byPair = new Map<string, EdgeType[]>()
@@ -321,7 +368,9 @@ export function createTaxonomy(spec: TaxonomySpec): Taxonomy {
       const declared = endpointValues(e[end], values)
       if (declared.length === 0) problems.push(`edgeTypes.${e.id}.${end} names no value; name at least one, or leave it out for any`)
       declared.forEach((v, i) => {
-        if (!valueSet.has(v)) problems.push(`edgeTypes.${e.id}.${end}${declared.length > 1 ? `[${i}]` : ''} is ${JSON.stringify(v)}, which values does not declare`)
+        const at = `edgeTypes.${e.id}.${end}${declared.length > 1 ? `[${i}]` : ''} is ${JSON.stringify(v)}`
+        if (styleGroups.has(v)) problems.push(`${at}, a sub-group of the style axis; name its leaves`)
+        else if (!valueSet.has(v)) problems.push(`${at}, which the style axis does not declare`)
       })
     }
     if (e.relation !== 'containment' && e.relation !== 'dependency') {
@@ -372,16 +421,6 @@ export function createTaxonomy(spec: TaxonomySpec): Taxonomy {
       }
     }
   }
-  const filterAxes = spec.filterAxes ?? [{ id: spec.styleAxis, label: spec.styleLabel ?? spec.styleAxis, emptyMeans: 'none' as const }]
-  const axisIds = new Set<AxisId>()
-  for (const d of filterAxes) {
-    if (axisIds.has(d.id)) problems.push(`filter axis ${JSON.stringify(d.id)} is declared twice`)
-    if (d.id === GROUPS) problems.push(`filter axis ${JSON.stringify(d.id)} is the group filter's entry; name the axis otherwise`)
-    axisIds.add(d.id)
-    if (d.emptyMeans !== 'all' && d.emptyMeans !== 'none') {
-      problems.push(`filterAxes.${d.id}.emptyMeans is ${JSON.stringify(d.emptyMeans)}, not 'all' or 'none'`)
-    }
-  }
   const scalars = [...BUILT_IN_SCALARS, ...(spec.scalars ?? [])].map(resolveScalar)
   const scalarIds = new Set<string>()
   for (const sc of scalars) {
@@ -403,13 +442,14 @@ export function createTaxonomy(spec: TaxonomySpec): Taxonomy {
 
   // Every default filled in once. The specs are one object per value for
   // the life of the container: the draw loop compares them by reference.
-  const n = spec.values.length
+  const n = values.length
   const specs: Record<AxisValue, ResolvedValueSpec> = Object.create(null)
-  spec.values.forEach((v, i) => { specs[v.id] = resolveValueSpecDefaults(v, i, n) })
-  // The fallback rests anywhere in the stack: it is nobody's tier.
-  const fallback = resolveValueSpecDefaults({ id: '', ...fallbackSpec, label: fallbackSpec.label ?? DEFAULT_FALLBACK.label, color: fallbackSpec.color ?? DEFAULT_FALLBACK.color }, 0, 1)
-  if (n > 0 && fallbackSpec.physics?.band?.y === undefined) {
-    fallback.physics.band.y = { min: specs[values[0]].physics.band.y.min, max: specs[values[n - 1]].physics.band.y.max }
+  values.forEach((v, i) => { specs[v] = resolveValueSpecDefaults(styleSpecs.get(v)!, i, n) })
+  // The catch-all rests anywhere in the stack: it is nobody's tier.
+  const otherSpec = style!.other ?? DEFAULT_OTHER
+  const catchAll = resolveValueSpecDefaults({ id: OTHER, ...otherSpec, label: otherSpec.label ?? DEFAULT_OTHER.label, color: otherSpec.color ?? DEFAULT_OTHER.color }, 0, 1)
+  if (n > 0 && otherSpec.physics?.band?.y === undefined) {
+    catchAll.physics.band.y = { min: specs[values[0]].physics.band.y.min, max: specs[values[n - 1]].physics.band.y.max }
   }
   const edgeTypes = declaredEdgeTypes.map(e => resolveEdgeTypeDefaults(e, values))
   const strokeById = new Map(edgeTypes.map(e => [e.id, e.stroke] as const))
@@ -461,32 +501,29 @@ export function createTaxonomy(spec: TaxonomySpec): Taxonomy {
     const spec = value !== undefined && hasOwn(specs, value) ? specs[value] : undefined
     if (spec !== undefined) return spec
     const label = value ?? '<absent>'
-    if (!warned.has(label)) {
+    if (value !== OTHER && !warned.has(label)) {
       warned.add(label)
-      console.warn(
-        `[graph] no style declared for value ${JSON.stringify(label)}; using the fallback. ` +
-        'The graph will render, but this node is drawn with placeholder styling.',
-      )
+      console.warn(styleGroups.has(label)
+        ? `[graph] a node names ${JSON.stringify(label)}, a sub-group of the style axis, not a leaf; drawing it as the catch-all.`
+        : `[graph] no style declared for value ${JSON.stringify(label)}; drawing it as the catch-all. ` +
+          'The graph will render, but this node is drawn with placeholder styling.')
     }
-    return fallback
+    return catchAll
   }
   const { styleAxis } = spec
   const styleValueOf = (subject: StyleSubject): AxisValue | undefined => subject.values[styleAxis]
   const abbreviationFor = (value: AxisValue): string =>
     hasOwn(specs, value) ? specs[value].abbreviation : value.slice(0, 2)
-  const namer = {
-    axis: styleAxis,
-    values,
-    labelFor: (value: AxisValue) => (hasOwn(specs, value) ? specs[value].label : value),
-    abbreviationFor,
-    iconFor: (value: AxisValue) => (hasOwn(specs, value) ? specs[value].icon : ''),
-  }
-  const resolvedAxes = filterAxes.map(d => resolveDescriptor(d, namer))
-  const byAxis = new Map(resolvedAxes.map(d => [d.id, d]))
+  const axes = spec.axes.map(a => resolveAxis(a, a.id === styleAxis ? styleOf : undefined))
+  const byId = new Map(axes.map(a => [a.id, a]))
+  const filterAxes = axes.flatMap(a => (a.filter ? [resolveDescriptor(a, a.filter, a.id === styleAxis)] : []))
+  const byAxis = new Map(filterAxes.map(d => [d.id, d]))
   const taxonomy: Taxonomy = {
     styleAxis: () => styleAxis,
-    styleLabel: () => spec.styleLabel ?? styleAxis,
-    filterAxes: () => resolvedAxes,
+    styleLabel: () => style!.label,
+    axes: () => axes,
+    axis: id => byId.get(id),
+    filterAxes: () => filterAxes,
     axisFor: id => byAxis.get(id),
     styleValues: () => values,
     edgeTypes: () => edgeTypes,

@@ -15,7 +15,7 @@ const spec = (id: string): ValueSpec => ({
 
 describe('springFor', () => {
   const taxonomy = createTaxonomy({
-    styleAxis: 'kind', values: [spec('service'), spec('queue')],
+    styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind', values: [spec('service'), spec('queue')], filter: true }],
     edgeTypes: [{ id: 'calls', relation: 'dependency', sources: 'service', targets: 'service' }],
   })
   const pair = pairTuning(identityMapping(taxonomy.axisFor('kind')!, taxonomy.styleValues()))
@@ -52,7 +52,7 @@ describe('layoutFrame', () => {
   const graph = readableGraph({ nodes, edges: [] })
   // A frame with `scalar` on one axis, over a span about the centre; `b` answers `answer`, the others 0 and 1.
   const frameOn = (axis: 'x' | 'y', scalar: Omit<Scalar, 'id'>) => {
-    const taxonomy = createTaxonomy({ styleAxis: 'kind', values: [], scalars: [{ id: 'rank', ...scalar }] })
+    const taxonomy = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind' }], scalars: [{ id: 'rank', ...scalar }] })
     const key = axis === 'x' ? 'bandX' : 'bandY'
     return layoutFrame(graph, resolvePhysics({ ...defaultParamsFor(taxonomy), [key]: { scalar: 'rank', span: { zero: -100, one: 100 } } }, taxonomy))
   }
@@ -87,7 +87,7 @@ describe('layoutFrame', () => {
   describe('with scalars on both axes', () => {
     const span = { zero: -100, one: 100 }
     const frameOnBoth = (x: Scalar, y: Scalar) => {
-      const taxonomy = createTaxonomy({ styleAxis: 'kind', values: [], scalars: x === y ? [x] : [x, y] })
+      const taxonomy = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind' }], scalars: x === y ? [x] : [x, y] })
       return layoutFrame(graph, resolvePhysics({ ...defaultParamsFor(taxonomy), bandX: { scalar: x.id, span }, bandY: { scalar: y.id, span } }, taxonomy))
     }
     const said = (code: string, scalar: string, nodeId?: string) => ({ code, ...(nodeId && { nodeId }), message: expect.stringContaining(`scalar "${scalar}"`) })

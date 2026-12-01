@@ -15,7 +15,7 @@ import type { Coloring } from '../graph/coloring'
 import type { GraphNode } from '../graph/model'
 import { createTaxonomy } from '../graph/taxonomy'
 
-const taxonomy = createTaxonomy({ styleAxis: 'kind', values: [] })
+const taxonomy = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind' }] })
 
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -88,10 +88,10 @@ const notes = { nodes: ['C', 'C#'].map((note): GraphNode => ({ id: note, name: n
 const byNote: Coloring = { by: 'axis', axis: 'note' }
 
 it("pins a host's stylesheet without a view to the style values' alone", () => {
-  const styled = createTaxonomy({ styleAxis: 'kind', values: [
+  const styled = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind', values: [
     { id: 'teachingLab', label: 'Lab', color: { light: { fill: '#0f766e', border: '#094740' }, dark: { fill: '#2dd4bf', border: '#094740' } } },
     { id: 'office', label: 'Office', color: { light: { fill: '#64748b', border: '#3c4653' }, dark: { fill: '#64748b', border: '#3c4653' } } },
-  ] })
+  ] }] })
   expect(schemeStylesheet(styled, '.dark')).toBe(
     ':root {\n  --gv-node-teaching-lab: #0f766e;\n  --gv-node-teaching-lab-border: #094740;\n  --gv-node-office: #64748b;\n  --gv-node-office-border: #3c4653;\n}\n.dark {\n  --gv-node-teaching-lab: #2dd4bf;\n}',
   )

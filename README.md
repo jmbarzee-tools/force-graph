@@ -33,13 +33,18 @@ import type { Graph, GraphNode } from '@jmbarzee/force-graph'
 import '@jmbarzee/force-graph/styles.css'
 
 const taxonomy = createTaxonomy({
+  axes: [{
+    id: 'kind',
+    label: 'Kind',
+    values: [
+      { id: 'team', label: 'Team', icon: '⌂', summaryKind: 'children',
+        color: { light: { fill: '#475569', border: '#1E293B' }, dark: { fill: '#94A3B8', border: '#475569' } }, size: { r: 18 } },
+      { id: 'service', label: 'Service', icon: '◆',
+        color: { light: { fill: '#0F766E', border: '#134E4A' }, dark: { fill: '#2DD4BF', border: '#0F766E' } } },
+    ],
+    filter: true,
+  }],
   styleAxis: 'kind',
-  values: [
-    { id: 'team', label: 'Team', icon: '⌂', summaryKind: 'children',
-      color: { light: { fill: '#475569', border: '#1E293B' }, dark: { fill: '#94A3B8', border: '#475569' } }, size: { r: 18 } },
-    { id: 'service', label: 'Service', icon: '◆',
-      color: { light: { fill: '#0F766E', border: '#134E4A' }, dark: { fill: '#2DD4BF', border: '#0F766E' } } },
-  ],
   edgeTypes: [
     { id: 'owns', sources: 'service', targets: 'team', relation: 'containment' },
     { id: 'calls', sources: 'service', targets: 'service', relation: 'dependency',
@@ -69,40 +74,48 @@ export function App() {
 The containment edges from each service to its team are derived from
 `parentId`; the edge between the services is a dependency unless it says
 otherwise, and is classified as `'calls'` because that is the one declared type
-between two services; the filter axis is the style axis unless others are
-declared; the filter, the locks, the axes shown, the search, the theme, the
-selection and the tuning are the view's own until the host asks for them.
+between two services; the style axis is the filter bar's one axis; the filter,
+the locks, the axes shown, the search, the theme, the selection and the tuning are the view's own until the host asks for them.
 
 ## The taxonomy
 
 `createTaxonomy(spec: TaxonomySpec): Taxonomy`. An incoherent spec — a value
-declared twice, an edge type between values nobody declares, a colour no reader
-can parse, a band whose ends cross — is refused at construction, loudly. To
-derive a variant, build one from the spec (`createTaxonomy({ ...spec, … })`),
-never by spreading the built object.
+declared twice, a parent cycle, an edge type between values nobody declares, a
+colour no reader can parse, a band whose ends cross — is refused at
+construction, loudly, every problem named by its path. To derive a variant,
+build one from the spec (`createTaxonomy({ ...spec, … })`), never by
+spreading the built object.
 
-- **The style axis and its values.** `styleAxis` names the axis every
-  node is styled on; `values` declares each of its values, top of the hierarchy
-  first.
-  A `ValueSpec` needs only its `id`; everything else has a default, and a
-  value that restates one says nothing:
+- **Axes.** `axes` declares every axis, each an `Axis`: an `id`, a `label`,
+  and optionally its `values`, its catch-all `other` and its `filter`. A
+  `Value` needs only its `id`; it may give a `label` (default the id), an
+  `abbreviation` (default the label's first two characters), an `icon`, a
+  `tooltip`, a `color` (one colour, a hue per theme `{ light, dark }`, or a
+  fill and border per theme; hex, `rgb()` or `hsl()`), a `weight` in 0..1,
+  and a `parent`: the sub-group on the same axis it sits under. A node sits
+  on the leaf its `values[axis]` names, declared or not; one naming nothing,
+  or a sub-group, lands in the catch-all, `OTHER` (`'@other'`), labelled by
+  `other` (default "Other"). `Taxonomy.axis(id)` answers `leafOf`, `valuesOver`, `ancestors`, `children` and `value`.
+- **The style axis.** `styleAxis` names the axis every node is styled on.
+  Its leaves, in tree order, top of the hierarchy first, are the style
+  values, and only they and its `other` take the style fields of a
+  `ValueSpec`; everything has a default, and a value that restates one says
+  nothing:
 
   | field | default |
   |---|---|
-  | `label` | the id |
-  | `color` | the palette's hue at the value's position; declared, a fill and border per theme: hex, `rgb()` or `hsl()` |
-  | `abbreviation` | the label's first two characters |
-  | `icon` | none |
+  | `color` | the palette's hue at the value's position; a hue's border is its RGB × 0.6 |
   | `size.r` / `size.iconSize` | 12 / nine tenths of `r`, rounded, at least 9 |
   | `physics.charge` / `physics.coreRadius` | −40 r / 4 r |
-  | `physics.band.y` | the value's slice of the stack, by its position in the order |
+  | `physics.band.y` | the value's slice of the stack, by its position among the leaves |
   | `physics.band.x` | 0 to 380 (`BAND_FRAME.x`) |
   | `whenHidden` | `'ascend'`: a dependency edge touching a hidden node re-points to its nearest visible ancestor; `'splice'` follows the node's own edges through |
   | `summaryKind` | `'degree'` (`→3 ←2` in the hover box); `'children'` counts what the node contains, above the degree; `'none'` shows neither |
   | `ladder` | none: the value is a rung of no ladder |
 
-  `fallbackValue` draws a value nobody declared; `styleLabel` names the axis
-  in the controls.
+  Its `other` draws a value it does not declare and a node with none
+  (default a grey disc with a question mark); its `label` names it in the
+  controls.
 - **Edge types.** Each `EdgeType` has an `id`, the `sources` and
   `targets` it runs between — a style value, several (the type runs
   between every source value and every target value), or left out for any
@@ -122,28 +135,22 @@ never by spreading the built object.
   spring-control token: each end's first value, `null` for an end left out,
   drawn as a neutral "any". Which type an edge is:
   [Classifying an edge](#classifying-an-edge).
-- **Filter axes.** `filterAxes` defaults to the style axis as an
-  allow-list. Each `AxisDescriptor` is an `id`, a `label` (default the id)
-  and what choosing nothing means: `'none'` (an allow-list: nothing chosen
-  shows nothing) or `'all'` (a narrowing axis: nothing chosen shows
-  everything). The policies follow — a node with no value on the axis
-  (`absentMeans`), how a focus widens it (`widens`: `'always'`, or `'whenActive'`
-  — only while a value is chosen), whether a change keeps the camera
-  (`keepCamera`: a narrowing axis does, an allow-list refits) — and may be
-  overridden. `chipsFor(values)` groups values into chips (default one per
-  value; on the style axis they wear the value's icon; a chip none
-  of whose values the data presents is not offered; a chip's `tint` names a
-  key of the view's fill, and absent, a one-value chip on the axis the fill
-  follows wears its value's key), `order` lists the
-  values `chipsFor` receives first, in its order, the rest after them in
-  first-encounter order (default: the `values` order on the style axis;
-  elsewhere, first encounter alone), `labelFor`,
-  `abbreviationFor`, `iconFor` and `tooltipFor` name and adorn values
-  (defaults: the declared names and icon on the style axis, the value itself
-  and no icon elsewhere, the abbreviation from the label, no tooltip),
-  `initialChosen(values)` is what the first open chooses (default every
-  value on an allow-list, none on a narrowing axis), `presentation` is
-  `'chip'` or `'tag'`.
+- **Filter axes.** An axis filters only when it says `filter`: `true`, or
+  an `AxisFilter` saying what choosing nothing means, `emptyMeans`: `'none'`
+  (the default; an allow-list: nothing chosen shows nothing) or `'all'` (a
+  narrowing axis: nothing chosen shows everything). The policies follow — a
+  node with no value on the axis is hidden on an allow-list and stays on a
+  narrowing axis, how a focus widens it (`widens`: `'always'`, or
+  `'whenActive'` — only while a value is chosen), whether a change keeps the
+  camera (`keepCamera`: a narrowing axis does, an allow-list refits) — and
+  may be overridden. `chipsFor(values)` groups values into chips, the
+  declared values first, in order, the rest in first-encounter order
+  (default one per value, named, adorned and titled by it; a chip none of
+  whose values the data presents is not offered; a chip's `tint` names a key
+  of the view's fill, and absent, a one-value chip on the axis the fill
+  follows wears its value's key), `initialChosen(values)` is what the first
+  open chooses (default every value on an allow-list, none on a narrowing
+  axis), `presentation` is `'chip'` or `'tag'`.
 - **Pair mappings.** `pairMappings` folds an axis's values into fewer
   buckets push and pull may key on — seven node types into "control" and
   "work", say. Each `AxisMappingSpec` has an `id`, a `label`, the `axis` it
@@ -310,7 +317,7 @@ the console. Everything else is optional.
   that arrive with the data: a chip, a control's bucket (and, off the style
   axis, its abbreviation), a colouring's key in the legend and the hover box,
   and a search result's style read a value's label
-  from `labels`, then from the descriptor's `labelFor`, then the value. The
+  from `labels`, then from the value's own `label`, then the value. The
   value stays the filter's key, the chip's identity and what `filterToJSON`
   writes, so two values sharing a name stay two chips. Keep one object until
   a name changes.

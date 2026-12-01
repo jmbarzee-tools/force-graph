@@ -27,7 +27,7 @@ class HostBoundary extends React.Component<{ children?: React.ReactNode; onCatch
 
 const graph: Graph = { nodes: [{ id: 'a', name: 'a', values: {} }, { id: 'b', name: 'b', values: {} }], edges: [] }
 const scored = (answer: number) => createTaxonomy({
-  styleAxis: 'kind', values: [],
+  styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind' }],
   scalars: [{ id: 'rank', compute: g => new Map([...g.nodes].map(n => [n.id, n.id === 'b' ? answer : 0.5])) }],
 })
 

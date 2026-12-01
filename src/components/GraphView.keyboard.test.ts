@@ -30,8 +30,7 @@ beforeEach(() => {
 // axis filters too, so a test can hide a container and keep its child.
 const taxonomy = createTaxonomy({
   styleAxis: 'kind',
-  values: [{ id: 'root', label: 'Tree' }, { id: 'a', label: 'Branch' }, { id: 'b', label: 'Branch' }, { id: 'a1', label: 'Fruit' }, { id: 'z', label: 'Stone' }],
-  filterAxes: [{ id: 'kind', emptyMeans: 'none' }],
+  axes: [{ id: 'kind', label: 'kind', values: [{ id: 'root', label: 'Tree' }, { id: 'a', label: 'Branch' }, { id: 'b', label: 'Branch' }, { id: 'a1', label: 'Fruit' }, { id: 'z', label: 'Stone' }], filter: true }],
 })
 const node = (id: string, name: string, parentId?: string): GraphNode => ({ id, name, parentId, values: { kind: id === 'r' ? 'root' : id } })
 const tree: Graph = { nodes: [node('r', 'Root'), node('b', 'Beta', 'r'), node('a', 'Alpha', 'r'), node('a1', 'Apple', 'a'), node('z', 'Zed')], edges: [] }

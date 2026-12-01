@@ -27,7 +27,7 @@ const graph: Graph = { nodes: ['a', 'b', 'c'].map(kind => ({ id: kind, name: kin
 
 /** Both force tabs over every node, mounted, with `a` and `c` a ladder when `ladder` is given. */
 async function forceTabs(ladder?: string): Promise<HTMLElement> {
-  const taxonomy = createTaxonomy({ styleAxis: 'kind', values: [style('a', ladder), style('b'), style('c', ladder)] })
+  const taxonomy = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind', values: [style('a', ladder), style('b'), style('c', ladder)] }] })
   const nodes = graph.nodes as SimNode[]
   const getNode = (id: string) => nodes.find(n => n.id === id)
   const params = defaultParamsFor(taxonomy)

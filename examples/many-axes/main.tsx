@@ -8,16 +8,22 @@ const VALUES = 30
 
 const taxonomy = createTaxonomy({
   styleAxis: 'kind',
-  values: [{
-    id: 'item',
-    label: 'Item',
-    icon: '•',
-    abbreviation: 'It',
-    color: { light: { fill: '#2563EB', border: '#1E3A8A' }, dark: { fill: '#60A5FA', border: '#1D4ED8' } },
-    size: { r: 8, iconSize: 9 },
-  }],
-  // One axis wears tags, so both presentations are measured.
-  filterAxes: AXES.map((id, k) => ({ id, emptyMeans: 'all', presentation: k === 0 ? 'tag' : 'chip' })),
+  axes: [
+    {
+      id: 'kind',
+      label: 'kind',
+      values: [{
+        id: 'item',
+        label: 'Item',
+        icon: '•',
+        abbreviation: 'It',
+        color: { light: { fill: '#2563EB', border: '#1E3A8A' }, dark: { fill: '#60A5FA', border: '#1D4ED8' } },
+        size: { r: 8, iconSize: 9 },
+      }],
+    },
+    // One axis wears tags, so both presentations are measured.
+    ...AXES.map((id, k) => ({ id, label: id, filter: { emptyMeans: 'all', presentation: k === 0 ? 'tag' : 'chip' } as const })),
+  ],
   // Thirty regions are past the push/pull ceiling; folded into three, they key the pair forces.
   pairMappings: [{
     id: 'thirds',

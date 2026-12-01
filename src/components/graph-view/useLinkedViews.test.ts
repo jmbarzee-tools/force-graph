@@ -14,8 +14,11 @@ beforeEach(() => {
 
 // Two allow-lists; `site` opens without `z`, which only the grown graph has, so a re-seed shows.
 const taxonomy = createTaxonomy({
-  styleAxis: 'kind', values: [],
-  filterAxes: [{ id: 'team', emptyMeans: 'none' }, { id: 'site', emptyMeans: 'none', initialChosen: values => values.filter(v => v !== 'z') }],
+  styleAxis: 'kind', axes: [
+    { id: 'kind', label: 'kind' },
+    { id: 'team', label: 'team', filter: true },
+    { id: 'site', label: 'site', filter: { initialChosen: values => values.filter(v => v !== 'z') } },
+  ],
 })
 const graphOf = (...pairs: [string, string][]): Graph => ({ nodes: pairs.map(([team, site], i): GraphNode => ({ id: `n${i}`, name: team, values: { team, site } })), edges: [] })
 const first = graphOf(['a', 'x'], ['b', 'y'])

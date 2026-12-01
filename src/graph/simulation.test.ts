@@ -9,7 +9,7 @@ import type { Graph, GraphNode } from './model'
 
 const taxonomy = createTaxonomy({
   styleAxis: 'kind',
-  values: [{ id: 'service', label: 'service', color: { light: { fill: '#000000', border: '#000000' }, dark: { fill: '#ffffff', border: '#ffffff' } } }],
+  axes: [{ id: 'kind', label: 'kind', values: [{ id: 'service', label: 'service', color: { light: { fill: '#000000', border: '#000000' }, dark: { fill: '#ffffff', border: '#ffffff' } } }] }],
 })
 const node = (id: string): GraphNode => ({ id, name: id, values: { kind: 'service' } })
 const graph: Graph = {
@@ -82,8 +82,10 @@ describe('a declared pair mapping', () => {
   const kinds = ['scheduler', 'router', 'worker', 'store']
   const declaring = createTaxonomy({
     styleAxis: 'kind',
-    values: kinds.map(id => ({ id, label: id, color: { light: { fill: '#000000', border: '#000000' }, dark: { fill: '#ffffff', border: '#ffffff' } } })),
-    filterAxes: [{ id: 'team', emptyMeans: 'all' }],
+    axes: [
+      { id: 'kind', label: 'kind', values: kinds.map(id => ({ id, label: id, color: { light: { fill: '#000000', border: '#000000' }, dark: { fill: '#ffffff', border: '#ffffff' } } })) },
+      { id: 'team', label: 'team', filter: { emptyMeans: 'all' } },
+    ],
     pairMappings: [{
       id: 'role', label: 'Role', axis: 'kind', buckets: [
         { id: 'control', label: 'Control', abbreviation: 'C', values: ['scheduler', 'router'] },
@@ -107,7 +109,7 @@ describe('a declared pair mapping', () => {
   })
 
   it('keys apart from the view\'s mappings whatever its id', () => {
-    const named = createTaxonomy({ styleAxis: 'kind', values: [], pairMappings: [{ ...engineOf(declaring).pairMappings[0], id: 'kind:identity' }] })
+    const named = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind' }], pairMappings: [{ ...engineOf(declaring).pairMappings[0], id: 'kind:identity' }] })
     const keys = axisOptions(named, byKind).map(o => mappingKey(o.mapping))
     expect(new Set(keys).size).toBe(keys.length)
   })
@@ -122,8 +124,10 @@ describe('a declared pair mapping', () => {
 describe('labelledParams', () => {
   const taxonomy = createTaxonomy({
     styleAxis: 'kind',
-    values: [{ id: 'svc', label: 'Service', color: { light: { fill: '#000000', border: '#000000' }, dark: { fill: '#ffffff', border: '#ffffff' } } }],
-    filterAxes: [{ id: 'login', emptyMeans: 'all' }],
+    axes: [
+      { id: 'kind', label: 'kind', values: [{ id: 'svc', label: 'Service', color: { light: { fill: '#000000', border: '#000000' }, dark: { fill: '#ffffff', border: '#ffffff' } } }] },
+      { id: 'login', label: 'login', filter: { emptyMeans: 'all' } },
+    ],
   })
   const params = { ...defaultParamsFor(taxonomy), bandX: { mapping: identityMapping(taxonomy.axisFor('login')!, ['ada', 'grace']), overrides: new Map() } }
 
@@ -134,11 +138,10 @@ describe('labelledParams', () => {
     expect(named.pair.mapping.buckets.map(b => [b.id, b.label])).toEqual([['svc', 'Backend']])
   })
 
-  it('names a style bucket labels does not name by the style axis\'s labelFor', () => {
+  it('names a style bucket labels does not name by its value\'s label', () => {
     const filtered = createTaxonomy({
       styleAxis: 'kind',
-      values: ['svc', 'db'].map(id => ({ id, label: `${id} style`, color: { light: { fill: '#000000', border: '#000000' }, dark: { fill: '#ffffff', border: '#ffffff' } } })),
-      filterAxes: [{ id: 'kind', emptyMeans: 'none', labelFor: v => (v === 'db' ? 'Database' : `${v} style`) }],
+      axes: [{ id: 'kind', label: 'kind', values: ['svc', 'db'].map(id => ({ id, label: id === 'db' ? 'Database' : `${id} style`, color: { light: { fill: '#000000', border: '#000000' }, dark: { fill: '#ffffff', border: '#ffffff' } } })), filter: true }],
     })
     const named = labelledParams(defaultParamsFor(filtered), filtered, { kind: { svc: 'Service' } })
     expect(named.pair.mapping.buckets.map(b => b.label)).toEqual(['Service', 'Database'])

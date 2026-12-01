@@ -27,7 +27,7 @@ describe('firstLine', () => {
 })
 
 describe('tintOf', () => {
-  const taxonomy = createTaxonomy({ styleAxis: 'kind', values: [{ id: 'svc', label: 'Service' }], filterAxes: [{ id: 'team', emptyMeans: 'all' }, { id: 'site', emptyMeans: 'all' }] })
+  const taxonomy = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind', values: [{ id: 'svc', label: 'Service' }] }, { id: 'team', label: 'team', filter: { emptyMeans: 'all' } }, { id: 'site', label: 'site', filter: { emptyMeans: 'all' } }] })
   const fill = fillOf({ by: 'axis', axis: 'team' }, { nodes: [{ id: 'a', name: 'a', values: { team: 'red', site: 'x' } }], edges: [] }, taxonomy)
   const chip = (values: string[], tint?: string) => ({ id: values.join(), label: values.join(), values, tint })
 
@@ -60,7 +60,7 @@ describe('axesOpenedBy', () => {
   })
 
   // An allow-list axis, whose seed excludes nothing.
-  const taxonomy = createTaxonomy({ styleAxis: 'kind', values: [], filterAxes: [{ id: 'team', emptyMeans: 'none' }] })
+  const taxonomy = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind' }, { id: 'team', label: 'team', filter: true }] })
   const none = new Map([['team', []]])
   const thirty = new Map([['team', Array.from({ length: 30 }, (_, i) => `team ${i}`)]])
 
@@ -83,7 +83,7 @@ describe('FilterBar', () => {
   })
   afterEach(() => { document.body.innerHTML = '' })
 
-  const taxonomy = createTaxonomy({ styleAxis: 'kind', values: [], filterAxes: [{ id: 'team', emptyMeans: 'none' }] })
+  const taxonomy = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind' }, { id: 'team', label: 'team', filter: true }] })
   const values = new Map([['team', ['a', 'b']]])
   const onlyA: FilterState = new Map([['team', new Set(['a'])]])
   type Row = { id: string; name: string; values: { team: string } }
@@ -139,7 +139,7 @@ describe('FilterBar', () => {
   })
 
   it('badges chips with faceted counts: each axis under the other\'s choice', async () => {
-    const faceted = createTaxonomy({ styleAxis: 'kind', values: [], filterAxes: [{ id: 'team', emptyMeans: 'none' }, { id: 'site', emptyMeans: 'all' }] })
+    const faceted = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind' }, { id: 'team', label: 'team', filter: true }, { id: 'site', label: 'site', filter: { emptyMeans: 'all' } }] })
     const graph = { nodes: [['a', 'x'], ['a', 'y'], ['b', 'y']].map(([team, site], i) => ({ id: `${i}`, name: team, values: { team, site } })), edges: [] }
     const host = document.body.appendChild(document.createElement('div'))
     const filter: FilterState = new Map([['team', new Set(['a'])], ['site', new Set(['y'])]])
