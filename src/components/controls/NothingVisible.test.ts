@@ -25,7 +25,7 @@ const style = (id: string): ValueSpec => ({
 })
 const taxonomy = createTaxonomy({
   styleAxis: 'kind',
-  values: [style('parent'), style('child')],
+  axes: [{ id: 'kind', label: 'kind', values: [style('parent'), style('child')], filter: true }],
   edgeTypes: [{ id: 'within', sources: 'child', targets: 'parent', relation: 'containment' }],
 })
 const node = (id: string, kind: string, parentId?: string): GraphNode => ({ id, name: id, values: { kind }, parentId })

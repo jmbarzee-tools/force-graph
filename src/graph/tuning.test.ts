@@ -6,8 +6,10 @@ import { defaultTuningFor, tuningsEqual } from './tuning-internal'
 
 const taxonomy = createTaxonomy({
   styleAxis: 'kind',
-  values: [{ id: 'service', label: 'service', color: { light: { fill: '#000000', border: '#000000' }, dark: { fill: '#ffffff', border: '#ffffff' } } }],
-  filterAxes: [{ id: 'kind', label: 'kind', emptyMeans: 'none' }, { id: 'team', label: 'team', emptyMeans: 'all' }],
+  axes: [
+    { id: 'kind', label: 'kind', values: [{ id: 'service', label: 'service', color: { light: { fill: '#000000', border: '#000000' }, dark: { fill: '#ffffff', border: '#ffffff' } } }], filter: true },
+    { id: 'team', label: 'team', filter: { emptyMeans: 'all' } },
+  ],
   pairMappings: [{ id: 'role', label: 'Role', axis: 'kind', buckets: [{ id: 'all', label: 'All', abbreviation: 'A', values: ['service'] }] }],
 })
 

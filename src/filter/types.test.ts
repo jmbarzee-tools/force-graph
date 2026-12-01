@@ -8,8 +8,11 @@ import { GROUPS, changedAxes, filterFromJSON, filterToJSON, initialFilter, passe
 
 // An allow-list `team` and a narrowing `region`.
 const taxonomy = createTaxonomy({
-  styleAxis: 'kind', values: [],
-  filterAxes: [{ id: 'team', emptyMeans: 'none' }, { id: 'region', emptyMeans: 'all' }],
+  styleAxis: 'kind', axes: [
+    { id: 'kind', label: 'kind' },
+    { id: 'team', label: 'team', filter: true },
+    { id: 'region', label: 'region', filter: { emptyMeans: 'all' } },
+  ],
 })
 const graphOf = (...teams: string[]) => ({ nodes: teams.map((team, i): GraphNode => ({ id: `n${i}`, name: team, values: { team } })) })
 const before = graphOf('a', 'b')

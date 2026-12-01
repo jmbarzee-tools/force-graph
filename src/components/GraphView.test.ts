@@ -61,8 +61,11 @@ beforeEach(() => {
 
 // Two allow-lists; `site` opens without `z`, which only the grown graph has, so a re-seed shows.
 const taxonomy = createTaxonomy({
-  styleAxis: 'kind', values: [],
-  filterAxes: [{ id: 'team', emptyMeans: 'none' }, { id: 'site', emptyMeans: 'none', initialChosen: values => values.filter(v => v !== 'z') }],
+  styleAxis: 'kind', axes: [
+    { id: 'kind', label: 'kind' },
+    { id: 'team', label: 'team', filter: true },
+    { id: 'site', label: 'site', filter: { initialChosen: values => values.filter(v => v !== 'z') } },
+  ],
 })
 const graphOf = (...pairs: [string, string][]): Graph => ({ nodes: pairs.map(([team, site], i): GraphNode => ({ id: `n${i}`, name: team, values: { team, site } })), edges: [] })
 const first = graphOf(['a', 'x'], ['b', 'y'])
@@ -162,7 +165,7 @@ it('reports a group colour it cannot read once, and draws the group from the pal
 it("runs a layout scalar's compute once per edit, for the panel, the overlay and the simulation alike", async () => {
   let computed = 0
   const counted = createTaxonomy({
-    styleAxis: 'kind', values: [],
+    styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind' }],
     scalars: [{ id: 'rank', compute: graph => { computed++; return new Map([...graph.nodes].map((n, i) => [n.id, i])) } }],
   })
   const tuningAt = (gravityY: number) => createTuning({ forces: { bandY: { scalar: 'rank' }, gravityY } }, counted)
@@ -244,11 +247,10 @@ it('reads a new graph as unchanged only when its window, weights and series are'
   warn.mockRestore()
 })
 
-it('names a search result\'s style by labels, then by labelFor, then by the style\'s label', async () => {
+it('names a search result\'s style by labels, then by the style\'s label', async () => {
   const styled = createTaxonomy({
     styleAxis: 'kind',
-    values: ['svc', 'db', 'queue'].map(id => ({ id, label: `${id} style`, color: { light: { fill: '#000000', border: '#000000' }, dark: { fill: '#ffffff', border: '#ffffff' } } })),
-    filterAxes: [{ id: 'kind', emptyMeans: 'none', labelFor: v => (v === 'db' ? 'Database' : `${v} style`) }],
+    axes: [{ id: 'kind', label: 'kind', values: ['svc', 'db', 'queue'].map(id => ({ id, label: id === 'db' ? 'Database' : `${id} style`, color: { light: { fill: '#000000', border: '#000000' }, dark: { fill: '#ffffff', border: '#ffffff' } } })), filter: true }],
   })
   const graph: Graph = { nodes: ['svc', 'db', 'queue'].map((kind, i): GraphNode => ({ id: `n${i}`, name: `match ${kind}`, values: { kind } })), edges: [] }
   const view = await mount({ taxonomy: styled, labels: { kind: { svc: 'Service' } }, search: { query: 'match', active: true }, onSearchChange: () => {} }, graph)
@@ -258,8 +260,10 @@ it('names a search result\'s style by labels, then by labelFor, then by the styl
 describe('coloring.fill', () => {
   // The team chips name a key no fill declares.
   const filled = createTaxonomy({
-    styleAxis: 'kind', values: [{ id: 'svc', label: 'Service' }],
-    filterAxes: [{ id: 'team', emptyMeans: 'all', chipsFor: values => values.map(v => ({ id: v, label: v, values: [v], tint: 'mauve' })) }],
+    styleAxis: 'kind', axes: [
+      { id: 'kind', label: 'kind', values: [{ id: 'svc', label: 'Service' }] },
+      { id: 'team', label: 'team', filter: { emptyMeans: 'all', chipsFor: values => values.map(v => ({ id: v, label: v, values: [v], tint: 'mauve' })) } },
+    ],
   })
   const graph: Graph = { nodes: [{ id: 'n0', name: 'zero', values: { kind: 'svc', team: 'red' } }], edges: [] }
   const byTeam = { fill: { by: 'axis' as const, axis: 'team' } }
@@ -365,7 +369,7 @@ describe('coloring.glow', () => {
   })
 
   it('hides only the toggled value of an emptyMeans all axis that chooses nothing', async () => {
-    const narrowing = createTaxonomy({ styleAxis: 'kind', values: [], filterAxes: [{ id: 'team', emptyMeans: 'all' }] })
+    const narrowing = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind' }, { id: 'team', label: 'team', filter: { emptyMeans: 'all' } }] })
     const view = await mountLegend({ glow: { by: 'axis', axis: 'team' } }, { taxonomy: narrowing, defaultFilter: new Map([['team', new Set<string>()]]) })
     expect(view.last()[1].shown('a')).toBe(true)
     await act(async () => view.last()[1].toggle!('a'))
@@ -411,8 +415,10 @@ it("shows its fallback for a hook's throw, leaves the host's siblings mounted, a
   window.addEventListener('error', quiet)
   onTestFinished(() => { window.removeEventListener('error', quiet); error.mockRestore() })
   const refusing = createTaxonomy({
-    styleAxis: 'kind', values: [],
-    filterAxes: [{ id: 'team', emptyMeans: 'none', initialChosen: () => { throw new Error('seed refused') } }],
+    styleAxis: 'kind', axes: [
+      { id: 'kind', label: 'kind' },
+      { id: 'team', label: 'team', filter: { initialChosen: () => { throw new Error('seed refused') } } },
+    ],
   })
   const ref = React.createRef<GraphViewHandle>()
   const el = document.createElement('div')

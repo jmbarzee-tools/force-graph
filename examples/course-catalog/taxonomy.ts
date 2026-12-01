@@ -4,7 +4,7 @@
 
 import { createTaxonomy, isContainment, payloadNumber, payloadString } from '@jmbarzee/force-graph'
 import type {
-  AxisDescriptor, EdgeType, FilterChip, GraphNode, Highlight, HighlightGraph,
+  Axis, EdgeType, FilterChip, GraphNode, Highlight, HighlightGraph,
   ValueSpec, TaxonomySpec, ReadableGraph, Scalar,
 } from '@jmbarzee/force-graph'
 
@@ -136,7 +136,7 @@ export const EDGE_TYPES: readonly EdgeType[] = [
   },
 ]
 
-// ── Filter axes ─────────────────────────────────────────────────────────────
+// ── Axes ────────────────────────────────────────────────────────────────────
 
 const ENTITY_CHIPS: readonly FilterChip[] = [
   {
@@ -162,19 +162,21 @@ const ENTITY_CHIPS: readonly FilterChip[] = [
   },
 ]
 
-const FILTERS: readonly AxisDescriptor[] = [
+const AXES: readonly Axis[] = [
   {
     id: ENTITY,
-    label: 'Show',
-    // An allow-list: nothing chosen shows nothing. Its names come from the
-    // style axis, which this is; its chips group three values into two.
-    emptyMeans: 'none',
-    chipsFor: values => ENTITY_CHIPS.filter(c => c.values.some(v => values.includes(v))),
-    // Opens on everything but labs. The choice names whole chips: the
-    // Organisation chip covers `faculty` and `department`, so `department`
-    // alone would split it and the library would choose the whole chip anyway,
-    // with a warning.
-    initialChosen: () => ['faculty', 'department', 'course'],
+    label: 'Entity',
+    values: VALUES,
+    // An allow-list, the default: nothing chosen shows nothing. Its chips
+    // group three values into two.
+    filter: {
+      chipsFor: values => ENTITY_CHIPS.filter(c => c.values.some(v => values.includes(v))),
+      // Opens on everything but labs. The choice names whole chips: the
+      // Organisation chip covers `faculty` and `department`, so `department`
+      // alone would split it and the library would choose the whole chip anyway,
+      // with a warning.
+      initialChosen: () => ['faculty', 'department', 'course'],
+    },
   },
   {
     id: CAMPUS,
@@ -182,7 +184,7 @@ const FILTERS: readonly AxisDescriptor[] = [
     // Nothing chosen shows every campus; faculties and departments have none
     // and always show. A narrowing axis, so the policies and the one chip per
     // campus are the defaults.
-    emptyMeans: 'all',
+    filter: { emptyMeans: 'all' },
   },
 ]
 
@@ -244,10 +246,8 @@ function highlight(active: GraphNode, base: Highlight, graph: HighlightGraph): H
 }
 
 export const spec: TaxonomySpec = {
+  axes: AXES,
   styleAxis: ENTITY,
-  styleLabel: 'Entity',
-  values: VALUES,
-  filterAxes: FILTERS,
   edgeTypes: EDGE_TYPES,
   scalars: SCALARS,
   contextLine,

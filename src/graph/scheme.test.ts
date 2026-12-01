@@ -15,8 +15,10 @@ describe('hueOf', () => {
 describe('keyVars', () => {
   const taxonomy = createTaxonomy({
     styleAxis: 'kind',
-    values: [{ id: 'red', label: 'Red', color: { light: { fill: '#111111', border: '#000000' }, dark: { fill: '#eeeeee', border: '#ffffff' } } }],
-    filterAxes: [{ id: 'team', emptyMeans: 'all' }],
+    axes: [
+      { id: 'kind', label: 'kind', values: [{ id: 'red', label: 'Red', color: { light: { fill: '#111111', border: '#000000' }, dark: { fill: '#eeeeee', border: '#ffffff' } } }] },
+      { id: 'team', label: 'team', filter: { emptyMeans: 'all' } },
+    ],
   })
   const graph = { nodes: [{ id: 'a', name: 'a', values: { kind: 'red', team: 'red' } }, { id: 'b', name: 'b', values: { kind: 'red', team: 'blueTeam' } }], edges: [] }
   const fill = fillOf({ by: 'axis', axis: 'team' }, graph, taxonomy)

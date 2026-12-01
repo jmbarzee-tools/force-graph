@@ -11,8 +11,8 @@
 // the engine reads, in which every field is present. `createTaxonomy` turns
 // the one into the other once, so the draw loop never asks "was this given?".
 
-import type { AxisId, AxisValue } from './axis'
-import type { EdgeStroke, ThemedColor } from './scheme'
+import type { AxisId, AxisValue, Value } from './axis'
+import type { EdgeStroke, ThemedColor, ThemedHue } from './scheme'
 import { hueOf, pairOf } from './scheme'
 
 // ── Value specs ─────────────────────────────────────────────────────────────
@@ -32,7 +32,8 @@ export interface Band {
  * hierarchy first):
  *
  *   - `label`: the id.
- *   - `color`: the palette's hue at the value's position (`PALETTE`).
+ *   - `color`: the palette's hue at the value's position (`PALETTE`); a
+ *     declared hue takes a border of its RGB × 0.6 (`pairOf`).
  *   - `abbreviation`: the first two characters of the label.
  *   - `icon`: none.
  *   - `size.r`: 12; `size.iconSize`: nine tenths of the radius, rounded, at least 9.
@@ -45,20 +46,7 @@ export interface Band {
  * A field given overrides its default, field by field — a band's `x` may be
  * declared and its `y` left to the stack.
  */
-export interface ValueSpec {
-  /** The value on the style axis this spec is for. */
-  id: AxisValue
-  /** Display name, e.g. "Service". */
-  label?: string
-  /**
-   * One or two characters for a control token: a control surface renders a
-   * token per value and has no room for a name.
-   */
-  abbreviation?: string
-  /** Single glyph drawn inside the canvas node. */
-  icon?: string
-  /** Fill and border in both themes; the canvas reads `color[theme]`. */
-  color?: ThemedColor
+export interface ValueSpec extends Value {
   /** The node's drawn size. */
   size?: {
     /** Circle radius in world units. Hit-test radius = r + 4. */
@@ -284,6 +272,13 @@ export function stackBand(i: number, n: number): Band {
   return { min: Math.round(centre - half), max: Math.round(centre + half) }
 }
 
+/** A declared colour as a fill and border per theme: a hue's border is `pairOf`'s; absent, the palette's at `slot`. */
+export function themedColor(color: string | ThemedHue | ThemedColor | undefined, slot: number): ThemedColor {
+  return color === undefined || typeof color === 'string' || typeof color.light === 'string'
+    ? pairOf(hueOf(color as string | ThemedHue | undefined, slot))
+    : color as ThemedColor
+}
+
 /**
  * A declared value spec with every default filled in, given its position in the
  * declaration order. Pure: the same inputs give the same object, so the
@@ -295,7 +290,7 @@ export function resolveValueSpec(spec: ValueSpec, i: number, n: number): Resolve
   return {
     ...spec,
     label,
-    color: spec.color ?? pairOf(hueOf(undefined, i)),
+    color: themedColor(spec.color, i),
     abbreviation: spec.abbreviation ?? label.slice(0, 2),
     icon: spec.icon ?? '',
     size: { r, iconSize: spec.size?.iconSize ?? Math.max(9, Math.round(r * 0.9)) },
