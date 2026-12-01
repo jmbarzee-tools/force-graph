@@ -22,7 +22,7 @@ import type { Axis, AxisId, AxisMapping, AxisMappingSpec, AxisValues, AxisValue,
 import { OTHER, createAxisMapping, hasOwn, resolveAxis, resolveDescriptor, treeOrder } from './axis'
 import type { GraphEdge, GraphNode } from './model'
 import type { EdgeType, EdgeTypeId, ValueSpec, ResolvedEdgeType, ResolvedValueSpec } from './shapes'
-import { NEUTRAL_STROKE, edgePairs, endpointValues, resolveEdgeType as resolveEdgeTypeDefaults, resolveValueSpec as resolveValueSpecDefaults, themedColor } from './shapes'
+import { NEUTRAL_STROKE, edgePairs, endpointValues, resolveEdgeType as resolveEdgeTypeDefaults, resolveValueSpec as resolveValueSpecDefaults } from './shapes'
 import type { ResolvedScalar, Scalar } from './scalar'
 import type { EdgeStroke } from './scheme'
 import { cssSuffix, isSchemeColor } from './scheme'
@@ -270,11 +270,16 @@ export function createTaxonomy(spec: TaxonomySpec): Taxonomy {
     if (b && !(b.min <= b.max)) problems.push(`${where} runs from ${b.min} to ${b.max}; a band's min must not exceed its max`)
   }
   const checkValue = (where: string, declared: Omit<ValueSpec, 'id'>, styled: boolean) => {
-    if (declared.color !== undefined) {
-      const color = themedColor(declared.color, 0)
+    const c = declared.color
+    if (typeof c === 'string') colour(`${where}.color`, c)
+    else if (c !== undefined) {
       for (const theme of ['light', 'dark'] as const) {
-        colour(`${where}.color.${theme}.fill`, color[theme].fill)
-        colour(`${where}.color.${theme}.border`, color[theme].border)
+        const t = c[theme]
+        if (typeof t === 'string') colour(`${where}.color.${theme}`, t)
+        else {
+          colour(`${where}.color.${theme}.fill`, t.fill)
+          colour(`${where}.color.${theme}.border`, t.border)
+        }
       }
     }
     if (declared.weight !== undefined && !(declared.weight >= 0 && declared.weight <= 1)) problems.push(`${where}.weight is ${declared.weight}, outside 0..1`)
@@ -363,7 +368,9 @@ export function createTaxonomy(spec: TaxonomySpec): Taxonomy {
       const declared = endpointValues(e[end], values)
       if (declared.length === 0) problems.push(`edgeTypes.${e.id}.${end} names no value; name at least one, or leave it out for any`)
       declared.forEach((v, i) => {
-        if (!valueSet.has(v)) problems.push(`edgeTypes.${e.id}.${end}${declared.length > 1 ? `[${i}]` : ''} is ${JSON.stringify(v)}, which the style axis does not declare`)
+        const at = `edgeTypes.${e.id}.${end}${declared.length > 1 ? `[${i}]` : ''} is ${JSON.stringify(v)}`
+        if (groups.has(v)) problems.push(`${at}, a sub-group of the style axis; name its leaves`)
+        else if (!valueSet.has(v)) problems.push(`${at}, which the style axis does not declare`)
       })
     }
     if (e.relation !== 'containment' && e.relation !== 'dependency') {

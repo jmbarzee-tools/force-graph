@@ -113,6 +113,14 @@ describe('a resolved axis', () => {
     expect(kind.value('mystery').color).toBe(taxonomy.styleOf(OTHER).color)
   })
 
+  it('colours a sub-group on the style axis by its own colour, or none', () => {
+    const nested = createTaxonomy({
+      styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind', values: [{ id: 'coloured', color: '#336699' }, { id: 'plain' }, { id: 'a', parent: 'coloured' }, { id: 'b', parent: 'plain' }] }],
+    }).axis('kind')!
+    expect(nested.value('coloured').color).toEqual(pairOf({ light: '#336699', dark: '#336699' }))
+    expect(nested.value('plain').color).toBeUndefined()
+  })
+
   it('answers a value\'s sub-groups nearest first, and a sub-group\'s children in declaration order', () => {
     expect(team.ancestors('db')).toEqual(['infra', 'ops'])
     expect(team.children('apps')).toEqual(['web', 'api'])

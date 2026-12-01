@@ -238,7 +238,7 @@ export interface ResolvedAxis {
   ancestors(value: AxisValue): readonly AxisValue[]
   /** A sub-group's children in declaration order; [] for anything else. */
   children(value: AxisValue): readonly AxisValue[]
-  /** Its fields, its label from `labels` first, then its own, then its id. An undeclared value has no colour, icon, tooltip or weight; on the style axis `color` is its style colour. */
+  /** Its fields, its label from `labels` first, then its own, then its id. An undeclared value has no colour, icon, tooltip or weight; on the style axis, all but a sub-group take their style colour. */
   value(value: AxisValue, labels?: AxisLabels): ResolvedValue
 }
 
@@ -302,7 +302,7 @@ export function treeOrder(values: readonly Value[]): AxisValue[] {
 export function resolveAxis(axis: Axis, styleOf?: (value: AxisValue) => ResolvedValueSpec): ResolvedAxis {
   const values = axis.values ?? []
   const declared = new Map<AxisValue, Omit<Value, 'id'>>(values.map(v => [v.id, v]))
-  declared.set(OTHER, styleOf?.(OTHER) ?? { label: 'Other', ...axis.other })
+  declared.set(OTHER, styleOf?.(OTHER) ?? { ...axis.other, label: axis.other?.label ?? 'Other' })
   const parentOf = new Map(values.flatMap(v => (v.parent === undefined ? [] : [[v.id, v.parent] as const])))
   const childrenOf = new Map<AxisValue, AxisValue[]>()
   for (const [child, parent] of parentOf) childrenOf.set(parent, [...(childrenOf.get(parent) ?? []), child])
@@ -344,7 +344,7 @@ export function resolveAxis(axis: Axis, styleOf?: (value: AxisValue) => Resolved
         label,
         abbreviation: d?.abbreviation ?? label.slice(0, 2),
         icon: d?.icon ?? '',
-        color: styleOf ? styleOf(value).color : d?.color === undefined ? undefined : themedColor(d.color, 0),
+        color: styleOf && !childrenOf.has(value) ? styleOf(value).color : d?.color === undefined ? undefined : themedColor(d.color, 0),
         tooltip: d?.tooltip,
         weight: d?.weight,
       }

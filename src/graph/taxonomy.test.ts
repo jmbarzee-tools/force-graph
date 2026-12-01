@@ -142,13 +142,22 @@ describe('axes', () => {
     ["a style field on the off-axis catch-all", [{ id: 'team', label: 'Team', other: { whenHidden: 'splice' } }], 'kind', /axes\.team\.other\.whenHidden is a style field/],
     ['a style field on a sub-group', [{ id: 'kind', label: 'kind', values: [{ id: 'g', summaryKind: 'none' }, { id: 'a', parent: 'g' }] }], 'kind', /axes\.kind\.values\.g\.summaryKind is a style field/],
     ['a weight outside 0..1', [team({ id: 'a', weight: 1.5 })], 'kind', /axes\.team\.values\.a\.weight is 1\.5, outside 0\.\.1/],
-    ['a colour no reader parses', [team({ id: 'a', color: 'teal' })], 'kind', /axes\.team\.values\.a\.color\.light\.fill is "teal"/],
-    ["a catch-all's colour no reader parses", [{ id: 'team', label: 'Team', other: { color: { light: '#fff', dark: 'teal' } } }], 'kind', /axes\.team\.other\.color\.dark\.fill is "teal"/],
+    ['a colour no reader parses', [team({ id: 'a', color: 'teal' })], 'kind', /axes\.team\.values\.a\.color is "teal"/],
+    ["a catch-all's colour no reader parses", [{ id: 'team', label: 'Team', other: { color: { light: '#fff', dark: 'teal' } } }], 'kind', /axes\.team\.other\.color\.dark is "teal"/],
+    ['a filter policy outside its vocabulary', [{ id: 'team', label: 'Team', filter: { emptyMeans: 'x' as never } }], 'kind', /axes\.team\.filter\.emptyMeans is "x", not 'all' or 'none'/],
+    ["a catch-all's weight outside 0..1", [{ id: 'team', label: 'Team', other: { weight: 2 } }], 'kind', /axes\.team\.other\.weight is 2, outside 0\.\.1/],
     ['an axis id repeated', [team(), team()], 'kind', /axis "team" is declared twice/],
     ["the group filter's id", [{ id: '@groups', label: 'Groups' }], 'kind', /axis "@groups" is the group filter's entry/],
     ['a style axis no axis is', [team()], 'shape', /styleAxis is "shape", which axes does not declare/],
   ])('refuses %s', (_, extra, styleAxis, message) => {
     expect(() => createTaxonomy({ styleAxis, axes: [...axes, ...extra] })).toThrow(message)
+  })
+
+  it('refuses an edge end naming a style sub-group, and says to name its leaves', () => {
+    expect(() => createTaxonomy({
+      styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind', values: [{ id: 'group' }, { id: 'leaf', parent: 'group' }] }],
+      edgeTypes: [dependency('calls', { sources: 'group' })],
+    })).toThrow(/edgeTypes\.calls\.sources is "group", a sub-group of the style axis; name its leaves/)
   })
 
   it('names every problem at once', () => {
