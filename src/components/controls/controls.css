@@ -1,4 +1,4 @@
-/* Control primitives: Slider + Plot. */
+/* Control primitives: Slider, Plot and the tabs. */
 @layer gv {
 /* ── Control primitives: Slider + Plot ──────────────────────────────────────
    Slider — the one uniform range input (horizontal rows/exp/x-gutter, vertical
@@ -111,5 +111,54 @@
   color: var(--gv-accent);
   background: color-mix(in srgb, var(--gv-accent) var(--gv-accent-tint-active), transparent);
   border-color: color-mix(in srgb, var(--gv-accent) var(--gv-accent-tint-ring), transparent);
+}
+
+/* A panel's tabs, one slot visible at a time. */
+.gv-graph-control-tabs {
+  display: flex;
+  gap: 2px;
+  margin-top: 8px;
+  border-bottom: 1px solid var(--gv-color-border);
+}
+
+.gv-graph-control-tab {
+  flex: 1;
+  padding: 5px 4px;
+  border: none;
+  background: transparent;
+  color: var(--gv-color-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: var(--gv-font-sans);
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+
+.gv-graph-control-tab:hover {
+  color: var(--gv-color-text);
+}
+
+.gv-graph-control-tab.active {
+  color: var(--gv-color-text);
+  border-bottom-color: var(--gv-color-text);
+}
+
+/* Every slot shares the grid's one cell (1 / 1), so the panel sizes to the
+   largest and never resizes on a switch; only the active one is visible. */
+.gv-graph-control-sections {
+  display: grid;
+}
+
+.gv-graph-control-section-slot {
+  grid-area: 1 / 1;
+  visibility: hidden;
+  pointer-events: none;
+  min-width: 0;
+}
+
+.gv-graph-control-section-slot.active {
+  visibility: visible;
+  pointer-events: auto;
 }
 }

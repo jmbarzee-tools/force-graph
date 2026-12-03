@@ -1,0 +1,45 @@
+/* The colour panel: anchored under the bar inside the pane, in the pane's theme.
+   It ends clear of the counts at the pane's foot, and past that its tabs'
+   trees scroll. */
+@layer gv {
+.gv-color-panel {
+  color: var(--gv-color-text);
+  position: absolute;
+  top: calc(var(--gv-toolbar-height, 0px) + 12px);
+  left: 12px;
+  width: 240px;
+  max-height: calc(100% - var(--gv-toolbar-height, 0px) - 12px - 48px);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  z-index: 9;
+  padding: 0 10px 8px;
+  font-family: var(--gv-font-sans);
+  font-size: 12px;
+  background: var(--gv-color-surface);
+  border: 1px solid var(--gv-color-border);
+  border-radius: 8px;
+  box-shadow: var(--gv-panel-shadow);
+}
+.gv-color-panel > .gv-graph-control-sections { min-height: 0; overflow-y: auto; }
+.gv-color-axis { margin: 8px 0 4px; }
+.gv-color-tree, .gv-color-tree ul { list-style: none; margin: 0; padding: 0; }
+.gv-color-tree ul { padding-left: 14px; }
+.gv-color-row { display: flex; align-items: center; gap: 2px; }
+.gv-color-caret {
+  flex: none;
+  width: 14px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--gv-color-text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+.gv-color-item { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 2px 0; cursor: pointer; }
+.gv-color-item input { margin: 0; accent-color: var(--gv-accent); }
+.gv-color-swatch { width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--gv-color-border); flex: none; }
+.gv-color-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gv-color-count { color: var(--gv-color-text-muted); font-variant-numeric: tabular-nums; }
+.gv-color-item.empty .gv-color-label { color: var(--gv-color-text-muted); }
+}

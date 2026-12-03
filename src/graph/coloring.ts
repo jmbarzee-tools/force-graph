@@ -68,10 +68,11 @@ export interface ResolvedColoring {
 /** The body of a node a tier draws neutral; ringless and glowless besides. */
 export const NEUTRAL_FILL: ThemedColor = pairOf(NEUTRAL_STROKE.color)
 
-/** A tier over one graph: every value in `valuesOver` order, each value some node wears, and each coloured node's value. */
+/** A tier over one graph: every value in `valuesOver` order, with its colour whatever its state; those some node wears, with their colours; and each coloured node's value. */
 interface Tier {
   axis: AxisId
   order: readonly AxisValue[]
+  colors: ReadonlyMap<AxisValue, ThemedColor>
   keys: ReadonlyMap<AxisValue, { label: string; color: ThemedColor; weight?: number }>
   of: ReadonlyMap<string, AxisValue>
 }
@@ -124,7 +125,8 @@ function tierOf(tier: TierColoring | undefined, graph: Graph, taxonomy: Taxonomy
     const { label, color, weight } = named.get(v)!
     return worn.has(v) ? [[v, { label, color: color!, weight }] as const] : []
   }))
-  return { axis: axis.id, order, keys, of }
+  const colors = new Map(order.flatMap(v => { const { color } = named.get(v)!; return color ? [[v, color] as const] : [] }))
+  return { axis: axis.id, order, colors, keys, of }
 }
 
 const hueOfFill = (color: ThemedColor): ThemedHue => ({ light: color.light.fill, dark: color.dark.fill })
@@ -216,39 +218,71 @@ export function glowOf(tier: TierColoring | undefined, graph: Graph, taxonomy: T
   return [...resolved.keys].map(([id, { label, color, weight }]) => ({ id, label, nodeIds: members.get(id)!, color: hueOfFill(color), weight }))
 }
 
-/** One key of a colour channel as drawn. */
-export interface ChannelKey {
-  /** The key's value. */
-  id: string
-  /** The key's name, as the chips and the hover box give it. */
+/** One value as a tier draws it. */
+export interface TierRow {
+  /** The value. */
+  id: AxisValue
+  /** Its name, through `labels`. */
   label: string
-  /** The key's colour in the pane's theme. */
+  /** Its own colour on this tier in the pane's theme, whatever its state; neutral for an uncoloured catch-all. */
   color: string
-  /** Whether a visible node wears the key. */
-  visible: boolean
+  /** Visible nodes on it or under it. */
+  count: number
+  /** As the tier reads it: unlisted is `on`, a leaf is never `split`. */
+  state: TierState
+  /** [] for a leaf. */
+  children: readonly TierRow[]
 }
 
-/** Each colour channel's keys as drawn, in slot order; a channel that colours by nothing is absent. */
-export interface ColorChannels {
-  /** The body's fill. */
-  fill?: readonly ChannelKey[]
-  /** The glow. */
-  glow?: readonly ChannelKey[]
-  /** The ring. */
-  ring?: readonly ChannelKey[]
+/** A tier's axis and its values, roots first in `valuesOver` order. */
+export interface TierTree {
+  /** The axis the tier reads. */
+  axis: AxisId
+  /** Its root values, each holding its children. */
+  rows: readonly TierRow[]
 }
 
 /**
- * Each channel's keys as drawn in `theme`, visible while a node of
- * `visibleIds` wears them. The fill is always present; the glow and the ring
- * when given.
+ * Tier `name`'s values as the canvas draws them in `theme`, each counting the
+ * nodes of `visibleIds` on it or under it. Undefined when absent, or on an
+ * axis the taxonomy does not declare.
  */
-export function colorChannels(fill: Fill, glow: readonly GlowSource[] | undefined, ring: ResolvedColoring | null, visibleIds: ReadonlySet<string>, theme: Theme): ColorChannels {
-  const fillWorn = new Set([...visibleIds].flatMap(id => fill.of.get(id) ?? []))
-  const ringWorn = new Set([...visibleIds].flatMap(id => ring?.of.get(id) ?? []))
-  return {
-    fill: [...fill.keys].map(([id, { label, color }]) => ({ id, label, color: color[theme].fill, visible: fillWorn.has(id) })),
-    glow: glow?.map(({ id, label, color, nodeIds }) => ({ id, label, color: color[theme], visible: [...nodeIds].some(n => visibleIds.has(n)) })),
-    ring: ring ? [...ring.keys].map(([id, { label, hue }]) => ({ id, label, color: hue[theme], visible: ringWorn.has(id) })) : undefined,
+export function tierTree(name: keyof Coloring, tier: TierColoring | undefined, graph: Graph, taxonomy: Taxonomy, labels: AxisLabels | undefined, visibleIds: ReadonlySet<string>, theme: Theme): TierTree | undefined {
+  const resolved = tierOf(tier, graph, taxonomy, labels, name === 'glow' ? apart : inOrder)
+  if (!resolved) return undefined
+  const axis = taxonomy.axis(resolved.axis)!
+  const states = tier!.values ?? {}
+  const count = new Map<AxisValue, number>()
+  for (const node of graph.nodes) {
+    if (!visibleIds.has(node.id)) continue
+    const leaf = axis.leafOf(node)
+    for (const v of [leaf, ...axis.ancestors(leaf)]) count.set(v, (count.get(v) ?? 0) + 1)
   }
+  const rowOf = (id: AxisValue): TierRow => {
+    const children = axis.children(id).map(rowOf)
+    const state = hasOwn(states, id) ? states[id] : 'on'
+    return {
+      id,
+      label: axis.value(id, labels).label,
+      color: (resolved.colors.get(id) ?? NEUTRAL_FILL)[theme].fill,
+      count: count.get(id) ?? 0,
+      state: state === 'split' && children.length === 0 ? 'on' : state,
+      children,
+    }
+  }
+  return { axis: resolved.axis, rows: resolved.order.filter(v => axis.ancestors(v).length === 0).map(rowOf) }
+}
+
+/** What a click on a value's box makes its state: a leaf turns off and on, a sub-group runs on, off, split. */
+export function nextState(state: TierState, isGroup: boolean): TierState {
+  if (!isGroup) return state === 'off' ? 'on' : 'off'
+  return state === 'on' ? 'off' : state === 'off' ? 'split' : 'on'
+}
+
+/** `coloring` with one value's state on tier `name`, which it holds: `on` unlists the value, and a tier listing none drops `values`. */
+export function withState(coloring: Coloring, name: keyof Coloring, value: AxisValue, state: TierState): Coloring {
+  const { axis, values = {} } = coloring[name]!
+  const kept = Object.entries(values).filter(([v]) => v !== value)
+  const next = Object.fromEntries(state === 'on' ? kept : [...kept, [value, state]])
+  return { ...coloring, [name]: Object.keys(next).length > 0 ? { axis, values: next } : { axis } }
 }
