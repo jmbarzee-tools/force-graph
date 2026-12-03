@@ -4,8 +4,8 @@
 // forces"), and `tuning.ts` — the public half — calls in by value only, so its
 // declaration reaches none of this.
 
-import type { AxisId, AxisMapping } from './axis'
-import { createAxisMapping, identityMapping } from './axis'
+import type { AxisId } from './axis'
+import { identityMapping } from './axis'
 import { isFiniteNumber, isPlainRecord } from '../json'
 import type { TuningJSON, Tuning, BandAxisJSON } from './tuning'
 import type { NodeScaleParams } from './node-scale'
@@ -17,15 +17,17 @@ import { defaultParamsFor, namerFor, styleIdentityMapping } from './simulation'
 import type { Taxonomy } from './taxonomy'
 import { engineOf } from './taxonomy'
 
-/** The tuning opened: the forces and the node scale. */
+/** The tuning opened: the forces, the node scale, and each path its JSON named that the reader ignored. */
 export interface OpenTuning extends Tuning {
   readonly forces: ForceParams
   readonly nodeScale: NodeScaleParams
+  /** Each ignored path with the value it named, `forces.pair.axis "team"`. */
+  readonly ignored: readonly string[]
 }
 
 /** A tuning from its parts — the one place the brand is asserted: every `Tuning` a host holds was made here. */
-export function makeTuning(forces: ForceParams, nodeScale: NodeScaleParams): OpenTuning {
-  return { forces, nodeScale } as OpenTuning
+export function makeTuning(forces: ForceParams, nodeScale: NodeScaleParams, ignored: readonly string[] = []): OpenTuning {
+  return { forces, nodeScale, ignored } as OpenTuning
 }
 
 /** The tuning opened for the view. Total: every `Tuning` is one `makeTuning` made. */
@@ -55,7 +57,6 @@ export function forcesToJSON(forces: ForceParams): NonNullable<TuningJSON['force
       : { axis: t.mapping.axis, ...(t.overrides.size > 0 ? { overrides: Object.fromEntries(t.overrides) } : {}) }
   const out: NonNullable<TuningJSON['forces']> = {
     pair: {
-      ...(forces.pair.mapping.declared ? { mapping: forces.pair.mapping.id } : { axis: forces.pair.mapping.axis }),
       ...(forces.pair.push.size > 0 ? { push: Object.fromEntries(forces.pair.push) } : {}),
       ...(forces.pair.spring.size > 0 ? { spring: Object.fromEntries(forces.pair.spring) } : {}),
     },
@@ -77,7 +78,9 @@ export class TuningJSONError extends Error {
  * `TuningJSONError` on a part that is not its shape. Strict, it also throws
  * on a field the JSON has no place for, an axis the taxonomy does not declare
  * and a scalar it does not know — a host's own hand; lenient, those pass, as
- * stored data written before a rename must.
+ * stored data written before a rename must. Either way, a push axis or
+ * mapping other than the style axis is ignored with its overrides, and its
+ * path recorded.
  */
 export function readTuning(value: unknown, taxonomy: Taxonomy, strict: boolean): OpenTuning {
   const read = new Reader(taxonomy, strict)
@@ -86,12 +89,15 @@ export function readTuning(value: unknown, taxonomy: Taxonomy, strict: boolean):
   return makeTuning(
     json.forces === undefined ? base.forces : read.forces(json.forces, base.forces),
     json.nodeScale === undefined ? base.nodeScale : read.nodeScale(json.nodeScale, base.nodeScale),
+    read.ignored,
   )
 }
 
 const at = (path: string, key: string) => (path ? `${path}.${key}` : key)
 
 class Reader {
+  readonly ignored: string[] = []
+
   constructor(private readonly taxonomy: Taxonomy, private readonly strict: boolean) {}
 
   fail(path: string, problem: string): never {
@@ -140,19 +146,14 @@ class Reader {
     return identityMapping(namerFor(this.taxonomy, value as AxisId), [])
   }
 
-  /** A host mapping by its id; one the taxonomy does not declare, read leniently, is a mapping of nothing, for the view to retune. */
-  declared(value: unknown, path: string): AxisMapping {
-    if (typeof value !== 'string') this.fail(path, 'not a mapping id')
-    const mapping = engineOf(this.taxonomy).pairMappings.find(m => m.id === value)
-    if (mapping) return mapping
-    if (this.strict) this.fail(path, `no mapping "${value}"`)
-    return { ...createAxisMapping({ id: value, label: value, axis: this.taxonomy.styleAxis(), buckets: [] }), declared: true }
-  }
-
+  /** Push and pull key on the style axis: a pair naming a mapping, or another axis, is ignored with its overrides, which are keyed by that axis's buckets. */
   pair(value: unknown, path: string): PairTuning {
     const json = this.record(value, path, ['axis', 'mapping', 'push', 'spring'])
-    if (json.axis !== undefined && json.mapping !== undefined) this.fail(path, 'names both an axis and a mapping')
-    const mapping = json.mapping === undefined ? this.mapping(json.axis, at(path, 'axis')) : this.declared(json.mapping, at(path, 'mapping'))
+    const named = json.mapping !== undefined ? 'mapping' : json.axis !== undefined && json.axis !== this.taxonomy.styleAxis() ? 'axis' : undefined
+    if (named) {
+      this.ignored.push(`${at(path, named)} ${JSON.stringify(json[named])}`)
+      return { push: new Map(), spring: new Map() }
+    }
     const push = new Map<string, PushPhysics>()
     if (json.push !== undefined) {
       for (const [bucket, physics] of Object.entries(this.record(json.push, at(path, 'push')))) {
@@ -169,7 +170,7 @@ class Reader {
         spring.set(id, { strength: this.number(entry.strength, at(p, 'strength')), distance: this.number(entry.distance, at(p, 'distance')) })
       }
     }
-    return { mapping, push, spring }
+    return { push, spring }
   }
 
   band(value: unknown, path: string): BandAxisTuning {

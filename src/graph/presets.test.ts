@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createTaxonomy } from './taxonomy'
 import { createTuning } from './tuning'
+import type { TuningJSON } from './tuning'
 import { defaultTuningFor, makeTuning, openTuning, tuningsEqual } from './tuning-internal'
 import { presetChoices, presetIndex, presetTarget, tweenTuning, TUNING_PRESETS } from './presets'
 import type { PresetChoice } from './presets'
@@ -23,15 +24,20 @@ describe('the library presets', () => {
 describe('presetChoices', () => {
   it('lists a preset naming an axis or scalar the taxonomy lacks with createTuning\'s message', () => {
     const choices = presetChoices([
-      { label: 'By team', tuning: { forces: { pair: { axis: 'teem' } } } },
+      { label: 'By team', tuning: { forces: { bandX: { axis: 'teem' } } } },
       { label: 'By credit', tuning: { forces: { bandY: { scalar: 'credit' } } } },
       { label: 'Plain', tuning: {} },
     ], bare, empty)
     expect(choices).toEqual([
-      { label: 'By team', reason: 'forces.pair.axis: no axis "teem"' },
+      { label: 'By team', reason: 'forces.bandX.axis: no axis "teem"' },
       { label: 'By credit', reason: 'forces.bandY.scalar: no scalar "credit"' },
       expect.objectContaining({ label: 'Plain', keepsScale: true }),
     ])
+  })
+
+  it('lists a preset naming a push axis, the axis ignored and recorded on its tuning', () => {
+    const [c] = presetChoices([{ label: 'By team', tuning: { forces: { pair: { axis: 'teem' } } } as TuningJSON }], bare, empty)
+    expect(openTuning(readable(c).tuning).ignored).toEqual(['forces.pair.axis "teem"'])
   })
 
   it('lists a malformed preset with why', () => {

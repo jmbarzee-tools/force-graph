@@ -1,22 +1,17 @@
-// The Push/Pull tab: one axis dropdown shared by both pair forces, then Push
-// and Pull as sub-tabs — styled like Gravity's Band/Topological, without the
-// switches, since neither force has an off. Each body is its equation, its 2D
-// map, and its force-curve read-out.
+// The Push/Pull tab: Push and Pull as sub-tabs — styled like Gravity's
+// Band/Topological, without the switches, since neither force has an off.
+// Each body is its equation, its 2D map, and its force-curve read-out.
 
 import React from 'react'
 import type { PresentSets } from './GraphControlPanel'
-import type { ForceParams, AxisOption } from '../graph/simulation'
-import { fitsCeiling, TOKEN_CEILING } from '../graph/simulation'
+import type { ForceParams } from '../graph/simulation'
 import type { ResolvedPhysics } from '../graph/forces'
-import type { AxisMapping } from '../graph/axis'
-import { mappingKey } from '../graph/axis'
 import { ChargeMap, ChargeCurves } from './ChargeControls'
 import { SpringMap, SpringCurves } from './SpringControls'
 import { EquationSection } from './controls/EquationSection'
 import { SubTabs, SubTab, SubTabBodies, SubTabBody } from './controls/SubTab'
 import { FormulaValue } from './controls/PopContext'
 import { useStrings } from './graph-view/strings'
-import type { GraphViewStrings } from './graph-view/strings'
 import type { ForceSection } from './GraphControlPanel'
 
 type PairForce = 'push' | 'pull'
@@ -24,12 +19,9 @@ type PairForce = 'push' | 'pull'
 interface PushPullProps {
   params: ForceParams
   resolved: ResolvedPhysics
-  /** Every axis the graph admits, with what each would cost to show. */
-  axes: readonly AxisOption[]
   /** What the visible set holds: push buckets and spring categories worth a token. */
   present: Pick<PresentSets, 'push' | 'springs'>
   onParamChange: (patch: Partial<ForceParams>) => void
-  onAxisChange: (mapping: AxisMapping) => void
   onActiveSection: (section: ForceSection) => void
   hoveredPushBucket: string | null
   onHoverPushBucket: (b: string | null) => void
@@ -57,44 +49,14 @@ const PULL_EQUATION = (
   </span>
 )
 
-/** What the dropdown says about an axis: its cost when it fits, why not when it does not. */
-function optionLabel(o: AxisOption, s: GraphViewStrings): string {
-  return fitsCeiling(o)
-    ? `${o.mapping.label} (${o.pushTokens} · ${o.pullTokens})`
-    : s.pushPullTooMany(o.mapping.label, Math.max(o.pushTokens, o.pullTokens), TOKEN_CEILING)
-}
-
 export function PushPullControls({
-  params, resolved, axes, present, onParamChange, onAxisChange, onActiveSection,
+  params, resolved, present, onParamChange, onActiveSection,
   hoveredPushBucket, onHoverPushBucket, hoveredEdge, onHoverEdge,
 }: PushPullProps) {
   const s = useStrings()
   const [sub, setSub] = React.useState<PairForce>('push')
-  const current = mappingKey(params.pair.mapping)
   return (
     <div className="gv-pushpull-controls">
-      {/* The axis both forces key on — above the sub-tabs so it stays visible
-          whichever force is being edited. */}
-      <div className="gv-axis-row">
-        <label className="gv-axis-label" htmlFor="pushpull-axis">{s.axis}</label>
-        <select
-          id="pushpull-axis"
-          className="gv-axis-select"
-          value={current}
-          title={s.pushPullAxisTitle}
-          onChange={e => {
-            const option = axes.find(o => mappingKey(o.mapping) === e.target.value)
-            if (option) onAxisChange(option.mapping)
-          }}
-        >
-          {axes.map(o => (
-            <option key={mappingKey(o.mapping)} value={mappingKey(o.mapping)} disabled={!fitsCeiling(o)}>
-              {optionLabel(o, s)}
-            </option>
-          ))}
-        </select>
-      </div>
-
       <SubTabs label={s.pairForce}>
         <SubTab label={s.push} active={sub === 'push'} onSelect={() => setSub('push')} />
         <SubTab label={s.pull} active={sub === 'pull'} onSelect={() => setSub('pull')} />

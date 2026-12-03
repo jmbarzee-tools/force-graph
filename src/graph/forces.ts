@@ -11,8 +11,8 @@
 // This module imports only *types* from ./simulation, so there is no runtime
 // import cycle: `simulation -> forces` is the only value dependency.
 
-import type { AxisId, AxisValue } from './axis'
-import { isIdentityMapping } from './axis'
+import type { AxisId, AxisLabels, AxisValue } from './axis'
+import { identityMapping, labelled, labelledBy } from './axis'
 import type { GraphEdge } from './model'
 import { relationOf } from './model'
 import type { ChargeParams, LinkParams, GravityParams, SimNode, PairTuning, PushPhysics, BandRange, BandAxisTuning } from './simulation'
@@ -170,16 +170,30 @@ function resolveAxis<T>(
   return { mapping, byBucket }
 }
 
-export function resolvePhysics(params: ChargeParams & GravityParams & LinkParams, taxonomy: Taxonomy): ResolvedPhysics {
-  // Declared physics belong to the style axis's values. A bucket on any other
+/** A style value's name: `labels`, then the style axis's `labelFor`, then the style's label. */
+export function styleLabelFor(taxonomy: Taxonomy, labels?: AxisLabels): (value: AxisValue) => string {
+  const style = taxonomy.styleAxis()
+  return labelled(taxonomy.axisFor(style), labels)?.labelFor ?? labelledBy(labels, style, value => taxonomy.styleOf(value).label)
+}
+
+/** The identity bucketing of the taxonomy's style axis: one bucket per declared value, named by `styleLabelFor`. */
+export function styleIdentityMapping(taxonomy: Taxonomy, labels?: AxisLabels): AxisMapping {
+  return identityMapping({
+    id: taxonomy.styleAxis(),
+    label: taxonomy.axis(taxonomy.styleAxis())!.label,
+    labelFor: styleLabelFor(taxonomy, labels),
+    abbreviationFor: value => engineOf(taxonomy).abbreviationFor(value),
+  }, taxonomy.styleValues())
+}
+
+/** The physics, resolved: push and pull on the style axis by identity, its buckets named by `labels`; the layout axes on their own. */
+export function resolvePhysics(params: ChargeParams & GravityParams & LinkParams, taxonomy: Taxonomy, labels?: AxisLabels): ResolvedPhysics {
+  // Declared physics belong to the style axis's values. A band on any other
   // axis — a file, a kind — is not a style key, so it starts from the host's
-  // TYPICAL declared physics (the same fold, over every declared value) rather
-  // than from a lookup that would miss to the fallback style, once per bucket,
+  // TYPICAL declared band (the same fold, over every declared value) rather
+  // than from a lookup that would miss to the catch-all style, once per bucket,
   // with a warning about placeholder styling that is not even true.
   const style = taxonomy.styleAxis()
-  const pushFor = (m: AxisMapping) => m.axis === style
-    ? (values: readonly AxisValue[]) => declaredPush(taxonomy, values)
-    : () => declaredPush(taxonomy, taxonomy.styleValues())
   const bandOn = (m: AxisMapping, axis: 'x' | 'y') => m.axis === style
     ? (values: readonly AxisValue[]) => declaredBand(taxonomy, values, axis)
     : () => declaredBand(taxonomy, taxonomy.styleValues(), axis)
@@ -194,10 +208,10 @@ export function resolvePhysics(params: ChargeParams & GravityParams & LinkParams
     return { scalar, span: t.span ?? defaultSpan(taxonomy, axis) }
   }
   return {
-    push: resolveAxis(params.pair.mapping, params.pair.push, pushFor(params.pair.mapping)),
+    push: resolveAxis(styleIdentityMapping(taxonomy, labels), params.pair.push, values => declaredPush(taxonomy, values)),
     bandX: layout(params.bandX, 'x'),
     bandY: layout(params.bandY, 'y'),
-    spring: resolveSprings(params.pair, taxonomy),
+    spring: resolveSprings(params.pair, taxonomy, labels),
   }
 }
 
@@ -505,33 +519,14 @@ export const ABSENT_EDGE_PHYSICS: SpringPhysics = { strength: 0, distance: 0 }
 
 /**
  * What a control token needs of a spring category: its identity, its swatch,
- * its kind and its words. A declared edge type satisfies it; a pair or untyped
+ * its kind and its words. A declared edge type satisfies it; an untyped
  * category synthesises it — and none needs physics or a stroke here (physics
  * is `physicsFor`, and a category is a spring, never a stroke).
  */
 export type EdgeCategoryDescription = Pick<ResolvedEdgeType, 'id' | 'label' | 'swatch' | 'relation' | 'tooltip'>
 
 
-/**
- * The pair rule's category id: the relation and the unordered bucket pair,
- * encoded so a bucket id containing any separator cannot collide with another
- * pair. Ids are keys, never labels; `describe` turns one back into something a
- * token can show.
- */
-function pairId(relation: Relation, a: string, b: string): EdgeTypeId {
-  return JSON.stringify(a <= b ? [relation, a, b] : [relation, b, a])
-}
-
-function parsePairId(id: EdgeTypeId): [Relation, string, string] | undefined {
-  try {
-    const t: unknown = JSON.parse(id)
-    if (Array.isArray(t) && t.length === 3 && (t[0] === 'containment' || t[0] === 'dependency') &&
-      typeof t[1] === 'string' && typeof t[2] === 'string') return [t[0], t[1], t[2]]
-  } catch { /* not a pair id */ }
-  return undefined
-}
-
-/** The category of an edge no declared type claims, one per relation, encoded as `pairId` is so no type id collides with it. */
+/** The category of an edge no declared type claims, one per relation, encoded as JSON so no type id collides with it. */
 function untypedId(relation: Relation): EdgeTypeId {
   return JSON.stringify(['untyped', relation])
 }
@@ -542,74 +537,37 @@ function describeUntyped(id: EdgeTypeId): EdgeCategoryDescription | undefined {
 }
 
 /**
- * The spring table, resolved from the pair tuning and the taxonomy.
- *
- * Two classifiers can fill it, and which one is decided here, once, not per
- * edge. On the style axis bucketed by identity, the host's declared table and
- * its prioritized rule apply verbatim: the hand-tuned springs, and a
- * precedence no pair rule reproduces — two of its categories share endpoint
- * values and differ only on the edge's own kind. On any other
- * (axis, mapping) the library's pair rule applies: one category per unordered
- * bucket pair per relation, each the middling spring until tuned. The
- * pair rule enumerates nothing: a category exists when an edge falls in it,
- * which is what a control surface shows and what the token ceiling counts.
+ * The spring table, resolved from the pair tuning and the taxonomy: the
+ * host's declared table and its prioritized rule, on the style axis bucketed
+ * by identity, with the user's overrides over the declared springs.
  */
 export interface ResolvedSprings {
   readonly mapping: AxisMapping
   /**
    * The category of an edge from its endpoints' bucket ids, or undefined when
-   * an endpoint is unbucketed and no declared type claims it. On the style
-   * axis, a bucketed edge no declared type of its relation claims falls in
-   * its relation's untyped category; the pair rule leaves no edge untyped.
+   * an endpoint is unbucketed and no declared type claims it. A bucketed edge
+   * no declared type of its relation claims falls in its relation's untyped
+   * category.
    */
   classify(edge: GraphEdge, src: string | undefined, tgt: string | undefined): EdgeTypeId | undefined
-  /** Effective physics: the override where one exists, else the declared spring — the middling spring, for an untyped or pair category. */
+  /** Effective physics: the override where one exists, else the declared spring — the middling spring, for an untyped category. */
   physicsFor(id: EdgeTypeId): SpringPhysics
-  /** What a control surface shows for a category — the declared entry, or one synthesized from an untyped or pair id. */
+  /** What a control surface shows for a category — the declared entry, or one synthesized from an untyped id. */
   describe(id: EdgeTypeId): EdgeCategoryDescription | undefined
 }
 
-export function resolveSprings(pair: PairTuning, taxonomy: Taxonomy): ResolvedSprings {
-  const { mapping, spring: overrides } = pair
-  if (mapping.axis === taxonomy.styleAxis() && isIdentityMapping(mapping)) {
-    const table = new Map(taxonomy.edgeTypes().map(e => [e.id, e]))
-    return {
-      mapping,
-      classify: (edge, src, tgt) => {
-        const relation = relationOf(edge)
-        const id = engineOf(taxonomy).edgeTypeOf(edge, src, tgt)
-        if (id !== undefined && table.get(id)?.relation === relation) return id
-        return src === undefined || tgt === undefined ? undefined : untypedId(relation)
-      },
-      physicsFor: id => overrides.get(id) ?? table.get(id)?.physics ?? MIDDLING_SPRING,
-      describe: id => table.get(id) ?? describeUntyped(id),
-    }
-  }
-  // Every pair category starts from the middling spring: the same start a
-  // declared type gets when it leaves its spring out, and no type's declared
-  // spring moves another's.
-  const typical = MIDDLING_SPRING
-  const buckets = new Map(mapping.buckets.map(b => [b.id, b]))
+export function resolveSprings(pair: PairTuning, taxonomy: Taxonomy, labels?: AxisLabels): ResolvedSprings {
+  const table = new Map(taxonomy.edgeTypes().map(e => [e.id, e]))
   return {
-    mapping,
-    classify: (edge, src, tgt) =>
-      src === undefined || tgt === undefined ? undefined : pairId(relationOf(edge), src, tgt),
-    physicsFor: id => overrides.get(id) ?? typical,
-    describe: id => {
-      const parsed = parsePairId(id)
-      if (!parsed) return undefined
-      const [relation, a, b] = parsed
-      const A = buckets.get(a)
-      const B = buckets.get(b)
-      if (!A || !B) return undefined
-      return {
-        id,
-        label: `${A.abbreviation}↔${B.abbreviation}`,
-        swatch: [a, b],
-        relation,
-        tooltip: `${A.label} ↔ ${B.label} ${relation}`,
-      }
+    mapping: styleIdentityMapping(taxonomy, labels),
+    classify: (edge, src, tgt) => {
+      const relation = relationOf(edge)
+      const id = engineOf(taxonomy).edgeTypeOf(edge, src, tgt)
+      if (id !== undefined && table.get(id)?.relation === relation) return id
+      return src === undefined || tgt === undefined ? undefined : untypedId(relation)
     },
+    physicsFor: id => pair.spring.get(id) ?? table.get(id)?.physics ?? MIDDLING_SPRING,
+    describe: id => table.get(id) ?? describeUntyped(id),
   }
 }
 
@@ -632,9 +590,9 @@ export function springFor(spring: ResolvedSprings, edge: GraphEdge, src: Physics
 }
 
 /**
- * The categories some edge of the graph falls in — one token each. Under the
- * pair rule this is the only enumeration there is; under the declared table it
- * is the subset the graph actually uses. O(edges), no table built.
+ * The categories some edge of the graph falls in — one token each: the
+ * subset of the declared table the graph actually uses, and the untyped
+ * categories. O(edges), no table built.
  */
 export function presentSpringCategories(
   spring: ResolvedSprings,

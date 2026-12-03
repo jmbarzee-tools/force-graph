@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createTaxonomy } from './taxonomy'
 import { createTuning, tuningFromJSON, tuningToJSON } from './tuning'
 import type { TuningJSON } from './tuning'
-import { defaultTuningFor, tuningsEqual } from './tuning-internal'
+import { defaultTuningFor, openTuning, tuningsEqual } from './tuning-internal'
 
 const taxonomy = createTaxonomy({
   styleAxis: 'kind',
@@ -24,7 +24,7 @@ describe('createTuning', () => {
   it('reads every part it is given over the defaults', () => {
     const json: TuningJSON = {
       forces: {
-        pair: { axis: 'team', push: { a: { charge: 5, coreRadius: 2 } } },
+        pair: { push: { a: { charge: 5, coreRadius: 2 } } },
         bandX: { axis: 'team', overrides: { a: { min: 0.1, max: 0.2 } } },
         bandY: { scalar: 'depth', span: { zero: 1, one: 0 } },
         gravityTopological: 0.4,
@@ -37,9 +37,11 @@ describe('createTuning', () => {
     expect(out.nodeScale?.baseMul).toBe(2)
   })
 
-  it('starts the pair forces on a declared mapping named by its id', () => {
-    const json: TuningJSON = { forces: { pair: { mapping: 'role', push: { all: { charge: 5, coreRadius: 2 } } } } }
-    expect(tuningToJSON(createTuning(json, taxonomy)).forces?.pair).toEqual(json.forces!.pair)
+  it('reads a pair on the style axis as it reads one naming none, and writes it naming none', () => {
+    const push = { service: { charge: 5, coreRadius: 2 } }
+    const tuning = openTuning(createTuning(mistaken({ forces: { pair: { axis: 'kind', push } } }), taxonomy))
+    expect(tuningToJSON(tuning).forces?.pair).toEqual({ push })
+    expect(tuning.ignored).toEqual([])
   })
 
   it.each([
@@ -49,9 +51,6 @@ describe('createTuning', () => {
     ['forces.topologicalEnabled: no such field', { forces: { topologicalEnabled: true } }],
     ['forces.gravityX: not a finite number', { forces: { gravityX: 'strong' } }],
     ['forces.radial: not a boolean', { forces: { radial: 1 } }],
-    ['forces.pair.axis: no axis "teem"', { forces: { pair: { axis: 'teem' } } }],
-    ['forces.pair.mapping: no mapping "rol"', { forces: { pair: { mapping: 'rol' } } }],
-    ['forces.pair: names both an axis and a mapping', { forces: { pair: { axis: 'kind', mapping: 'role' } } }],
     ['forces.pair.push.a.charge: not a finite number', { forces: { pair: { axis: 'kind', push: { a: { charge: null, coreRadius: 1 } } } } }],
     ['forces.bandX.axis: not an axis id', { forces: { bandX: {} } }],
     ['forces.bandX.overrides.a.max: not a finite number', { forces: { bandX: { axis: 'kind', overrides: { a: { min: 0 } } } } }],
@@ -61,6 +60,22 @@ describe('createTuning', () => {
     ['nodeScale.baseMul: not a finite number', { nodeScale: { baseMul: Infinity } }],
   ])('throws "%s"', (message, json) => {
     expect(() => createTuning(mistaken(json), taxonomy)).toThrow(message)
+  })
+})
+
+describe.each([
+  ['createTuning', (json: unknown) => createTuning(mistaken(json), taxonomy)],
+  ['tuningFromJSON', (json: unknown) => tuningFromJSON(json, taxonomy)!],
+])('%s on a pair naming a push axis', (_, read) => {
+  const push = { red: { charge: 5, coreRadius: 2 } }
+  it.each([
+    ['forces.pair.axis "team"', { axis: 'team', push }],
+    ['forces.pair.mapping "role"', { mapping: 'role' }],
+    ['forces.pair.mapping "role"', { axis: 'kind', mapping: 'role' }],
+  ])('ignores %s with its overrides', (path, pair) => {
+    const tuning = openTuning(read({ forces: { pair } }))
+    expect(tuning.ignored).toEqual([path])
+    expect(tuningToJSON(tuning).forces?.pair).toEqual({})
   })
 })
 
@@ -83,9 +98,5 @@ describe('tuningFromJSON', () => {
   it('passes over a field it has no place for and an axis or scalar the taxonomy does not name, for the view to retune', () => {
     const value = { forces: { topologicalEnabled: true, pair: { axis: 'teem' }, bandY: { scalar: 'credit' } } }
     expect(tuningFromJSON(value, taxonomy)).toBeDefined()
-  })
-
-  it('passes over a mapping the taxonomy does not declare, for the view to retune', () => {
-    expect(tuningFromJSON({ forces: { pair: { mapping: 'rol' } } }, taxonomy)).toBeDefined()
   })
 })

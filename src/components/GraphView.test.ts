@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { GraphView } from './GraphView'
 import type { ColorChannels, Coloring, ResolvedColoring } from '../graph/coloring'
 import type { GraphViewHandle, GraphViewProps, GroupsHandle } from './GraphView'
-import { createTaxonomy } from '../graph/taxonomy'
+import { createTaxonomy, engineOf } from '../graph/taxonomy'
 import { createTuning } from '../graph/tuning'
 import type { Tuning } from '../graph/tuning'
 import type { Graph, GraphNode } from '../graph/model'
@@ -557,5 +557,48 @@ describe('selection', () => {
     expect(reported).toEqual([])
     await view.render(graphOf(['a', 'x'], ['b', 'y']))
     expect(reported).toEqual([expect.objectContaining({ severity: 'warning', code: 'selected-node-missing', nodeId: 'n2' })])
+  })
+})
+
+describe('push and pull', () => {
+  const styled = createTaxonomy({
+    styleAxis: 'kind', axes: [
+      { id: 'kind', label: 'kind', values: [{ id: 'svc', label: 'Service' }, { id: 'db', label: 'Database' }] },
+      { id: 'team', label: 'team', filter: { emptyMeans: 'all' } },
+    ],
+  })
+  const graph: Graph = { nodes: [{ id: 'n0', name: 'zero', values: { kind: 'svc', team: 'red' } }, { id: 'n1', name: 'one', values: { kind: 'db', team: 'blue' } }], edges: [] }
+  const byTeam = { forces: { pair: { axis: 'team' } } } as never
+
+  async function mountControls(props: Partial<GraphViewProps>) {
+    let reported: readonly GraphDiagnostic[] = []
+    const el = document.createElement('div')
+    const root = newRoot(el)
+    await act(async () => {
+      root.render(React.createElement(GraphView, { graph, taxonomy: styled, onDiagnostics: d => { reported = d }, ...props }))
+    })
+    await act(async () => el.querySelector<HTMLButtonElement>('.gv-graph-control-panel-toggle')!.click())
+    return { tab: el.querySelector('.gv-pushpull-controls')!, ignored: () => reported.filter(d => d.code === 'tuning-field-ignored') }
+  }
+
+  it('offers no axis to key on', async () => {
+    const { tab } = await mountControls({})
+    expect(tab.querySelector('select')).toBeNull()
+  })
+
+  it('draws every push token in its style colour while the fill follows another axis', async () => {
+    const { tab } = await mountControls({ coloring: { fill: { by: 'axis', axis: 'team' } } })
+    const fills = [...tab.querySelectorAll('.gv-spring-token > circle:not([fill="none"])')].map(c => c.getAttribute('fill'))
+    expect(fills).toEqual(['svc', 'db'].map(v => `var(${engineOf(styled).styleVar(v)})`))
+  })
+
+  it('reports a default tuning that names a push axis, once', async () => {
+    const { ignored } = await mountControls({ defaultTuning: createTuning(byTeam, styled) })
+    expect(ignored()).toEqual([expect.objectContaining({ severity: 'warning', message: expect.stringContaining(`the tuning's forces.pair.axis "team"`) })])
+  })
+
+  it('reports a preset that names a push axis, once', async () => {
+    const { ignored } = await mountControls({ presets: [{ label: 'By team', tuning: byTeam }] })
+    expect(ignored()).toEqual([expect.objectContaining({ severity: 'warning', message: expect.stringContaining(`the preset "By team"'s forces.pair.axis "team"`) })])
   })
 })

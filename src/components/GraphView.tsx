@@ -13,8 +13,8 @@ import { NO_OVERRIDES } from '../filter/linked'
 import type { LinkedViewState } from '../filter/linked'
 import type { ForceParams, SimNode, Simulation } from '../graph/simulation'
 import { bandOverlay, resolvePhysics } from '../graph/forces'
-import { countsOn, mappingKey, valuesOn } from '../graph/axis'
-import type { AxisId, AxisLabels, AxisMapping, AxisValue } from '../graph/axis'
+import { countsOn, valuesOn } from '../graph/axis'
+import type { AxisId, AxisLabels, AxisValue } from '../graph/axis'
 import { colorChannels, coloringsEqual, fillOf, glowOf, resolveColoring } from '../graph/coloring'
 import type { ColorChannels, Coloring, SetColoring } from '../graph/coloring'
 import { FillContext, useFill } from './graph-view/useFill'
@@ -26,13 +26,13 @@ import { scopeStyle } from '../styles/tokens'
 import type { ThemeTokens } from '../styles/tokens'
 import { useResolvedTheme, THEME_CHOICES } from './graph-view/useTheme'
 import type { ThemeChoice } from './graph-view/useTheme'
-import { axisOptions, labelledParams, layoutAxisOptions, styleLabelFor, pairTuning, sprungEdges } from '../graph/simulation'
+import { axisOptions, labelledParams, layoutAxisOptions, styleLabelFor, sprungEdges } from '../graph/simulation'
 import { copyGroups, copyKeyOf } from '../graph/model'
 import type { NodeScaleParams } from '../graph/node-scale'
 import { CONTAINMENT_STROKE, NEUTRAL_STROKE, played, weighted } from '../graph/shapes'
 import { defaultTuningFor, tuningsEqual, makeTuning, openTuning } from '../graph/tuning-internal'
 import type { Tuning } from '../graph/tuning'
-import { TUNING_PRESETS } from '../graph/presets'
+import { TUNING_PRESETS, ignoredDiagnostics } from '../graph/presets'
 import type { TuningPreset } from '../graph/presets'
 import { usePresets } from './graph-view/usePresets'
 import { TaxonomyContext, useTaxonomy } from './graph-view/useTaxonomy'
@@ -570,6 +570,9 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   // from JSON each render is not read as a change, and the retune does not
   // write back every render.
   const tuning = openTuning(useStable(rawTuning, tuningsEqual))
+  // The tuning the host handed, for the paths its reader ignored.
+  const [firstDefault] = React.useState(() => defaultTuning)
+  const handedTuning = tuningProp === undefined ? firstDefault : tuning
   const tuningRef = useLatest(tuning)
   const writeTuning = React.useCallback((next: Tuning) => {
     tuningRef.current = openTuning(next)
@@ -607,7 +610,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   }, [releaseFrame, handleNodeDragStart])
 
   const namedParams = React.useMemo(() => labelledParams(forceParams, taxonomy, labels), [forceParams, taxonomy, labels])
-  const namedResolved = React.useMemo(() => (namedParams === forceParams ? resolved : resolvePhysics(namedParams, taxonomy)), [namedParams, forceParams, resolved, taxonomy])
+  const namedResolved = React.useMemo(() => (namedParams === forceParams ? resolved : resolvePhysics(namedParams, taxonomy, labels)), [namedParams, forceParams, resolved, taxonomy, labels])
   const styleLabelOf = React.useMemo(() => {
     const engine = engineOf(taxonomy)
     const labelFor = styleLabelFor(taxonomy, labels)
@@ -617,10 +620,9 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     }
   }, [taxonomy, labels])
 
-  // What the push/pull tab offers: every axis this graph admits with its
-  // measured token cost, and the spring categories some edge falls in under
-  // the current one (the pull tokens). Both read the whole graph, not the
-  // visible subset — tuning covers what a filter may reveal next.
+  // What the layout axes offer: every axis this graph admits with its
+  // measured token cost, read on the whole graph, not the visible subset —
+  // tuning covers what a filter may reveal next.
   const axisChoices = React.useMemo(() => axisOptions(taxonomy, graph), [taxonomy, graph])
   const layoutAxes = React.useMemo(() => layoutAxisOptions(axisChoices, taxonomy), [axisChoices, taxonomy])
   // The theme the pane draws in: the choice, or the host's for system. The
@@ -632,13 +634,6 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   const overlay = React.useMemo(() => bandOverlay(graph.nodes, forceParams, resolved, frame,
     (axis, bucket) => bucketsFill(fill, axis.mapping) ? fill.keys.get(bucket)?.color[theme].fill : undefined),
   [graph, forceParams, resolved, frame, fill, theme])
-
-  // A new axis starts both pair forces from the taxonomy's declared physics on
-  // its buckets (a tuning keyed by one axis has no reading on another).
-  const handleAxisChange = React.useCallback((mapping: AxisMapping) => {
-    if (mappingKey(mapping) === mappingKey(forceParams.pair.mapping)) return
-    handleRelayout({ pair: pairTuning(mapping) })
-  }, [forceParams.pair.mapping, handleRelayout])
 
   // Render-time node sizing — the tuning's other half, tunable from the
   // Controls panel (Misc → Node scaling); a pure-render concern, so a change
@@ -747,9 +742,9 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   const [defaultUnheld] = React.useState(() => unheldBy(defaultSelectedIds, hostIndex))
   const unheld = useStable(controlledSelection ? unheldBy(rawSelected, hostIndex) : defaultUnheld, setsEqual)
   const diagnostics = React.useMemo(() => {
-    const added = [...groupDiagnostics, ...fill.diagnostics, ...glow.diagnostics, ...(ring?.diagnostics ?? []), ...tintDiagnostics(taxonomy, valuesByAxis, fill), ...frame.diagnostics, ...[...unheld].map(selectedMissing)]
+    const added = [...groupDiagnostics, ...fill.diagnostics, ...glow.diagnostics, ...(ring?.diagnostics ?? []), ...tintDiagnostics(taxonomy, valuesByAxis, fill), ...frame.diagnostics, ...[...unheld].map(selectedMissing), ...ignoredDiagnostics(taxonomy, handedTuning, presetMenu.choices)]
     return added.length ? [...graphDiagnostics, ...added] : graphDiagnostics
-  }, [graphDiagnostics, groupDiagnostics, fill, glow, ring, taxonomy, valuesByAxis, frame, unheld])
+  }, [graphDiagnostics, groupDiagnostics, fill, glow, ring, taxonomy, valuesByAxis, frame, unheld, handedTuning, presetMenu.choices])
   const selectedRef = useLatest(selected)
   const onSelectionChangeRef = useLatest(onSelectionChange)
   // Read through refs so the callback never goes stale: the physics loop
@@ -1338,11 +1333,9 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
         onParamChange={handleParamChange}
         onAdjust={handleForceAdjust}
         onRelayout={handleRelayout}
-        axes={axisChoices}
         layoutAxes={layoutAxes}
         present={present}
         hiddenBy={hiddenBy}
-        onAxisChange={handleAxisChange}
         onActiveSection={setActiveSection}
         onActivePushBucket={setActivePushBucket}
         onActiveGravityBucket={setActiveGravityBucket}

@@ -39,7 +39,7 @@ async function forceTabs(ladder?: string): Promise<HTMLElement> {
   const el = document.createElement('div')
   await act(async () => createRoot(el).render(React.createElement(TaxonomyContext.Provider, { value: taxonomy },
     React.createElement(PushPullControls, {
-      params, resolved, axes, present, onParamChange: noop, onAxisChange: noop, onActiveSection: noop,
+      params, resolved, present, onParamChange: noop, onActiveSection: noop,
       hoveredPushBucket: null, onHoverPushBucket: noop, hoveredEdge: null, onHoverEdge: noop,
     }),
     React.createElement(GravityControls, {

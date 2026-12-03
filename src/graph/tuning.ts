@@ -17,8 +17,8 @@ import type { Taxonomy } from './taxonomy'
 declare const TUNING: unique symbol
 
 /**
- * The forces and node scale as the user tuned them: which axis push and pull
- * key on and the per-bucket overrides; the two layout axes with theirs; the
+ * The forces and node scale as the user tuned them: push and pull's
+ * per-bucket overrides; the two layout axes with theirs; the
  * multipliers, exponents, gravities and dynamics; the node scale. Opaque to a
  * host: keep it, hand it back as `tuning` or `defaultTuning`, and carry it to
  * a store through `tuningToJSON` and `tuningFromJSON`. The view retunes it
@@ -45,8 +45,8 @@ export type BandAxisJSON =
 export interface TuningJSON {
   /** The forces' tuning. */
   forces?: {
-    /** What push and pull key on — an axis, by its values, or one of the taxonomy's `pairMappings` by its id — with the buckets the user changed: each bucket's charge and core radius, each edge type's spring. */
-    pair?: ({ axis: AxisId; mapping?: never } | { mapping: string; axis?: never }) & { push?: Record<string, { charge: number; coreRadius: number }>; spring?: Record<string, SpringPhysics> }
+    /** What the user changed on push and pull, which key on the style axis: each style value's charge and core radius, each edge type's spring. */
+    pair?: { push?: Record<string, { charge: number; coreRadius: number }>; spring?: Record<string, SpringPhysics> }
     /** The horizontal layout axis. */
     bandX?: BandAxisJSON
     /** The vertical layout axis. */
@@ -99,9 +99,10 @@ export function tuningToJSON(tuning: Tuning): TuningJSON {
  * is the defaults themselves. Throws on a mistake, naming its path: a part
  * that is not its shape or a field the JSON has no place for
  * (`forces.bandy: no such field`), an axis the taxonomy does not declare
- * (`forces.pair.axis: no axis "teem"`), a mapping it does not declare
- * (`forces.pair.mapping: no mapping "rol"`), a scalar it does not know
- * (`forces.bandY.scalar: no scalar "credit"`).
+ * (`forces.bandX.axis: no axis "teem"`), a scalar it does not know
+ * (`forces.bandY.scalar: no scalar "credit"`). A `forces.pair.axis` or
+ * `forces.pair.mapping` from an older tuning is ignored with its overrides,
+ * unless it names the style axis; the view reports it as `tuning-field-ignored`.
  */
 export function createTuning(json: TuningJSON, taxonomy: Taxonomy): Tuning {
   return readTuning(json, taxonomy, true)
@@ -111,11 +112,11 @@ export function createTuning(json: TuningJSON, taxonomy: Taxonomy): Tuning {
  * The tuning `tuningToJSON` wrote over the taxonomy's defaults, or undefined
  * when a part present is not its shape: stored data is not trusted to be,
  * and a host falls back to the default rather than to a tuning that means
- * something else. A field it has no place for is passed over, and an axis,
- * mapping or scalar the taxonomy no longer names is the view's to retune. A tuning on an
- * axis other than the style axis is built without buckets and completed by
- * the view when the graph arrives, its overrides kept where their values
- * survive.
+ * something else. A field it has no place for is passed over, a push axis
+ * or mapping is ignored as `createTuning` ignores it, and an axis or scalar
+ * the taxonomy no longer names is the view's to retune. A layout axis other
+ * than the style axis is built without buckets and completed by the view
+ * when the graph arrives, its overrides kept where their values survive.
  */
 export function tuningFromJSON(value: unknown, taxonomy: Taxonomy): Tuning | undefined {
   try {

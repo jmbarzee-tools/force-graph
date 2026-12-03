@@ -30,7 +30,7 @@ function forceTabs(entities?: string[]): (s: string) => number {
   const present = presentSetsOf(visibleNodes, sprungEdges(graph.edges, visibleIds), resolved, getNode)
   const html = renderToStaticMarkup(React.createElement(TaxonomyContext.Provider, { value: taxonomy },
     React.createElement(PushPullControls, {
-      params, resolved, axes, present, onParamChange: noop, onAxisChange: noop, onActiveSection: noop,
+      params, resolved, present, onParamChange: noop, onActiveSection: noop,
       hoveredPushBucket: null, onHoverPushBucket: noop, hoveredEdge: null, onHoverEdge: noop,
     }),
     React.createElement(GravityControls, {

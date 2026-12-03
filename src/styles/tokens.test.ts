@@ -93,7 +93,9 @@ it("pins a host's stylesheet without a view to the style values' alone", () => {
     { id: 'office', label: 'Office', color: { light: { fill: '#64748b', border: '#3c4653' }, dark: { fill: '#64748b', border: '#3c4653' } } },
   ] }] })
   expect(schemeStylesheet(styled, '.dark')).toBe(
-    ':root {\n  --gv-node-teaching-lab: #0f766e;\n  --gv-node-teaching-lab-border: #094740;\n  --gv-node-office: #64748b;\n  --gv-node-office-border: #3c4653;\n}\n.dark {\n  --gv-node-teaching-lab: #2dd4bf;\n}',
+    ':root {\n  --gv-node-teaching-lab: #0f766e;\n  --gv-node-teaching-lab-border: #094740;\n  --gv-style-teaching-lab: #0f766e;\n' +
+    '  --gv-node-office: #64748b;\n  --gv-node-office-border: #3c4653;\n  --gv-style-office: #64748b;\n}\n' +
+    '.dark {\n  --gv-node-teaching-lab: #2dd4bf;\n  --gv-style-teaching-lab: #2dd4bf;\n}',
   )
 })
 
