@@ -149,13 +149,16 @@ export const EDGE_TYPES: readonly EdgeType[] = [
     relation: 'dependency',
     match: { [LINK]: 'cross-listed' },
     direction: 'undirected',
-    physics: { strength: 0.1, distance: 400 },
+    // Both listings carry the same requirements, which pull them together.
+    // This stiff spring holds them apart, and is shorter than two prerequisites
+    // end to end, so what they share sits off the line between them.
+    physics: { strength: 1.2, distance: 420 },
     tooltip: 'The same course, listed under another code',
     stroke: {
       color: { light: '#0369A1', dark: '#38BDF8' },
-      alpha: 0.7,
+      alpha: 0.95,
       dash: [10, 4, 2, 4],
-      width: 1.4,
+      width: 3,
     },
   },
 ]
