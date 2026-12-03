@@ -2,7 +2,7 @@
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { FilterBar, axesOpenedBy, axesReseeded, chipsOf, firstLine, tintOf } from './FilterBar'
+import { FilterBar, axesOpenedBy, axesReseeded, chipsOf, firstLine, rowLine, tintOf } from './FilterBar'
 import { OTHER } from '../graph/axis'
 import type { FilterBarProps, FilterChip } from './FilterBar'
 import { fillOf } from '../graph/coloring'
@@ -25,6 +25,22 @@ describe('firstLine', () => {
 
   it('has nothing to collapse in a hidden row, whose items have no height', () => {
     expect(firstLine([{ top: 0, bottom: 0 }, { top: 0, bottom: 0 }])).toEqual({ height: 0, rest: 0 })
+  })
+})
+
+describe('rowLine', () => {
+  // A label, then a sub-group's ground 2 px proud of its chips.
+  const label = { top: 4, bottom: 21 }
+
+  it('takes its height from a ground taller than its chips', () => {
+    const ground = { top: 0, bottom: 29 }
+    expect(rowLine([label, ground, { top: 35, bottom: 60 }], [label, { top: 2, bottom: 27 }, { top: 35, bottom: 60 }])).toEqual({ height: 29, rest: 1 })
+  })
+
+  it('leaves out of "+N" the chips a ground wrapped within its own height', () => {
+    const wrapped = { top: 0, bottom: 60 }
+    const chips = [label, { top: 2, bottom: 27 }, { top: 33, bottom: 58 }, { top: 66, bottom: 91 }]
+    expect(rowLine([label, wrapped, { top: 66, bottom: 91 }], chips)).toEqual({ height: 60, rest: 1 })
   })
 })
 
@@ -159,10 +175,11 @@ describe('FilterBar', () => {
     const host = document.createElement('div')
     await act(async () => {
       createRoot(host).render(React.createElement(FillContext.Provider, { value: langs },
-        React.createElement(FilterBar, { taxonomy, axes: ['team'], available: new Map([['team', ['C', 'C++']]]), filter: new Map(), onFilterChange: () => {} })))
+        React.createElement(FilterBar, { taxonomy, axes: ['team'], available: new Map([['team', ['C', 'C++', 'D']]]), filter: new Map(), onFilterChange: () => {} })))
     })
-    const tints = [...host.querySelectorAll<HTMLElement>('.gv-chip')].map(c => c.style.getPropertyValue('--gv-chip-tint'))
-    expect(tints).toEqual(['var(--gv-node-c)', 'var(--gv-node-c-2)'])
+    const chips = [...host.querySelectorAll<HTMLElement>('.gv-chip')]
+    expect(chips.map(c => c.style.getPropertyValue('--gv-chip-tint'))).toEqual(['var(--gv-node-c)', 'var(--gv-node-c-2)', ''])
+    expect(chips.map(c => c.classList.contains('untinted'))).toEqual([false, false, true])
   })
 
   it('badges the matches its records hide, on their chip and as the search\'s +N', async () => {

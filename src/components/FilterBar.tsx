@@ -187,6 +187,12 @@ export function firstLine(items: readonly { top: number; bottom: number }[]): { 
   return { height: Math.max(...onIt.map(i => i.bottom)), rest: items.length - onIt.length }
 }
 
+/** A row's first line, by its top-level items (a sub-group's whole ground), and how many of its chips lie below it. */
+export function rowLine(items: readonly { top: number; bottom: number }[], chips: readonly { top: number }[]): { height: number; rest: number } {
+  const { height } = firstLine(items)
+  return { height, rest: chips.filter(c => c.top >= height).length }
+}
+
 /** The axes a change of filter opens: those whose choice changed, but for the ones it leaves as they are. */
 export function axesOpenedBy(prev: FilterState, next: FilterState, leftAsIs: readonly AxisId[]): AxisId[] {
   return changedAxes(prev, next).filter(axis => !leftAsIs.includes(axis))
@@ -218,11 +224,7 @@ function ChipRow({ className, open, onOpenChange, children }: {
       const { offsetTop, offsetHeight } = item as HTMLElement
       return { top: offsetTop - row.offsetTop, bottom: offsetTop - row.offsetTop + offsetHeight }
     })
-    // The line's height takes a sub-group's whole ground; "+N" counts the chips themselves.
-    const next = {
-      height: firstLine(at(row.children)).height,
-      rest: firstLine(at(row.querySelectorAll(':scope > :not(.gv-chip-subgroup), .gv-chip-subgroup > :not(.gv-chip-subgroup)'))).rest,
-    }
+    const next = rowLine(at(row.children), at(row.querySelectorAll(':scope > :not(.gv-chip-subgroup), .gv-chip-subgroup > :not(.gv-chip-subgroup)')))
     setLine(prev => (prev.height === next.height && prev.rest === next.rest ? prev : next))
   }, [])
   React.useLayoutEffect(measure)
@@ -462,7 +464,7 @@ export function FilterBar<R extends SearchRecord = SearchRecord>({
             look.chipClass,
             allIncluded ? 'all-included' : (pressed ? look.activeClass : ''),
             look.modifierPrefix ? `${look.modifierPrefix}-${chip.id}` : '',
-            tint === undefined ? 'untinted' : '',
+            look.chipClass === 'gv-chip' && tint === undefined ? 'untinted' : '',
             isChanged ? 'recently-changed' : '',
           ].filter(Boolean).join(' ')
           const button = (
