@@ -4,7 +4,7 @@
 
 import { createTaxonomy, isContainment, payloadNumber, payloadString } from '@jmbarzee/force-graph'
 import type {
-  Axis, EdgeType, GraphNode, Highlight, HighlightGraph,
+  Axis, Coloring, EdgeType, GraphNode, Highlight, HighlightGraph,
   ValueSpec, TaxonomySpec, ReadableGraph, Scalar,
 } from '@jmbarzee/force-graph'
 import { catalog } from './data'
@@ -165,7 +165,7 @@ export const EDGE_TYPES: readonly EdgeType[] = [
 
 // ── Axes ────────────────────────────────────────────────────────────────────
 
-/** A faculty's or programme's hue, by id: apart from each other and from the style colours. */
+/** A faculty's or programme's hue, by id: apart from each other. */
 const PROGRAMME_HUES: Record<string, { light: string; dark: string }> = {
   sci: { light: '#A21CAF', dark: '#E879F9' },
   arts: { light: '#0891B2', dark: '#22D3EE' },
@@ -276,3 +276,9 @@ export const spec: TaxonomySpec = {
 }
 
 export const taxonomy = createTaxonomy(spec)
+
+/** Glowing by programme, each faculty split into the programmes it awards, and ringed by term. */
+export const DEFAULT_COLORING: Coloring = {
+  glow: { axis: PROGRAMME, values: Object.fromEntries(catalog.faculties.map(f => [f.id, 'split'])) },
+  ring: { axis: TERM },
+}

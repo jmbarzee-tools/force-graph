@@ -5,7 +5,6 @@ import type { Graph } from '@jmbarzee/force-graph'
 
 const AXES = ['Region', 'Team', 'Product', 'Language', 'Week']
 const VALUES = 30
-/** An axis's thirty values, each under `parent`'s answer for its index. */
 const valuesOf = (axis: string, parent?: (v: number) => string) =>
   Array.from({ length: VALUES }, (_, v) => ({ id: `${axis} ${v + 1}`, parent: parent?.(v) }))
 const WEEK_GROUPS = [1, 11, 21].map(from => ({ id: `Weeks ${from}–${from + 9}` }))

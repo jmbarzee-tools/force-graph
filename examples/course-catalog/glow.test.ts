@@ -1,13 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { glowOf } from '../../src/graph/coloring'
 import { activeGlowsOf } from '../../src/graph/glow'
-import { COLORING } from './App'
 import { catalog } from './data'
 import { buildGraph } from './graph'
-import { CAMPUS, PROGRAMME, taxonomy } from './taxonomy'
+import { CAMPUS, DEFAULT_COLORING, PROGRAMME, taxonomy } from './taxonomy'
 
 const graph = buildGraph(catalog)
-const sources = glowOf(COLORING.glow, graph, taxonomy)
+const sources = glowOf(DEFAULT_COLORING.glow, graph, taxonomy)
 /** "#RRGGBB" → its hue, in degrees. */
 function hueOf(hex: string): number {
   const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number]

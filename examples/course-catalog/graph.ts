@@ -112,8 +112,7 @@ export function buildGraph(catalog: Catalog): Graph {
       })
     }
   }
-  // Links last, once every code has a node. A cross-listed course's first
-  // listing joins each other, and each listing carries its course's requirements.
+  // Links last, once every code has a node.
   const heaviest = Math.max(...credits.values())
   for (const c of catalog.courses) {
     const [first, ...others] = c.listings.map(code => `course:${code}`)
