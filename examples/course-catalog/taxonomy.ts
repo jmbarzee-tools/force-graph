@@ -162,6 +162,17 @@ export const EDGE_TYPES: readonly EdgeType[] = [
 
 // ── Axes ────────────────────────────────────────────────────────────────────
 
+/** A faculty's or programme's hue, by id: apart from each other and from the style colours. */
+const PROGRAMME_HUES: Record<string, { light: string; dark: string }> = {
+  sci: { light: '#A21CAF', dark: '#E879F9' },
+  arts: { light: '#0891B2', dark: '#22D3EE' },
+  eng: { light: '#A16207', dark: '#FACC15' },
+  'bsc-cs': { light: '#1D4ED8', dark: '#60A5FA' },
+  'ba-ling': { light: '#6D28D9', dark: '#A78BFA' },
+  'bsc-biochem': { light: '#15803D', dark: '#4ADE80' },
+  'ba-phil': { light: '#B91C1C', dark: '#F87171' },
+}
+
 const AXES: readonly Axis[] = [
   {
     id: ENTITY,
@@ -183,14 +194,14 @@ const AXES: readonly Axis[] = [
     filter: { emptyMeans: 'all' },
   },
   { id: TERM, label: 'Term', values: [{ id: 'Autumn' }, { id: 'Spring' }, { id: 'Summer' }] },
-  // Declared, so the glow's hues follow the catalog's order: each faculty a
-  // sub-group, the programmes it awards under it.
+  // Each faculty a sub-group, the programmes it awards under it. Each wears a
+  // hue of its own: the palette's slots may repeat across clusters no edge joins.
   {
     id: PROGRAMME,
     label: 'Programme',
     values: [
-      ...catalog.faculties.map(f => ({ id: f.id, label: f.name })),
-      ...catalog.programmes.map(p => ({ id: p.id, label: p.name, parent: p.faculty })),
+      ...catalog.faculties.map(f => ({ id: f.id, label: f.name, color: PROGRAMME_HUES[f.id] })),
+      ...catalog.programmes.map(p => ({ id: p.id, label: p.name, parent: p.faculty, color: PROGRAMME_HUES[p.id] })),
     ],
   },
 ]
