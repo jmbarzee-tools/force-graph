@@ -353,6 +353,15 @@ describe('coloring.glow', () => {
     expect(drawn.simulations.length).toBe(built)
   })
 
+  it('warms the layout when a new glow retunes glowCohesion, and not without it', async () => {
+    for (const [glowCohesion, warms] of [[3, true], [1, false]] as const) {
+      const view = await mountLegend({ glow: { axis: 'team' } }, { graph: glowing, glowCohesion })
+      const nudge = vi.spyOn(drawn.simulations[drawn.simulations.length - 1] as { nudge(by: number): void }, 'nudge')
+      await view.render({})
+      expect(nudge.mock.calls.length > 0).toBe(warms)
+    }
+  })
+
   it("toggles a filter axis's value from its glow row, and the key it hid is no longer visible", async () => {
     const view = await mountLegend({ glow: { axis: 'team' } })
     await act(async () => view.last()[1].toggle!('a'))

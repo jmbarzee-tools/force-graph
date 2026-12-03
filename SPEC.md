@@ -45,9 +45,9 @@ the energy (alpha) cools, and ticking pauses below a threshold.
   node's position given starts cool, at the threshold: a reload of what
   `onSettled` kept holds still.
 - **Reheat.** A changed graph, a filter change, a force edit, a changed
-  `glowCohesion` and a dragged node each re-energise the layout, whatever
-  positions it kept; there is no Reheat button. A node scaling edit only
-  redraws.
+  `glowCohesion`, a new glow while `glowCohesion` is not 1, and a dragged
+  node each re-energise the layout, whatever positions it kept; there is no
+  Reheat button. A node scaling edit only redraws.
 
 ## Which nodes are visible
 

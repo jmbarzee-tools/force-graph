@@ -552,7 +552,6 @@ export function GraphCanvas({
       if (!p) return
       const { w, h } = size
       const hasHighlight = d.highlightedNodes !== null && d.highlightedNodes.size > 0
-      // Soften the dim while the glow is on (see DIM_ALPHA_GLOW).
       const dimAlpha = d.glows.length > 0 ? DIM_ALPHA_GLOW : DIM_ALPHA
       const dimmed = (id: string) =>
         (hasHighlight && !d.highlightedNodes!.has(id)) || (d.searchMatchIds !== null && !d.searchMatchIds.has(id))

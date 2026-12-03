@@ -259,9 +259,10 @@ one.
   `onDiagnostics` and draws what remains — adding warnings of its own:
   `'coloring-axis-unknown'`, once per colouring tier on an axis the taxonomy
   does not declare, which draws as though absent; `'tint-undeclared'`, once
-  per chip whose tint names no key of the fill, which draws neutral; `'scalar-answer-refused'`, once per node a layout
-  scalar answers not finite or outside [0, 1] once normalized, which rests at
-  the axis's centre; `'scalar-compute-threw'`, once per layout scalar
+  per chip whose tint names no key of the fill, which draws neutral;
+  `'scalar-answer-refused'`, once per node a layout scalar answers not
+  finite or outside [0, 1] once normalized, which rests at the axis's
+  centre; `'scalar-compute-threw'`, once per layout scalar
   whose `compute` throws, which rests every node there;
   `'selected-node-missing'`, once per id of `selectedIds` the graph does not
   hold, or of `defaultSelectedIds` the first graph does not, which is not
@@ -381,7 +382,8 @@ the console. Everything else is optional.
   chips, the control rows that bucket the fill's axis, the band overlay and
   the hover box (the node's value beside its swatch) follow the canvas;
   icon, size and physics stay on the style axis, and a new colouring
-  repaints without relaying the layout. `coloring` is controlled while
+  repaints without relaying the layout, except a new glow while
+  `glowCohesion` is not 1, which warms it. `coloring` is controlled while
   defined, else the view keeps `defaultColoring`, as the filter does;
   nothing in the view changes it, so `onColoringChange` is not called, until
   the colour panel (#177) lands. A colouring is plain data: `JSON.stringify`
@@ -414,8 +416,8 @@ the console. Everything else is optional.
   other axes' chosen values),
   `findings` under the bar, `glowCohesion` (a multiplier, default 1, on the
   stiffness of every edge whose ends share a glow value, so its nodes drift
-  together), `legend` for a legend inside the pane (anchor it under `--gv-toolbar-height`; a frame keeps clear
-  of it), handed the
+  together), `legend` for a legend inside the pane (anchor it under
+  `--gv-toolbar-height`; a frame keeps clear of it), handed the
   `ColorChannels` — each channel's keys as drawn, `fill` always, `glow` and
   `ring` while they colour, each a `ChannelKey`, `{ id, label, color,
   visible }`, its colour in the pane's theme and `visible` while a visible

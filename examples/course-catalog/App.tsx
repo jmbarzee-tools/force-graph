@@ -3,8 +3,8 @@
 // clears), hands the theme choice in from the URL, asks the view to reveal a
 // node by naming it (`focus`), keeps where the nodes came to rest across a
 // reload, and leaves the axes, the locks and the search to the view. It
-// supplies what only the host can know — findings, a preset of its own, and what "Open details" does — glows by programme or campus, and
-// rings by term.
+// supplies what only the host can know — findings, a preset of its own, and
+// what "Open details" does — glows by programme or campus, and rings by term.
 
 import React from 'react'
 import {
@@ -26,7 +26,6 @@ const nodeById = nodesById(graph.nodes)
 const nodeByCode = new Map(graph.nodes.map(n => [payloadString(n, 'code') ?? n.id, n]))
 const copies = copyGroups(graph)
 const labels = { [CAMPUS]: CAMPUS_LABEL }
-/** What the glow can follow: the programme axis or the campus axis. */
 const GLOW = { programmes: { axis: PROGRAMME }, campus: { axis: CAMPUS } } satisfies Record<string, TierColoring>
 type GlowBy = keyof typeof GLOW
 /** Each course and lab ringed by its term. */

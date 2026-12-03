@@ -218,7 +218,7 @@ export function glowOf(tier: TierColoring | undefined, graph: Graph, taxonomy: T
 
 /** One key of a colour channel as drawn. */
 export interface ChannelKey {
-  /** The key's id: a value, or what a host function answers. */
+  /** The key's value. */
   id: string
   /** The key's name, as the chips and the hover box give it. */
   label: string

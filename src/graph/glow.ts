@@ -1,8 +1,7 @@
 // The glow the Graph view draws: one source per value of the glow axis a node
 // wears, over the WHOLE graph. The view settles membership and palette slots
 // once per graph and tier, then restricts each source to the visible set on
-// every render and drops the empty — so a value keeps its colour when a filter
-// hides others.
+// every render and drops the empty.
 
 import type { AxisValue } from './axis'
 import type { GraphEdge } from './model'
@@ -25,13 +24,13 @@ export const NODE_FOCUS_STRENGTH = 2.2
 
 /** One glow value over the whole graph: the nodes it colours, its hue per theme, its label, its swell. */
 export interface GlowSource {
-  /** The value. */
+  /** A value of the glow axis. */
   id: AxisValue
-  /** Its name in a legend. */
+  /** Named through `labels`. */
   label: string
   /** The nodes it colours, visible or not. */
   nodeIds: ReadonlySet<string>
-  /** Its hue in each theme. */
+  /** Its fill hue. */
   color: ThemedHue
   /** 0..1: how far its halo and corridor swell. */
   weight?: number
@@ -80,7 +79,7 @@ export function cohesionOf(sources: readonly GlowSource[], edges: readonly Graph
 
 /** A glow as the canvas draws it. */
 export interface Glow {
-  /** Its value. */
+  /** A value of the glow axis. */
   id: string
   /** The glow's colour in the theme. */
   color: string
@@ -88,14 +87,13 @@ export interface Glow {
   strength: number
   /** The value's visible nodes. */
   nodeIds: ReadonlySet<string>
-  /** The value's `weight`. */
+  /** 0..1. */
   weight?: number
 }
 
 /**
- * The glows as drawn: the sources `shown`, each restricted to the visible set
- * (filter-as-source-of-truth), the empty dropped, each in its colour for the
- * theme — so hiding one value recolours none of the others.
+ * The glows as drawn: the sources `shown`, each restricted to the visible set,
+ * the empty dropped, each in its colour for the theme.
  */
 export function activeGlowsOf(sources: readonly GlowSource[], visibleIds: ReadonlySet<string>, shown: (id: string) => boolean = () => true, theme: Theme = 'dark', emphasized: string | null = null): Glow[] {
   const out: Glow[] = []

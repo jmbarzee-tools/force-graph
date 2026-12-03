@@ -711,16 +711,17 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   // The pull half is read over the edges the simulation springs (the graph's
   // own, both ends visible), not over the graduated edges it draws.
   const sprung = React.useMemo(() => sprungEdges(graph.edges, visibleIds), [graph, visibleIds])
-  // Glow cohesion: settled when the glow or the visible set change, never
-  // per tick; a changed multiplier warms the layout it retunes.
+  // Glow cohesion: settled when the glow, the visible set or the multiplier
+  // change, never per tick; a change warms the layout it retunes. At 1 it is
+  // one shared empty map, so a new glow then warms nothing.
   const cohesion = React.useMemo(() => cohesionOf(glow, sprung, glowCohesion), [glow, sprung, glowCohesion])
   React.useEffect(() => simRef.current?.setCohesion(cohesion), [cohesion, simVersion, simRef])
-  const cohesionWarmed = React.useRef(glowCohesion)
+  const cohesionWarmed = React.useRef(cohesion)
   React.useEffect(() => {
-    if (cohesionWarmed.current === glowCohesion) return
-    cohesionWarmed.current = glowCohesion
+    if (cohesionWarmed.current === cohesion) return
+    cohesionWarmed.current = cohesion
     handleForceAdjust()
-  }, [glowCohesion, handleForceAdjust])
+  }, [cohesion, handleForceAdjust])
   const present = React.useMemo<PresentSets>(
     () => presentSetsOf(visibleNodes, sprung, resolved, getSimNode),
     [visibleNodes, sprung, resolved, taxonomy, getSimNode],
