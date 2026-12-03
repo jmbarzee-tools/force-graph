@@ -457,13 +457,14 @@ export function FilterBar<R extends SearchRecord = SearchRecord>({
           const isChanged = chip.leaves.some(v => recentlyChanged.get(axis)?.has(v))
           const hiddenCount = sum(chip, look.hidden)
           const count = look.counts && sum(chip, look.counts)
+          const tint = filtering && tintOf(chip, filtering, fill)
           const cls = [
             look.chipClass,
             allIncluded ? 'all-included' : (pressed ? look.activeClass : ''),
             look.modifierPrefix ? `${look.modifierPrefix}-${chip.id}` : '',
+            tint === undefined ? 'untinted' : '',
             isChanged ? 'recently-changed' : '',
           ].filter(Boolean).join(' ')
-          const tint = filtering && tintOf(chip, filtering, fill)
           const button = (
             <button
               key={chip.id}

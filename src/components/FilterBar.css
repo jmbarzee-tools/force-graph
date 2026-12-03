@@ -461,18 +461,18 @@
   color: var(--gv-accent);
 }
 
-/* A sub-group with all its leaves chosen: filled, so it reads on against its
-   ground even with no tint. */
-.gv-chip-subgroup > .gv-chip.active:first-child[aria-pressed='true'] {
-  border-color: var(--gv-chip-tint, var(--gv-color-text-muted));
-  color: var(--gv-chip-tint, var(--gv-color-text));
-  background: color-mix(in srgb, var(--gv-chip-tint, var(--gv-color-text-muted)) 28%, var(--gv-color-surface));
+/* A chip with no tint, on: filled, so it reads apart from off in either theme. */
+.gv-chip.untinted.active {
+  border-color: var(--gv-color-text-muted);
+  color: var(--gv-color-text);
+  background: color-mix(in srgb, var(--gv-color-text-muted) 28%, var(--gv-color-surface));
 }
 
-/* A sub-group with some of its leaves shown, not all. */
-.gv-chip[aria-pressed='mixed'],
-.gv-tag[aria-pressed='mixed'] {
+/* A sub-group with some of its leaves chosen, not all: dashed, unfilled. */
+.gv-chip.active[aria-pressed='mixed'],
+.gv-tag.selected[aria-pressed='mixed'] {
   border-style: dashed;
   border-color: var(--gv-chip-tint, var(--gv-color-text-muted));
+  background: transparent;
 }
 }
