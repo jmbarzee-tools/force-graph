@@ -9,17 +9,16 @@ import type { Theme, ThemedHue } from './scheme'
 import { PALETTE } from './scheme'
 
 // Glow intensity multiplier for the value its control emphasises (hovered in
-// its legend, vs. the default 1). Drives both brightness and — since the
+// the colour panel, vs. the default 1). Drives both brightness and — since the
 // canvas swells focused glows — halo/corridor size.
 const HOVER_STRENGTH = 2.2
 
-// Glow intensity multiplier for the value that holds the node currently
-// hovered/selected on the canvas. This is the antidote to "tons of glows": with
-// many faint ones shown at once, moving over the graph makes the one under the
-// pointer surface, so the user can read which value any node wears without
-// hunting in the legend. It brightens *and* swells the glow (see
-// GLOW_FOCUS_SWELL in GraphCanvas) so it clearly lifts out of the field.
-/** The glow strength of the value holding the hovered or selected node. */
+/**
+ * The glow strength of the value holding the hovered or selected node: with
+ * many faint glows at once, the one under the pointer surfaces, so the user
+ * reads which value any node wears. It brightens and swells the glow (see
+ * GLOW_FOCUS_SWELL in GraphCanvas).
+ */
 export const NODE_FOCUS_STRENGTH = 2.2
 
 /** One glow value over the whole graph: the nodes it colours, its hue per theme, its label, its swell. */
@@ -92,13 +91,12 @@ export interface Glow {
 }
 
 /**
- * The glows as drawn: the sources `shown`, each restricted to the visible set,
- * the empty dropped, each in its colour for the theme.
+ * The glows as drawn: each source restricted to the visible set, the empty
+ * dropped, each in its colour for the theme.
  */
-export function activeGlowsOf(sources: readonly GlowSource[], visibleIds: ReadonlySet<string>, shown: (id: string) => boolean = () => true, theme: Theme = 'dark', emphasized: string | null = null): Glow[] {
+export function activeGlowsOf(sources: readonly GlowSource[], visibleIds: ReadonlySet<string>, theme: Theme = 'dark', emphasized: string | null = null): Glow[] {
   const out: Glow[] = []
   for (const g of sources) {
-    if (!shown(g.id)) continue
     const nodeIds = new Set<string>()
     for (const id of g.nodeIds) if (visibleIds.has(id)) nodeIds.add(id)
     if (nodeIds.size === 0) continue

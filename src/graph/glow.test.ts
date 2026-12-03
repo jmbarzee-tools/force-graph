@@ -15,15 +15,11 @@ describe('activeGlowsOf', () => {
   })
 
   it('draws each source in its colour for the theme', () => {
-    for (const theme of ['light', 'dark'] as const) expect(activeGlowsOf(sources, new Set(['a']), undefined, theme)[0]!.color).toBe(hue[theme])
-  })
-
-  it('draws no glow for a source not shown', () => {
-    expect(activeGlowsOf(sources, new Set(['a', 'b', 'c']), id => id !== 'red').map(g => g.id)).toEqual(['blue', 'green'])
+    for (const theme of ['light', 'dark'] as const) expect(activeGlowsOf(sources, new Set(['a']), theme)[0]!.color).toBe(hue[theme])
   })
 
   it('glows the emphasised source stronger, and boosts any holding a focused node', () => {
-    const drawn = activeGlowsOf(sources, new Set(['a', 'b', 'c']), undefined, 'dark', 'green')
+    const drawn = activeGlowsOf(sources, new Set(['a', 'b', 'c']), 'dark', 'green')
     expect(drawn.map(g => g.strength)).toEqual([1, 1, expect.any(Number)])
     expect(drawn[2]!.strength).toBeGreaterThan(1)
     expect(boostGlowsFor(drawn, ['a', null]).map(g => g.strength)).toEqual([NODE_FOCUS_STRENGTH, 1, drawn[2]!.strength])

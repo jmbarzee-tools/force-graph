@@ -143,6 +143,20 @@ export interface GraphViewStrings {
   tabGravity: string
   /** A control panel tab. */
   tabMisc: string
+  /** The colour panel's label. */
+  colorPanel: string
+  /** A colour panel tab. */
+  tabFill: string
+  /** A colour panel tab. */
+  tabRing: string
+  /** A colour panel tab. */
+  tabGlow: string
+  /** The colour panel's axis menu entry that turns a ring or glow off. */
+  colorNone: string
+  /** A sub-group's caret's label. */
+  colorChildren: (label: string) => string
+  /** A value's box's title while the sub-group above it decides for it. */
+  colorDormant: (label: string) => string
   /** The preset menu's label. */
   preset: string
   /** The preset menu's title. */
@@ -155,7 +169,7 @@ export interface GraphViewStrings {
   curveForce: string
   /** An exponent slider's label: a force-curve plot's, and the Topological sub-tab's. */
   exp: string
-  /** A layout axis menu's label. */
+  /** An axis menu's label: a layout axis's, and a colour tab's. */
   axis: string
   /** A sub-group's toggle title, given its label. */
   subGroupToggle: (subGroup: string) => string
@@ -382,6 +396,13 @@ export const DEFAULT_STRINGS: GraphViewStrings = {
   tabPushPull: 'Push/Pull',
   tabGravity: 'Gravity',
   tabMisc: 'Misc',
+  colorPanel: 'Colours',
+  tabFill: 'Fill',
+  tabRing: 'Ring',
+  tabGlow: 'Glow',
+  colorNone: 'None',
+  colorChildren: label => `Show or hide the values under ${label}`,
+  colorDormant: label => `${label} decides: split it to set this value`,
   preset: 'preset',
   presetTitle: 'A named tuning: choosing one carries every control to its values',
   presetCustom: 'custom',

@@ -313,7 +313,7 @@ the console. Everything else is optional.
   ```
 - **Labels.** `labels` names values per axis, beside the graph, for names
   that arrive with the data: a chip, a control's bucket (and, off the style
-  axis, its abbreviation), a colouring's key in the legend and the hover box,
+  axis, its abbreviation), a value in the colour panel and the hover box,
   and a search result's style read a value's label
   from `labels`, then from the value's own `label`, then the value. The
   value stays the filter's key, the chip's identity and what `filterToJSON`
@@ -380,15 +380,25 @@ the console. Everything else is optional.
   icon, size and physics stay on the style axis, and a new colouring
   repaints without relaying the layout, except a new glow while
   `glowCohesion` is not 1, which warms it. `coloring` is controlled while
-  defined, else the view keeps `defaultColoring`, as the filter does;
-  nothing in the view changes it, so `onColoringChange` is not called, until
-  the colour panel (#177) lands. A colouring is plain data: `JSON.stringify`
-  writes it and `coloringFromJSON` reads it back, undefined for any other
-  shape. A tier on an axis the taxonomy does not declare
-  (`coloring-axis-unknown`) is a diagnostic, and draws as though absent. A
-  node's `ring: 'dashed'` dashes its ring, in its fill when
-  it has none. A node's rings stack outward in one order, an absent one
-  leaving no gap: the ring, the copy halo, the selection, the focus.
+  defined, else the view keeps `defaultColoring`, as the filter does. A
+  colouring is plain data: `JSON.stringify` writes it and `coloringFromJSON`
+  reads it back, undefined for any other shape. A tier on an axis the
+  taxonomy does not declare (`coloring-axis-unknown`) is a diagnostic, and
+  draws as though absent. A node's `ring: 'dashed'` dashes its ring, in its
+  fill when it has none. A node's rings stack outward in one order, an
+  absent one leaving no gap: the ring, the copy halo, the selection, the
+  focus.
+
+  The colour panel, top-left under the bar, writes the colouring through
+  `onColoringChange`: a tab per tier, Fill, Ring and Glow, each an axis
+  picker (Ring's and Glow's with None) over the axis's values as a tree.
+  Each value shows its colour on the tier, its label, and how many visible
+  nodes sit on it or under it; a sub-group's caret shows its children. A
+  value's box turns its colour off, its nodes drawn neutral and still shown,
+  or on; a sub-group's runs on, off and split, where its children decide,
+  and their boxes rest until it is split. Hovering a Glow row glows its value
+  stronger. With `coloring` and no `onColoringChange`, the panel is
+  read-only.
 
   ```tsx
   <GraphView graph={graph} taxonomy={taxonomy} coloring={{ fill: { axis: 'team', values: { infra: 'off' } }, glow: { axis: 'site' }, ring: { axis: 'tier' } }} />
@@ -411,25 +421,20 @@ the console. Everything else is optional.
   other axes' chosen values),
   `findings` under the bar, `glowCohesion` (a multiplier, default 1, on the
   stiffness of every edge whose ends share a glow value, so its nodes drift
-  together), `legend` for a legend inside the pane (anchor it under
-  `--gv-toolbar-height`; a frame keeps clear of it), handed the
-  `ColorChannels` — each channel's keys as drawn, `fill` always, `glow` and
-  `ring` while they colour, each a `ChannelKey`, `{ id, label, color,
-  visible }`, its colour in the pane's theme and `visible` while a visible
-  node wears it — and a `GroupsHandle` over the glow's keys: `shown(id)`,
-  `toggle(id)` while the filter is writable, which writes the entry the keys
-  are values of as the bar writes an axis (the axis for a filter axis the
-  view shows, none for any other), and `emphasize(id | null)`;
-  `ColorLegend` is one — the `channels`, the `control`, `titles` by channel
-  ("Fill", "Glow", "Ring" by default), and `children`, the host's own
-  controls, held above a section per channel, which scroll once the legend
-  reaches the pane's foot; glow rows toggle and emphasise, fill and ring rows
-  only read),
+  together), `legend` for the host's colour panel in place of the view's
+  (anchor it under `--gv-toolbar-height`; a frame keeps clear of it),
+  handed the `ColorPanelProps` the view's `ColorPanel` takes: the
+  `coloring`, `onColoringChange` (absent while read-only), `trees` — each
+  tier's `TierTree`, `{ axis, rows }`, `fill` always, `ring` and `glow`
+  while they colour, each row a `TierRow`, `{ id, label, color, count,
+  state, children }`, its colour in the pane's theme — and
+  `emphasize(value | null)`,
   `markedEdges` (edge ids drawn with a dashed band behind their stroke, a
   graduated edge when the edge it stands for is), a `nodeAction`
   for the hover box (`{ label, onSelect }`, or a function of the node
   answering one or null), `chrome` to turn parts of
-  the pane off — `controls` (the control panel), `themeToggle` (the theme
+  the pane off — `controls` (the control panel), `coloring` (the colour
+  panel), `themeToggle` (the theme
   button), `search`, `locks` (the lock toggles; off until the host controls
   `locks` with `onLocksChange`), `transport` (the Fit / Play / count
   cluster), `diagnostics`,
@@ -437,8 +442,7 @@ the console. Everything else is optional.
   double-click zoom) and `scrubber` (shown only for a valid `window`) —
   `strings` for the host's own words (every string the pane and its bar
   render, titles and `aria-label`s included, over the English
-  `DEFAULT_STRINGS`; `FilterBar` takes it too; a `ColorLegend` the host
-  renders through `legend` takes its titles from its own `titles`),
+  `DEFAULT_STRINGS`; `FilterBar` takes it too),
   `systemTheme` (what `'system'` means, for a host that knows its own
   theme), `className`, `style`, and `defaultPositions` (kept positions,
   read whenever the simulation is built; a node the live layout already
@@ -483,9 +487,10 @@ When each output fires. Every node handed out is the host's own object.
 |---|---|---|
 | `onSelectionChange(nodes)` | a selection the user makes — a click, a lasso, Enter, Escape, a search pick, a focus landing, the handle — in the order selected; with the view keeping the selection, also when selected nodes leave the graph; never for `selectedIds` | when `defaultSelectedIds` names a node the graph lacks, or a `focus` given at mount lands |
 | `onFocusResult(request, shown)` | once per `focus` request: when it lands, or at once when no filter can show its node; never for one withdrawn | for a `focus` given at mount |
-| `onFilterChange(next, touched, focus?)` | the bar, a legend's toggle, `updateFilter`, a focus's widening, and the view's own re-seed on a new graph | when a `focus` given at mount must widen |
+| `onFilterChange(next, touched, focus?)` | the bar, `updateFilter`, a focus's widening, and the view's own re-seed on a new graph | when a `focus` given at mount must widen |
 | `onLocksChange(next)` | a lock toggled | no |
 | `onAxesChange(next)` | an axis added or removed in the bar | no |
+| `onColoringChange(next)` | the colour panel | no |
 | `onSearchChange(next)` | the search opened, typed in or closed | no |
 | `onThemeChange(next)` | the theme button | no |
 | `onThemeResolved(theme)` | the resolved theme changing — for the host's own chrome; a host that writes it as an ancestor's `data-theme` passes `systemTheme` too, so `'system'` follows the host and not the pane's echo | yes |

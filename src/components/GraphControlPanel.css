@@ -1,4 +1,4 @@
-/* Graph control panel: panel chrome, force tabs, equations, sliders, switch, dual-range. */
+/* Graph control panel: panel chrome, equations, sliders, switch, dual-range. */
 @layer gv {
 /* Graph Control Panel */
 .gv-graph-control-panel {
@@ -66,55 +66,6 @@
   letter-spacing: 0.5px;
   color: var(--gv-color-text-muted);
   margin-bottom: 4px;
-}
-
-/* Force tabs — one section visible at a time. */
-.gv-graph-control-tabs {
-  display: flex;
-  gap: 2px;
-  margin-top: 8px;
-  border-bottom: 1px solid var(--gv-color-border);
-}
-
-.gv-graph-control-tab {
-  flex: 1;
-  padding: 5px 4px;
-  border: none;
-  background: transparent;
-  color: var(--gv-color-text-muted);
-  font-weight: 600;
-  cursor: pointer;
-  font-family: var(--gv-font-sans);
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
-}
-
-.gv-graph-control-tab:hover {
-  color: var(--gv-color-text);
-}
-
-.gv-graph-control-tab.active {
-  color: var(--gv-color-text);
-  border-bottom-color: var(--gv-color-text);
-}
-
-/* All four force sections are stacked in a single grid cell so the panel
-   sizes to the tallest/widest tab and never resizes on tab switch. Each slot
-   occupies the same cell (1 / 1); only the active one is visible. */
-.gv-graph-control-sections {
-  display: grid;
-}
-
-.gv-graph-control-section-slot {
-  grid-area: 1 / 1;
-  visibility: hidden;
-  pointer-events: none;
-  min-width: 0;
-}
-
-.gv-graph-control-section-slot.active {
-  visibility: visible;
-  pointer-events: auto;
 }
 
 /* Labelled sub-section grouping (used by the Misc tab to separate Dynamics
@@ -219,7 +170,6 @@
    base rules so it wins at equal specificity — the one place to change the
    control-panel font size. */
 .gv-graph-control-panel-toggle,
-.gv-graph-control-tab,
 .gv-graph-control-equation-formula,
 .gv-graph-control-equation-subtitle,
 .gv-graph-control-sub-label,
@@ -386,19 +336,6 @@
   pointer-events: none;
 }
 
-/* The axis both pair forces key on — a native select beside its label, centred
-   like Gravity's mode switch so the two force tabs open the same way. */
 .gv-pushpull-controls { display: flex; flex-direction: column; gap: 6px; }
-.gv-axis-row { display: flex; justify-content: center; align-items: center; gap: 6px; }
-.gv-axis-label { font-size: 12px; color: var(--gv-color-text-muted); font-family: var(--gv-font-sans); }
 .gv-preset-row { margin-top: 8px; }
-.gv-axis-select {
-  font-size: 12px;
-  font-family: var(--gv-font-sans);
-  color: var(--gv-color-text);
-  background: transparent;
-  border: 1px solid var(--gv-color-border);
-  border-radius: var(--gv-radius);
-  padding: 3px 8px;
-}
 }
