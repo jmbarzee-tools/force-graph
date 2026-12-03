@@ -257,15 +257,12 @@ one.
   (`'edge-series-invalid'`, a warning: that edge draws as having none). The
   view runs it, lists the diagnostics under the bar, hands them to
   `onDiagnostics` and draws what remains — adding warnings of its own:
-  `'key-undeclared'`, once per key a derived group's `of` answers that its
-  `keys` do not declare; `'coloring-axis-unknown'`, once per colouring tier
-  on an axis the taxonomy does not declare, which draws as though absent;
-  `'key-color-invalid'`, once per group or key whose `color` is not hex,
-  `rgb()` or `hsl()`, which takes a palette colour instead;
-  `'tint-undeclared'`, once per chip whose tint names no key of the fill,
-  which draws neutral; `'scalar-answer-refused'`, once per node a layout
-  scalar answers not finite or outside [0, 1] once normalized, which rests at
-  the axis's centre; `'scalar-compute-threw'`, once per layout scalar
+  `'coloring-axis-unknown'`, once per colouring tier on an axis the taxonomy
+  does not declare, which draws as though absent; `'tint-undeclared'`, once
+  per chip whose tint names no key of the fill, which draws neutral;
+  `'scalar-answer-refused'`, once per node a layout scalar answers not
+  finite or outside [0, 1] once normalized, which rests at the axis's
+  centre; `'scalar-compute-threw'`, once per layout scalar
   whose `compute` throws, which rests every node there;
   `'selected-node-missing'`, once per id of `selectedIds` the graph does not
   hold, or of `defaultSelectedIds` the first graph does not, which is not
@@ -379,18 +376,20 @@ the console. Everything else is optional.
   sub-group, each child decides by its own state); a value it does not list
   is on. A value's colour is the `color` its `Value` declares, else a palette
   slot over the whole graph, so neither a filter nor a state recolours
-  another; the glow sets values whose nodes neighbour apart. The catch-all
-  wears `other.color`, else draws neutral. No fill: the style colours. No
-  ring or glow: none, the glow following the view's `groups`. The chips, the
-  control rows that bucket the fill's axis, the band overlay and the hover
-  box (the node's value beside its swatch) follow the canvas; icon, size and
-  physics stay on the style axis, and a new colouring repaints without
-  relaying the layout. `coloring` is controlled while defined, else the view
-  keeps `defaultColoring`, as the filter does; nothing in the view changes
-  it, so `onColoringChange` is not called, until the colour panel (#177)
-  lands. A colouring is plain data: `JSON.stringify` writes it and
-  `coloringFromJSON` reads it back, undefined for any other shape. A tier on an axis the taxonomy does not
-  declare (`coloring-axis-unknown`) and a chip `tint` naming no key
+  another; the glow sets values whose nodes neighbour apart, and a value's
+  `weight` swells its glow, up to double. The catch-all wears `other.color`,
+  else draws neutral. No fill: the style colours. No ring or glow: none. The
+  chips, the control rows that bucket the fill's axis, the band overlay and
+  the hover box (the node's value beside its swatch) follow the canvas;
+  icon, size and physics stay on the style axis, and a new colouring
+  repaints without relaying the layout, except a new glow while
+  `glowCohesion` is not 1, which warms it. `coloring` is controlled while
+  defined, else the view keeps `defaultColoring`, as the filter does;
+  nothing in the view changes it, so `onColoringChange` is not called, until
+  the colour panel (#177) lands. A colouring is plain data: `JSON.stringify`
+  writes it and `coloringFromJSON` reads it back, undefined for any other
+  shape. A tier on an axis the taxonomy does not declare
+  (`coloring-axis-unknown`) and a chip `tint` naming no key
   (`tint-undeclared`) are diagnostics; the tier draws as though absent, the
   chip neutral. A node's `ring: 'dashed'` dashes its ring, in its fill when
   it has none. A node's rings stack outward in one order, an absent one
@@ -399,31 +398,33 @@ the console. Everything else is optional.
   ```tsx
   <GraphView graph={graph} taxonomy={taxonomy} coloring={{ fill: { axis: 'team', values: { infra: 'off' } }, glow: { axis: 'site' }, ring: { axis: 'tier' } }} />
   ```
+
+  A glow that came from `groups` comes from an axis: the keys become its
+  values, each node names its one value, and the glow reads the axis.
+
+  ```tsx
+  // was: groups={{ keys: programmes.map(p => ({ id: p.id, label: p.name, weight: p.weight })), of: n => n.payload.programmes }}
+  const spec: TaxonomySpec = { styleAxis: 'kind', axes: [...axes, { id: 'programme', label: 'Programme', values: programmes.map(p => ({ id: p.id, label: p.name, weight: p.weight })) }] }
+  const node: GraphNode = { id: 'math-101', name: 'Calculus I', values: { kind: 'course', programme: 'bsc-cs' } }
+  <GraphView graph={graph} taxonomy={createTaxonomy(spec)} coloring={{ glow: { axis: 'programme' } }} />
+  ```
+
+  A listed group's node ids each name its value. A node that was in two
+  groups names one, or a sub-group's leaf where the groups nest.
 - **Inputs.** `counts` (chip badges; the graph's entity counts unless given,
   the copies of one `copyKey` once; `'faceted'` counts each axis under the
   other axes' chosen values),
-  `findings` under the bar, `groups` to glow (derived from the data as
-  `{ keys, of }` — the `LegendKey`s, `{ id, label, color?, weight? }`, and a
-  function answering each node's keys — or listed as `NodeGroup`s, each an id
-  and the node ids it covers; membership is settled once per graph and
-  groups, a `color` is one string for both themes or a `ThemedHue`,
-  `{ light, dark }`, a key or group with none takes a palette slot no earlier group
-  joined to it by an edge holds, so a filter that hides one recolours no
-  other, and `weight`, 0..1, swells its glow, up to double; the filter's
-  `GROUPS` entry hides a group's glow and every node no shown group holds, a
-  node in no group always passing, and `passesGroups(filter, groupIds)`
-  judges one), `groupCohesion`
-  (a multiplier, default 1, on the stiffness of every edge whose ends share a
-  visible group, so members drift together), `legend` for a legend inside
-  the pane (anchor it under `--gv-toolbar-height`; a frame keeps clear
-  of it), handed the
+  `findings` under the bar, `glowCohesion` (a multiplier, default 1, on the
+  stiffness of every edge whose ends share a glow value, so its nodes drift
+  together), `legend` for a legend inside the pane (anchor it under
+  `--gv-toolbar-height`; a frame keeps clear of it), handed the
   `ColorChannels` — each channel's keys as drawn, `fill` always, `glow` and
   `ring` while they colour, each a `ChannelKey`, `{ id, label, color,
   visible }`, its colour in the pane's theme and `visible` while a visible
   node wears it — and a `GroupsHandle` over the glow's keys: `shown(id)`,
   `toggle(id)` while the filter is writable, which writes the entry the keys
-  are values of as the bar writes an axis (`GROUPS` for the groups, the axis
-  for a filter axis the view shows, none for any other), and `emphasize(id | null)`;
+  are values of as the bar writes an axis (the axis for a filter axis the
+  view shows, none for any other), and `emphasize(id | null)`;
   `ColorLegend` is one — the `channels`, the `control`, `titles` by channel
   ("Fill", "Glow", "Ring" by default), and `children`, the host's own
   controls, held above a section per channel, which scroll once the legend
@@ -496,7 +497,7 @@ When each output fires. Every node handed out is the host's own object.
 | `onThemeResolved(theme)` | the resolved theme changing — for the host's own chrome; a host that writes it as an ancestor's `data-theme` passes `systemTheme` too, so `'system'` follows the host and not the pane's echo | yes |
 | `onTuningChange(next)` | the control panel, a preset, and the view's retune for a new graph or taxonomy | when the tuning it opens with does not fit the first graph |
 | `onPlayheadChange(next)` | the scrubber's seek, play and reset | no |
-| `onDiagnostics(diagnostics)` | the defects recomputed — a new graph, taxonomy, `groups`, colouring, forces' tuning, `presets` or `selectedIds` — an empty list included | yes |
+| `onDiagnostics(diagnostics)` | the defects recomputed — a new graph, taxonomy, colouring, forces' tuning, `presets` or `selectedIds` — an empty list included | yes |
 | `onHover(node \| null)` | the pointer reaching a node; null 150 ms after it leaves, so a tooltip can be reached | no |
 | `onEdgeHover(edge \| null)` | the pointer on an edge while on no node, a graduated edge handed as the host's edge it stands for; null 150 ms after | no |
 | `onNodeActivate(node)` | a double-click on a node | no |

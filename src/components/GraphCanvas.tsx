@@ -13,7 +13,7 @@ import { screenToWorld, worldToScreen } from '../graph/viewport'
 import { nodeSizeMul, type NodeScaleParams } from '../graph/node-scale'
 import type { Taxonomy } from '../graph/taxonomy'
 import { engineOf } from '../graph/taxonomy'
-import type { GlowGroup } from '../graph/groups'
+import type { Glow } from '../graph/glow'
 import { hueFor, pairFor } from '../graph/coloring'
 import type { Fill, ResolvedColoring } from '../graph/coloring'
 import { useTaxonomy } from './graph-view/useTaxonomy'
@@ -30,28 +30,27 @@ import type { ForceSection } from './GraphControlPanel'
 import type { GravityHover } from './GravityControls'
 
 const DIM_ALPHA = 0.2
-// A gentler dim floor used while the decomposition group glow is active. The
-// glow already pulls the eye to the grouped nodes, so the full 0.2 dim on the
-// rest makes them illegible — a softer fade keeps the un-grouped context
-// readable without losing the hover/search focus effect when no glow is shown.
-const DIM_ALPHA_GROUPS = 0.5
+// A gentler dim floor used while the glow is active. The glow already pulls
+// the eye to the glowing nodes, so the full 0.2 dim on the rest makes them
+// illegible — a softer fade keeps the unlit context readable without losing
+// the hover/search focus effect when no glow is shown.
+const DIM_ALPHA_GLOW = 0.5
 
-// Decomposition group glow (drawn behind everything). A member's halo extends
-// GROUP_GLOW_PAD screen px beyond its node body so adjacent members' halos
-// overlap and fuse.
-const GROUP_GLOW_PAD = 16
-const GROUP_GLOW_CENTER_ALPHA = 0.42
-const GROUP_GLOW_EDGE_ALPHA = 0.16
-const GROUP_GLOW_EDGE_WIDTH = 9
-// A focused group (strength > 1 — node hover/select or modal hover) doesn't just
-// brighten, it SWELLS: its halo radius and corridor width grow so the group lifts
+// The glow (drawn behind everything). A member's halo extends GLOW_PAD screen
+// px beyond its node body so adjacent members' halos overlap and fuse.
+const GLOW_PAD = 16
+const GLOW_CENTER_ALPHA = 0.42
+const GLOW_EDGE_ALPHA = 0.16
+const GLOW_EDGE_WIDTH = 9
+// A focused glow (strength > 1 — node hover/select or modal hover) doesn't just
+// brighten, it SWELLS: its halo radius and corridor width grow so the glow lifts
 // out of a field of faint ones. This is the fraction of the strength boost applied
 // to size (0 = brighten only, 1 = size grows in lockstep with alpha).
-const GROUP_GLOW_FOCUS_SWELL = 0.6
-// A group's `weight` (0..1) swells its glow too, up to doubling it at 1;
+const GLOW_FOCUS_SWELL = 0.6
+// A value's `weight` (0..1) swells its glow too, up to doubling it at 1;
 // brightness stays the strength's alone.
-function glowSwell(g: GlowGroup): number {
-  return (1 + Math.max(0, g.strength - 1) * GROUP_GLOW_FOCUS_SWELL) * (1 + Math.min(1, Math.max(0, g.weight ?? 0)))
+function glowSwell(g: Glow): number {
+  return (1 + Math.max(0, g.strength - 1) * GLOW_FOCUS_SWELL) * (1 + Math.min(1, Math.max(0, g.weight ?? 0)))
 }
 
 // A marked edge's band, behind its own stroke so the edge keeps its type's
@@ -215,8 +214,8 @@ interface GraphCanvasProps {
   activeGravityBucket: GravityHover | null
   activePullEdge: string | null
   nodeScale: NodeScaleParams
-  // Decomposition group glow layer (drawn behind everything). Empty = no overlay.
-  groupGlows: GlowGroup[]
+  // The glow layer (drawn behind everything). Empty = no overlay.
+  glows: Glow[]
   /** The ring colouring; null rings only the nodes marked `ring: 'dashed'`, in their fill. */
   ring: ResolvedColoring | null
   /** The visible edges drawn with a marking band, by id. */
@@ -293,7 +292,7 @@ interface DrawData {
   edges: GraphEdge[]
   nodeMap: Map<string, SimNode>
   viewport: Viewport
-  groupGlows: GlowGroup[]
+  glows: Glow[]
   markedEdges: ReadonlySet<string>
   highlightedNodes: Set<string> | null
   highlightedEdges: Set<string> | null
@@ -333,7 +332,7 @@ export function GraphCanvas({
   highlightedNodes, highlightedEdges,
   hoveredNodeId, hoveredEdgeId, onHoverEdge, selectedNodeIds, focusedNodeId, flashNode, searchMatchIds,
   running, forceParams, resolved, overlay, theme, edgeStrokes, edgeOffsets, undirectedEdges, activeSection, activePushBucket,
-  activeGravityBucket, activePullEdge, nodeScale, groupGlows, ring, markedEdges,
+  activeGravityBucket, activePullEdge, nodeScale, glows, ring, markedEdges,
 }: GraphCanvasProps) {
   const canvasRef = React.useRef<HTMLCanvasElement>(null)
   const containerRef = React.useRef<HTMLDivElement>(null)
@@ -378,14 +377,14 @@ export function GraphCanvas({
   // --- Ref-based draw data (updated every render, read by draw loop) ---
   const drawData = React.useRef<DrawData>({
     taxonomy, fill, ring,
-    nodes, edges, nodeMap, viewport, groupGlows, markedEdges, highlightedNodes, highlightedEdges,
+    nodes, edges, nodeMap, viewport, glows, markedEdges, highlightedNodes, highlightedEdges,
     hoveredNodeId, hoveredEdgeId, selectedNodeIds, focusedNodeId, flashNode, searchMatchIds,
     forceParams, resolved, overlay, theme, edgeStrokes, edgeOffsets, undirectedEdges, activeSection, activePushBucket, activeGravityBucket, activePullEdge, nodeScale, running,
     dupNodeIds, activeDupDefKeys, palette,
   })
   drawData.current = {
     taxonomy, fill, ring,
-    nodes, edges, nodeMap, viewport, groupGlows, markedEdges, highlightedNodes, highlightedEdges,
+    nodes, edges, nodeMap, viewport, glows, markedEdges, highlightedNodes, highlightedEdges,
     hoveredNodeId, hoveredEdgeId, selectedNodeIds, focusedNodeId, flashNode, searchMatchIds,
     forceParams, resolved, overlay, theme, edgeStrokes, edgeOffsets, undirectedEdges, activeSection, activePushBucket, activeGravityBucket, activePullEdge, nodeScale, running,
     dupNodeIds, activeDupDefKeys, palette,
@@ -553,8 +552,7 @@ export function GraphCanvas({
       if (!p) return
       const { w, h } = size
       const hasHighlight = d.highlightedNodes !== null && d.highlightedNodes.size > 0
-      // Soften the dim while the group glow is on (see DIM_ALPHA_GROUPS).
-      const dimAlpha = d.groupGlows.length > 0 ? DIM_ALPHA_GROUPS : DIM_ALPHA
+      const dimAlpha = d.glows.length > 0 ? DIM_ALPHA_GLOW : DIM_ALPHA
       const dimmed = (id: string) =>
         (hasHighlight && !d.highlightedNodes!.has(id)) || (d.searchMatchIds !== null && !d.searchMatchIds.has(id))
 
@@ -564,7 +562,7 @@ export function GraphCanvas({
       const vp = d.viewport
 
       // Node + label size multiplier for the current zoom (clamped, tunable).
-      // Hoisted so the group-glow layer (drawn first) and the node layer below
+      // Hoisted so the glow layer (drawn first) and the node layer below
       // share one value.
       const mul = nodeSizeMul(vp.scale, d.nodeScale)
       // A body's border: 1.25px at the lowest zoom keeps the outline visible
@@ -574,15 +572,15 @@ export function GraphCanvas({
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       ctx.clearRect(0, 0, w, h)
 
-      // --- Decomposition group glow (behind everything) ---
+      // --- Glow (behind everything) ---
       // Drawn before edges/nodes/labels so they all sit on top. Each member
-      // node gets a soft radial halo in its group color; adjacent members'
+      // node gets a soft radial halo in its value's color; adjacent members'
       // halos overlap and fuse into a continuous blob (no hard boundary). An
-      // edge whose endpoints share a group glows as a connecting corridor.
-      // Sections partition members, so a node belongs to at most one group.
-      if (d.groupGlows.length > 0) {
-        const glowByNode = new Map<string, GlowGroup>()
-        for (const g of d.groupGlows) {
+      // edge whose endpoints share a value glows as a connecting corridor.
+      // A node wears one value per axis, so it belongs to at most one glow.
+      if (d.glows.length > 0) {
+        const glowByNode = new Map<string, Glow>()
+        for (const g of d.glows) {
           for (const id of g.nodeIds) glowByNode.set(id, g)
         }
 
@@ -600,25 +598,25 @@ export function GraphCanvas({
           const [tx, ty] = worldToScreen(vp, tgt.x, tgt.y)
           if (Math.max(sx, tx) < -CULL_MARGIN || Math.min(sx, tx) > w + CULL_MARGIN ||
             Math.max(sy, ty) < -CULL_MARGIN || Math.min(sy, ty) > h + CULL_MARGIN) continue
-          ctx.globalAlpha = Math.min(0.5, GROUP_GLOW_EDGE_ALPHA * gs.strength)
+          ctx.globalAlpha = Math.min(0.5, GLOW_EDGE_ALPHA * gs.strength)
           ctx.strokeStyle = gs.color
-          ctx.lineWidth = GROUP_GLOW_EDGE_WIDTH * glowSwell(gs)
+          ctx.lineWidth = GLOW_EDGE_WIDTH * glowSwell(gs)
           ctx.beginPath()
           ctx.moveTo(sx, sy)
           ctx.lineTo(tx, ty)
           ctx.stroke()
         }
 
-        // Node halos: radial gradient from the group color (at strength-scaled
+        // Node halos: radial gradient from the glow's color (at strength-scaled
         // alpha) to transparent, so overlapping members merge with no gap.
         ctx.globalAlpha = 1
         for (const [id, g] of glowByNode) {
           const node = d.nodeMap.get(id)
           if (!node) continue
           const [sx, sy] = worldToScreen(vp, node.x, node.y)
-          const gr = engineOf(d.taxonomy).nodeStyleOf(node).size.r * mul + GROUP_GLOW_PAD * glowSwell(g)
+          const gr = engineOf(d.taxonomy).nodeStyleOf(node).size.r * mul + GLOW_PAD * glowSwell(g)
           if (sx + gr < 0 || sx - gr > w || sy + gr < 0 || sy - gr > h) continue
-          const a = Math.min(0.92, GROUP_GLOW_CENTER_ALPHA * g.strength)
+          const a = Math.min(0.92, GLOW_CENTER_ALPHA * g.strength)
           const grad = ctx.createRadialGradient(sx, sy, 0, sx, sy, gr)
           grad.addColorStop(0, withAlpha(g.color, a))
           grad.addColorStop(0.6, withAlpha(g.color, a * 0.5))

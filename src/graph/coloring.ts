@@ -1,7 +1,7 @@
 import { OTHER, hasOwn } from './axis'
 import type { AxisId, AxisLabels, AxisValue, ResolvedAxis } from './axis'
-import { groupSlotsOf, nodeGroupsOf } from './groups'
-import type { GlowSource, Groups } from './groups'
+import { glowSlotsOf } from './glow'
+import type { GlowSource } from './glow'
 import type { Graph } from './model'
 import { cssSuffix, hueOf, pairOf } from './scheme'
 import type { Theme, ThemedColor, ThemedHue } from './scheme'
@@ -27,7 +27,7 @@ export interface Coloring {
   fill?: TierColoring
   /** A ring around each node. */
   ring?: TierColoring
-  /** A glow over each value's nodes, as one group; absent, the view's `groups`. */
+  /** A glow over each value's nodes. */
   glow?: TierColoring
 }
 
@@ -82,7 +82,7 @@ type Slots = (order: readonly AxisValue[], axis: ResolvedAxis, graph: Graph) => 
 /** Its place among the values. */
 const inOrder: Slots = order => order.map((_, i) => i)
 
-/** Its `groupSlotsOf` slot, each value's members its subtree's nodes: values whose nodes neighbour each other stand apart. The catch-all, last, takes none. */
+/** Its `glowSlotsOf` slot, each value's members its subtree's nodes: values whose nodes neighbour each other stand apart. The catch-all, last, takes none. */
 const apart: Slots = (order, axis, graph) => {
   const values = order.filter(v => v !== OTHER)
   const members = new Map(values.map(v => [v, new Set<string>()]))
@@ -90,7 +90,7 @@ const apart: Slots = (order, axis, graph) => {
     const leaf = axis.leafOf(node)
     for (const v of [leaf, ...axis.ancestors(leaf)]) members.get(v)?.add(node.id)
   }
-  return groupSlotsOf(values.map(v => ({ id: v, nodeIds: members.get(v)!, color: axis.value(v).color?.light.fill })), graph.edges)
+  return glowSlotsOf(values.map(v => ({ nodeIds: members.get(v)!, declared: axis.value(v).color !== undefined })), graph.edges)
 }
 
 /**
@@ -205,32 +205,20 @@ export function hueFor(coloring: ResolvedColoring, id: string): ThemedHue | unde
 
 /**
  * What the glow follows: one source per value a tier's nodes wear, coloured
- * by its fill hue, named by its label and swelling by its weight. Absent, or
- * on an axis the taxonomy does not declare, the groups, each in its
- * `groupSlotsOf` slot.
+ * by its fill hue, named by its label and swelling by its weight. None when
+ * absent, or on an axis the taxonomy does not declare.
  */
-export function glowOf(tier: TierColoring | undefined, graph: Graph, taxonomy: Taxonomy, groups: Groups, labels?: AxisLabels): readonly GlowSource[] {
+export function glowOf(tier: TierColoring | undefined, graph: Graph, taxonomy: Taxonomy, labels?: AxisLabels): readonly GlowSource[] {
   const resolved = tierOf(tier, graph, taxonomy, labels, apart)
-  if (resolved) {
-    const members = new Map([...resolved.keys.keys()].map(k => [k, new Set<string>()]))
-    for (const [id, v] of resolved.of) members.get(v)!.add(id)
-    return [...resolved.keys].map(([id, { label, color, weight }]) => ({ id, label, nodeIds: members.get(id)!, color: hueOfFill(color), weight }))
-  }
-  const listed = nodeGroupsOf(groups, graph.nodes).groups
-  const slots = groupSlotsOf(listed, graph.edges)
-  const named = new Map('of' in groups ? groups.keys.map(k => [k.id, k.label]) : [])
-  const sources = new Map<string, GlowSource & { nodeIds: Set<string> }>()
-  listed.forEach((g, i) => {
-    const source = sources.get(g.id) ?? { id: g.id, label: named.get(g.id) ?? g.id, nodeIds: new Set<string>(), color: hueOf(g.color, slots[i]), weight: g.weight }
-    sources.set(g.id, source)
-    for (const id of g.nodeIds) source.nodeIds.add(id)
-  })
-  return [...sources.values()]
+  if (!resolved) return []
+  const members = new Map([...resolved.keys.keys()].map(k => [k, new Set<string>()]))
+  for (const [id, v] of resolved.of) members.get(v)!.add(id)
+  return [...resolved.keys].map(([id, { label, color, weight }]) => ({ id, label, nodeIds: members.get(id)!, color: hueOfFill(color), weight }))
 }
 
 /** One key of a colour channel as drawn. */
 export interface ChannelKey {
-  /** The key's id: a value, a group, or what a host function answers. */
+  /** The key's value. */
   id: string
   /** The key's name, as the chips and the hover box give it. */
   label: string

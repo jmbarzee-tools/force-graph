@@ -7,12 +7,15 @@ import type {
   Axis, EdgeType, FilterChip, GraphNode, Highlight, HighlightGraph,
   ValueSpec, TaxonomySpec, ReadableGraph, Scalar,
 } from '@jmbarzee/force-graph'
+import { catalog } from './data'
 
 /** Node axes. `entity` is both the style axis and the allow-list filter. */
 export const ENTITY = 'entity'
 export const CAMPUS = 'campus'
 /** The term a course or lab is taught in: what the ring follows. */
 export const TERM = 'term'
+/** The degree programme a course or lab counts towards: what the glow follows. */
+export const PROGRAMME = 'programme'
 /** This host's edge axis: which kind of requirement a dependency edge is. */
 export const REQUIREMENT = 'requirement'
 
@@ -189,6 +192,8 @@ const AXES: readonly Axis[] = [
     filter: { emptyMeans: 'all' },
   },
   { id: TERM, label: 'Term', values: [{ id: 'Autumn' }, { id: 'Spring' }, { id: 'Summer' }] },
+  // Declared, so the glow's hues follow the catalog's order.
+  { id: PROGRAMME, label: 'Programme', values: catalog.programmes.map(p => ({ id: p.id, label: p.name })) },
 ]
 
 // ── Scalars, hover line, highlight ──────────────────────────────────────────

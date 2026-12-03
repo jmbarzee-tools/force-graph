@@ -174,9 +174,9 @@ const NO_GROUP_IDS: readonly string[] = []
 
 /**
  * `passesDescriptors` for a graph node, on its own values, on the axes
- * given — the ones the view shows — and `passesGroups` on its groups, by
- * `groupsByNode`. Every declared axis is the default for a caller that shows
- * them all, and no groups for one that has none.
+ * given — the ones the view shows — and `passesGroups` on its group ids.
+ * Every declared axis is the default for a caller that shows them all, and
+ * no groups for one that has none.
  */
 export function passesFilter(
   node: LayoutSubject,

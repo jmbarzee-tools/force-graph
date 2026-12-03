@@ -177,7 +177,7 @@ const REFUSED = new Set<string>()
  * outside the scheme's forms becomes a neutral grey, said once per colour on
  * the console — never a throw, because this runs inside the draw loop.
  * Unreachable for a taxonomy's colours, which are refused at
- * construction; it guards the library's own group palette and any caller
+ * construction; it guards the library's own palette and any caller
  * that bypasses the taxonomy.
  */
 export function withAlpha(color: string, alpha: number): string {

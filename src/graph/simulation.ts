@@ -535,7 +535,7 @@ export class Simulation {
   // style values and the declared table, none of which change between ticks. Built on
   // first use and dropped whenever the tables are re-resolved.
   private springByEdge: Map<string, EdgeCategory> | null = null
-  // The multiplier on each edge's stiffness the view's group cohesion asks
+  // The multiplier on each edge's stiffness the view's glow cohesion asks
   // for, by edge id; an edge absent is unchanged. Folded into the
   // classification above, so it costs nothing per tick.
   private cohesion: ReadonlyMap<string, number> = new Map()
