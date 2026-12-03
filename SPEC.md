@@ -203,8 +203,9 @@ Each sub-tab is its equation, a 2D map and a curve:
 
 A push or pull token, and a column on the style axis, wears its value's
 `--gv-style-*` colour, which never follows the fill; the untyped spring
-category is one neutral tone. A column on any other axis is one neutral tone
-until colour by another axis lands ([#9](https://github.com/jmbarzee/force-graph/issues/9)). Hovering a token
+category is one neutral tone. A column on the axis the fill follows wears its
+key's colour, and a column on any other axis one neutral tone
+([#9](https://github.com/jmbarzee/force-graph/issues/9)). Hovering a token
 brightens its curve and dims the rest, and the reverse.
 
 ### Gravity

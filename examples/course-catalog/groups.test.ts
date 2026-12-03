@@ -8,7 +8,7 @@ import { CAMPUS, taxonomy } from './taxonomy'
 const graph = buildGraph(catalog)
 const programmes = programmeGroups(catalog)
 const { groups, diagnostics } = nodeGroupsOf(programmes, graph.nodes)
-const { sources } = glowOf(undefined, graph, taxonomy, programmes)
+const sources = glowOf(undefined, graph, taxonomy, programmes)
 const colours = (visible: ReadonlySet<string>) => new Map(activeGroupsOf(sources, visible).map(g => [g.id, g.color]))
 
 describe('programme groups', () => {
@@ -41,7 +41,7 @@ describe('programme groups', () => {
 
 describe('glow by campus', () => {
   it('glows each campus as one set, and no programme', () => {
-    const byCampus = glowOf({ by: 'axis', axis: CAMPUS }, graph, taxonomy, programmes).sources
+    const byCampus = glowOf({ axis: CAMPUS }, graph, taxonomy, programmes)
     expect(byCampus.map(s => s.id).sort()).toEqual([...new Set(graph.nodes.flatMap(n => n.values[CAMPUS] ?? []))].sort())
     for (const s of byCampus) for (const id of s.nodeIds) expect(graph.nodes.find(n => n.id === id)!.values[CAMPUS]).toBe(s.id)
   })

@@ -11,6 +11,8 @@ import type {
 /** Node axes. `entity` is both the style axis and the allow-list filter. */
 export const ENTITY = 'entity'
 export const CAMPUS = 'campus'
+/** The term a course or lab is taught in: what the ring follows. */
+export const TERM = 'term'
 /** This host's edge axis: which kind of requirement a dependency edge is. */
 export const REQUIREMENT = 'requirement'
 
@@ -186,6 +188,7 @@ const AXES: readonly Axis[] = [
     // campus are the defaults.
     filter: { emptyMeans: 'all' },
   },
+  { id: TERM, label: 'Term', values: [{ id: 'Autumn' }, { id: 'Spring' }, { id: 'Summer' }] },
 ]
 
 // ── Scalars, hover line, highlight ──────────────────────────────────────────
@@ -222,7 +225,7 @@ function contextLine(node: GraphNode, parent: GraphNode | undefined): string | u
   switch (node.values[ENTITY]) {
     case 'faculty': return payloadString(node, 'dean')
     case 'department': return [code, parent?.name].filter(Boolean).join(' · ')
-    default: return [code, credits !== undefined ? `${credits} cr` : undefined, payloadString(node, 'term')].filter(Boolean).join(' · ')
+    default: return [code, credits !== undefined ? `${credits} cr` : undefined, node.values[TERM]].filter(Boolean).join(' · ')
   }
 }
 

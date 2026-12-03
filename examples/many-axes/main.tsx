@@ -1,7 +1,7 @@
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { ColorLegend, FilterBar, GraphView, createTaxonomy, initialFilter } from '@jmbarzee/force-graph'
-import type { DerivedGroups, Graph } from '@jmbarzee/force-graph'
+import type { Graph } from '@jmbarzee/force-graph'
 
 const AXES = ['Region', 'Team', 'Product', 'Language', 'Week']
 const VALUES = 30
@@ -21,8 +21,15 @@ const taxonomy = createTaxonomy({
         size: { r: 8, iconSize: 9 },
       }],
     },
-    // One axis wears tags, so both presentations are measured.
-    ...AXES.map((id, k) => ({ id, label: id, filter: { emptyMeans: 'all', presentation: k === 0 ? 'tag' : 'chip' } as const })),
+    // One axis wears tags, so both presentations are measured. Each declares
+    // its values in order, so a value's palette slot follows its number and
+    // the tiers colour a node apart.
+    ...AXES.map((id, k) => ({
+      id,
+      label: id,
+      values: Array.from({ length: VALUES }, (_, v) => ({ id: `${id} ${v + 1}` })),
+      filter: { emptyMeans: 'all', presentation: k === 0 ? 'tag' : 'chip' } as const,
+    })),
   ],
   // Thirty regions are past the push/pull ceiling; folded into three, they key the pair forces.
   pairMappings: [{
@@ -48,19 +55,10 @@ const graph: Graph = {
   edges: [],
 }
 
-const BY_TEAM = { fill: { by: 'axis', axis: 'Team' } } as const
-
-/** A group per value of `axis`. */
-const groupsOn = (axis: string): DerivedGroups => ({
-  keys: Array.from({ length: VALUES }, (_, v) => ({ id: `${axis} ${v + 1}`, label: `${axis} ${v + 1}` })),
-  of: node => [node.values[axis]!],
-})
-
 function App() {
   const [shown, setShown] = React.useState(false)
   const [filter, setFilter] = React.useState(() => initialFilter(taxonomy, graph))
   const [axis, setAxis] = React.useState(AXES[0]!)
-  const groups = React.useMemo(() => groupsOn(axis), [axis])
   return (
     <>
       <button onClick={() => setShown(!shown)}>{shown ? 'Hide' : 'Show'} the second bar</button>
@@ -70,11 +68,10 @@ function App() {
       <GraphView
         graph={graph}
         taxonomy={taxonomy}
-        coloring={BY_TEAM}
-        groups={groups}
+        coloring={{ fill: { axis: 'Team', values: { 'Team 1': 'off' } }, ring: { axis: 'Product' }, glow: { axis } }}
         strings={{ counts: (nodes, edges) => `${nodes} Knoten, ${edges} Kanten` }}
         legend={(channels, control) => (
-          <ColorLegend channels={channels} control={control} titles={{ fill: 'Team', glow: axis }}>
+          <ColorLegend channels={channels} control={control} titles={{ fill: 'Team', ring: 'Product', glow: axis }}>
             <select value={axis} onChange={e => setAxis(e.target.value)}>
               {AXES.map(a => <option key={a}>{a}</option>)}
             </select>

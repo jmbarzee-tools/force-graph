@@ -58,7 +58,7 @@ export function scopeStyle(taxonomy: Taxonomy, theme: Theme, tokens?: ThemeToken
 export function schemeStylesheet(
   taxonomy: Taxonomy,
   darkSelector = '[data-theme="dark"]',
-  view?: { coloring?: { fill?: Coloring }; graph: Graph },
+  view?: { coloring?: Coloring; graph: Graph },
 ): string {
   const fill = view && fillOf(view.coloring?.fill, view.graph, taxonomy)
   const light = scopeStyle(taxonomy, 'light', undefined, fill) as Record<string, unknown>
