@@ -784,8 +784,8 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   const activeGlows = React.useMemo(() => activeGlowsOf(glow, visibleIds, theme, emphasizedGlow), [glow, visibleIds, theme, emphasizedGlow])
 
   // What the colour panel, the view's or the host's, is handed: each tier's
-  // value tree while one is shown. A fill absent or on an undeclared axis
-  // shows `styleTier`, the style axis with every sub-group split, as drawn.
+  // value tree while one is shown; a fill absent or on an undeclared axis
+  // shows `styleTier`.
   const coloringWritable = coloringProp === undefined || onColoringChange !== undefined
   const showsPanel = legend !== undefined || show.coloring
   const panel = React.useMemo<ColorPanelProps | undefined>(() => {

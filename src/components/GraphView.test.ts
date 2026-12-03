@@ -395,17 +395,20 @@ describe('the colour panel', () => {
     expect(['fac', 'dep'].map(id => pairFor(drawn.fill!, id, NEUTRAL_FILL))).toEqual([NEUTRAL_FILL, nested.styleOf('dep').color])
   })
 
-  it('returns to the style colours, sub-groups split, when the Fill picker picks the style axis', async () => {
+  it('returns Fill to the style colours, sub-groups split, when its picker picks the style axis; Ring takes the axis alone', async () => {
     const heard: Coloring[] = []
     const nested = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind', values: [{ id: 'org' }, { id: 'fac', parent: 'org' }] }, { id: 'team', label: 'team' }] })
     const el = document.createElement('div')
     await act(async () => newRoot(el).render(React.createElement(GraphView, { graph: first, taxonomy: nested, coloring: { fill: { axis: 'team' } }, onColoringChange: next => heard.push(next) })))
-    await act(async () => {
+    const pickKind = () => act(async () => {
       const select = el.querySelector<HTMLSelectElement>('.gv-graph-control-section-slot.active select')!
       select.value = 'kind'
       select.dispatchEvent(new Event('change', { bubbles: true }))
     })
-    expect(heard).toEqual([{ fill: { axis: 'kind', values: { org: 'split' } } }])
+    await pickKind()
+    await act(async () => [...el.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(t => t.textContent === 'Ring')!.click())
+    await pickKind()
+    expect(heard).toEqual([{ fill: { axis: 'kind', values: { org: 'split' } } }, { fill: { axis: 'team' }, ring: { axis: 'kind' } }])
   })
 
   it('draws by default, and not under chrome.coloring false', async () => {

@@ -64,7 +64,7 @@ function TierTab({ name, coloring, onColoringChange: write, trees, emphasize }: 
   const tree = trees[name]
   const pick = (axis: string) => {
     const { [name]: _, ...rest } = coloring
-    write!(axis ? { ...rest, [name]: axis === taxonomy.styleAxis() ? styleTier(taxonomy) : { axis } } : rest)
+    write!(axis ? { ...rest, [name]: name === 'fill' && axis === taxonomy.styleAxis() ? styleTier(taxonomy) : { axis } } : rest)
   }
   const toggle = (row: TierRow) => {
     // A tree the view fell back to (no fill, or one on an undeclared axis) is written as the tier it shows.
