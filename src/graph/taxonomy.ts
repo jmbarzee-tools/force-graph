@@ -75,8 +75,6 @@ export interface Taxonomy {
    * feature composes two.
    */
   styleAxis(): AxisId
-  /** The style axis's label, for a control that names axes. */
-  styleLabel(): string
   /** Every axis, in declaration order. */
   axes(): readonly ResolvedAxis[]
   /** One axis, or undefined when the spec does not declare it. */
@@ -133,6 +131,8 @@ export interface TaxonomyEngine {
    * does not declare abbreviates to its own first two characters.
    */
   abbreviationFor(value: AxisValue): string
+  /** The custom property a style value's fill is published under for the controls, `--gv-style-` and `colorVar`'s suffix: no fill overwrites it. */
+  styleVar(value: AxisValue): string
   /** The same as `styleOf`, addressed by a node. The hot-path entry point. */
   nodeStyleOf(subject: StyleSubject): ResolvedValueSpec
   /**
@@ -512,27 +512,27 @@ export function createTaxonomy(spec: TaxonomySpec): Taxonomy {
   }
   const { styleAxis } = spec
   const styleValueOf = (subject: StyleSubject): AxisValue | undefined => subject.values[styleAxis]
-  const abbreviationFor = (value: AxisValue): string =>
-    hasOwn(specs, value) ? specs[value].abbreviation : value.slice(0, 2)
+  const abbreviationFor = (value: AxisValue): string => byId.get(styleAxis)!.value(value).abbreviation
+  const suffix = (value: AxisValue): string => suffixOf.get(value) ?? (cssSuffix(value) || 'undeclared')
   const axes = spec.axes.map(a => resolveAxis(a, a.id === styleAxis ? styleOf : undefined))
   const byId = new Map(axes.map(a => [a.id, a]))
   const filterAxes = axes.flatMap(a => (a.filter ? [resolveDescriptor(a, a.filter, a.id === styleAxis)] : []))
   const byAxis = new Map(filterAxes.map(d => [d.id, d]))
   const taxonomy: Taxonomy = {
     styleAxis: () => styleAxis,
-    styleLabel: () => style!.label,
     axes: () => axes,
     axis: id => byId.get(id),
     filterAxes: () => filterAxes,
     axisFor: id => byAxis.get(id),
     styleValues: () => values,
     edgeTypes: () => edgeTypes,
-    colorVar: value => `--gv-node-${suffixOf.get(value) ?? (cssSuffix(value) || 'undeclared')}`,
+    colorVar: value => `--gv-node-${suffix(value)}`,
     styleOf,
     searchText: spec.searchText ?? (node => node.name),
   }
   engines.set(taxonomy, {
     abbreviationFor,
+    styleVar: value => `--gv-style-${suffix(value)}`,
     scalars,
     pairMappings,
     edgeStrokeFor,

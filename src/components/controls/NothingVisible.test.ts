@@ -49,7 +49,7 @@ function forceTabs(kinds: string[], groups: string[] = ['g']): string {
   return renderToStaticMarkup(React.createElement(TaxonomyContext.Provider, { value: taxonomy },
     React.createElement(HiddenByContext.Provider, { value: hiddenByOf(nodes, filter, groupsOf) },
     React.createElement(PushPullControls, {
-      params, resolved, axes, present, onParamChange: noop, onAxisChange: noop, onActiveSection: noop,
+      params, resolved, present, onParamChange: noop, onActiveSection: noop,
       hoveredPushBucket: null, onHoverPushBucket: noop, hoveredEdge: null, onHoverEdge: noop,
     }),
     React.createElement(GravityControls, {

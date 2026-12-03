@@ -7,8 +7,8 @@ import { GraphView } from './GraphView'
 import { NEUTRAL_FILL, pairFor } from '../graph/coloring'
 import type { ColorChannels, Coloring, Fill, ResolvedColoring, TierColoring } from '../graph/coloring'
 import type { GraphViewHandle, GraphViewProps, GroupsHandle } from './GraphView'
-import { createTaxonomy } from '../graph/taxonomy'
-import { createTuning } from '../graph/tuning'
+import { createTaxonomy, engineOf } from '../graph/taxonomy'
+import { createTuning, tuningFromJSON, tuningToJSON } from '../graph/tuning'
 import type { Tuning } from '../graph/tuning'
 import type { Graph, GraphNode } from '../graph/model'
 import type { GraphDiagnostic } from '../graph/validate'
@@ -581,5 +581,74 @@ describe('selection', () => {
     expect(reported).toEqual([])
     await view.render(graphOf(['a', 'x'], ['b', 'y']))
     expect(reported).toEqual([expect.objectContaining({ severity: 'warning', code: 'selected-node-missing', nodeId: 'n2' })])
+  })
+})
+
+describe('push and pull', () => {
+  const styled = createTaxonomy({
+    styleAxis: 'kind', axes: [
+      { id: 'kind', label: 'kind', values: [{ id: 'svc', label: 'Service' }, { id: 'db', label: 'Database' }] },
+      { id: 'team', label: 'team', filter: { emptyMeans: 'all' } },
+    ],
+  })
+  const graph: Graph = { nodes: [{ id: 'n0', name: 'zero', values: { kind: 'svc', team: 'red' } }, { id: 'n1', name: 'one', values: { kind: 'db', team: 'blue' } }], edges: [] }
+  const byTeam = { forces: { pair: { axis: 'team' } } } as never
+
+  async function mountControls(props: Partial<GraphViewProps>) {
+    let reported: readonly GraphDiagnostic[] = []
+    const el = document.createElement('div')
+    const root = newRoot(el)
+    await act(async () => {
+      root.render(React.createElement(GraphView, { graph, taxonomy: styled, onDiagnostics: d => { reported = d }, ...props }))
+    })
+    await act(async () => el.querySelector<HTMLButtonElement>('.gv-graph-control-panel-toggle')!.click())
+    return { tab: el.querySelector('.gv-pushpull-controls')!, ignored: () => reported.filter(d => d.code === 'tuning-field-ignored') }
+  }
+
+  it('offers no axis to key on', async () => {
+    const { tab } = await mountControls({})
+    expect(tab.querySelector('select')).toBeNull()
+  })
+
+  it('draws every push token in its style colour while the fill follows another axis', async () => {
+    const { tab } = await mountControls({ coloring: { fill: { axis: 'team' } } })
+    const fills = [...tab.querySelectorAll('.gv-spring-token > circle:not([fill="none"])')].map(c => c.getAttribute('fill'))
+    expect(fills).toEqual(['svc', 'db'].map(v => `var(${engineOf(styled).styleVar(v)})`))
+  })
+
+  it('reports a default tuning that names a push axis, once', async () => {
+    const { ignored } = await mountControls({ defaultTuning: createTuning(byTeam, styled) })
+    expect(ignored()).toEqual([expect.objectContaining({ severity: 'warning', message: expect.stringContaining(`the tuning's forces.pair.axis "team"`) })])
+  })
+
+  it('reports a preset that names a push axis, once', async () => {
+    const { ignored } = await mountControls({ presets: [{ label: 'By team', tuning: byTeam }] })
+    expect(ignored()).toEqual([expect.objectContaining({ severity: 'warning', message: expect.stringContaining(`the preset "By team"'s forces.pair.axis "team"`) })])
+  })
+
+  it('stops reporting a controlled tuning once the host hands back what it saved', async () => {
+    let reported: readonly GraphDiagnostic[] = []
+    const root = newRoot(document.createElement('div'))
+    const render = (tuning: Tuning) => act(async () => {
+      root.render(React.createElement(GraphView, { graph, taxonomy: styled, tuning, onDiagnostics: d => { reported = d } }))
+    })
+    const named = createTuning(byTeam, styled)
+    await render(named)
+    expect(reported.filter(d => d.code === 'tuning-field-ignored')).toHaveLength(1)
+    await render(tuningFromJSON(JSON.parse(JSON.stringify(tuningToJSON(named))), styled)!)
+    expect(reported.filter(d => d.code === 'tuning-field-ignored')).toEqual([])
+  })
+
+  it('reports once to a host that re-renders on every report with inline presets', async () => {
+    const onDiagnostics = vi.fn()
+    function Host() {
+      const [, setReported] = React.useState<readonly GraphDiagnostic[]>([])
+      return React.createElement(GraphView, {
+        graph, taxonomy: styled, presets: [{ label: 'By team', tuning: byTeam }],
+        onDiagnostics: d => { onDiagnostics(d); setReported(d) },
+      })
+    }
+    await act(async () => newRoot(document.createElement('div')).render(React.createElement(Host)))
+    expect(onDiagnostics).toHaveBeenCalledTimes(1)
   })
 })

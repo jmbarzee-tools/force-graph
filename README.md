@@ -5,8 +5,8 @@ A force-directed graph view with composable axes, as a React component.
 A host declares what its graph is made of — the **axes** its nodes carry
 values on, the **values** on each — through `createTaxonomy(spec)`. It builds
 a `Graph` of nodes and edges carrying their values on those axes, and mounts
-`GraphView`. The view lays the graph out (push and pull on any axis the nodes
-carry, two layout axes keyed on an axis or a computed scalar), filters it on
+`GraphView`. The view lays the graph out (push and pull on the style axis,
+two layout axes keyed on an axis or a computed scalar), filters it on
 any declared axis, highlights it, and lets the user tune the forces — without
 knowing what any node or edge means. The host's vocabulary never enters this
 package. What the user sees and does is [SPEC.md](SPEC.md).
@@ -75,7 +75,8 @@ The containment edges from each service to its team are derived from
 `parentId`; the edge between the services is a dependency unless it says
 otherwise, and is classified as `'calls'` because that is the one declared type
 between two services; the style axis is the filter bar's one axis; the filter,
-the locks, the axes shown, the search, the theme, the selection and the tuning are the view's own until the host asks for them.
+the locks, the axes shown, the search, the theme, the selection and the
+tuning are the view's own until the host asks for them.
 
 ## The taxonomy
 
@@ -95,7 +96,8 @@ spreading the built object.
   and a `parent`: the sub-group on the same axis it sits under. A node sits
   on the leaf its `values[axis]` names, declared or not; one naming nothing,
   or a sub-group, lands in the catch-all, `OTHER` (`'@other'`), labelled by
-  `other` (default "Other"). `Taxonomy.axis(id)` answers `leafOf`, `valuesOver`, `ancestors`, `children` and `value`.
+  `other` (default "Other"). `Taxonomy.axis(id)` answers `leafOf`,
+  `valuesOver`, `ancestors`, `children` and `value`.
 - **The style axis.** `styleAxis` names the axis every node is styled on.
   Its leaves, in tree order, top of the hierarchy first, are the style
   values, and only they and its `other` take the style fields of a
@@ -218,7 +220,7 @@ one.
   the parent, and
   `validateGraph` names one that contradicts `parentId`. A host adds axes of
   its own to edges and nodes alike through `values`; any axis the nodes
-  carry can be pushed, pulled and laid out on.
+  carry can be laid out on.
 - **Adornments.** A node may carry `badges` (short texts drawn as chips above
   it), a `ring` (`'dashed'`, for a node set apart) and `stack` (`true`, for a
   node standing for many members: two fading copies drawn behind it, a mark
@@ -264,10 +266,12 @@ one.
   which draws neutral; `'scalar-answer-refused'`, once per node a layout
   scalar answers not finite or outside [0, 1] once normalized, which rests at
   the axis's centre; `'scalar-compute-threw'`, once per layout scalar
-  whose `compute` throws, which rests every node there; and
+  whose `compute` throws, which rests every node there;
   `'selected-node-missing'`, once per id of `selectedIds` the graph does not
   hold, or of `defaultSelectedIds` the first graph does not, which is not
-  selected. A host that wants to refuse a bad graph calls it first.
+  selected; and `'tuning-field-ignored'`, once per push axis or mapping the
+  tuning or a preset names, which is ignored. A host that wants to refuse a
+  bad graph calls it first.
 
 ## The view
 
@@ -346,7 +350,7 @@ the console. Everything else is optional.
   `useFocusRequest()` gives a host the request and a `requestFocus(id)` that
   makes each ask new.
 - **Tuning.** `tuning` is the forces and the node scale as the user set
-  them: which axis push and pull key on and the buckets they changed, the
+  them: the style values and edge types they changed on push and pull, the
   two layout axes (an axis's bands, or a computed scalar's span), the
   multipliers, gravities and dynamics. `onTuningChange` hears every change —
   the control panel's and the view's own retune for a new graph or taxonomy
@@ -356,10 +360,11 @@ the console. Everything else is optional.
   (`TuningJSON`) fills whatever it leaves out from the taxonomy's defaults,
   so `createTuning({}, taxonomy)` is the default tuning, and
   `defaultTuning={createTuning({ forces: { bandY: { scalar: 'credits' } } },
-  taxonomy)}` opens the view laid out on a scalar, and `{ forces: { pair: {
-  mapping: 'role' } } }` starts push and pull on a declared pair mapping. It
-  throws on a mistake
-  and names its path (`forces.bandY.scalar: no scalar "credit"`).
+  taxonomy)}` opens the view laid out on a scalar. It throws on a mistake
+  and names its path (`forces.bandY.scalar: no scalar "credit"`). A
+  `forces.pair.axis` or `forces.pair.mapping` an older tuning names is
+  ignored with its overrides, unless it names the style axis, and reported
+  as `'tuning-field-ignored'`.
   `tuningToJSON(tuning)` carries a tuning to a store and
   `tuningFromJSON(json, taxonomy)` back, answering undefined, never a throw,
   for stored data that is not its shape.
@@ -491,7 +496,7 @@ When each output fires. Every node handed out is the host's own object.
 | `onThemeResolved(theme)` | the resolved theme changing — for the host's own chrome; a host that writes it as an ancestor's `data-theme` passes `systemTheme` too, so `'system'` follows the host and not the pane's echo | yes |
 | `onTuningChange(next)` | the control panel, a preset, and the view's retune for a new graph or taxonomy | when the tuning it opens with does not fit the first graph |
 | `onPlayheadChange(next)` | the scrubber's seek, play and reset | no |
-| `onDiagnostics(diagnostics)` | the defects recomputed — a new graph, taxonomy, `groups`, colouring, forces' tuning or `selectedIds` — an empty list included | yes |
+| `onDiagnostics(diagnostics)` | the defects recomputed — a new graph, taxonomy, `groups`, colouring, forces' tuning, `presets` or `selectedIds` — an empty list included | yes |
 | `onHover(node \| null)` | the pointer reaching a node; null 150 ms after it leaves, so a tooltip can be reached | no |
 | `onEdgeHover(edge \| null)` | the pointer on an edge while on no node, a graduated edge handed as the host's edge it stands for; null 150 ms after | no |
 | `onNodeActivate(node)` | a double-click on a node | no |
@@ -665,7 +670,10 @@ the value id in kebab case (a value id such as `teachingLab` →
 nothing or to another value's — and `-border` for the border. Inside the
 pane the fill's keys publish as `--gv-node-` and the key in kebab case,
 numbered where two keys kebab-case alike (`c`, `c-2`) or one kebab-cases to
-nothing, a key's colour winning over a style value it shares a name with. A
+nothing, a key's colour winning over a style value it shares a name with.
+Each style value's fill is published again under `--gv-style-` and the same
+suffix, which no fill overwrites: the control panel's tokens wear it, so the
+style colours never follow the fill. A
 host's own chrome beside the pane reads both through `useScheme`, or
 `schemeStylesheet(taxonomy, darkSelector?, view?)` mounted once (its dark
 block under `[data-theme="dark"]`, or the host's own selector); without
@@ -688,8 +696,8 @@ draw in lanes.
 
 The charge force is O(n²) over the visible nodes: a few hundred draw
 smoothly, a few thousand do not (Barnes-Hut,
-[#30](https://github.com/jmbarzee/force-graph/issues/30)). The push/pull and
-layout controls bound their tokens by a ceiling
+[#30](https://github.com/jmbarzee/force-graph/issues/30)). The layout
+controls bound their tokens by a ceiling
 ([SPEC § The control panel](SPEC.md#the-control-panel)).
 What is not built is filed as an issue: animated reveals
 ([#8](https://github.com/jmbarzee/force-graph/issues/8)).

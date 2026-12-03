@@ -17,8 +17,7 @@ import { HiddenByContext } from './controls/NothingVisible'
 import type { HiddenBy } from './controls/NothingVisible'
 import { Curve } from './controls/Curve'
 import type { Span } from './controls/Curve'
-import type { AxisOption, LayoutAxisOption } from '../graph/simulation'
-import type { AxisMapping } from '../graph/axis'
+import type { LayoutAxisOption } from '../graph/simulation'
 import type { PresetMenu } from './graph-view/usePresets'
 import { useStrings } from './graph-view/strings'
 
@@ -52,19 +51,16 @@ interface GraphControlPanelProps {
   // every force-control edit so the layout responds live. See GraphView's
   // handleForceAdjust.
   onAdjust: () => void
-  // Edits that relocate nodes — gravity's mode and toggles, the push/pull axis.
+  // Edits that relocate nodes — gravity's mode, toggles and axes.
   // Routed through GraphView so the simulation params update and the layout
   // reheats harder than a numeric nudge.
   onRelayout: (partial: Partial<ForceParams>) => void
-  /** Every axis push/pull may key on for this graph, with its measured cost. */
-  axes: readonly AxisOption[]
-  /** Every axis X or Y may key on: those mappings, and the computed scalars. */
+  /** Every axis X or Y may key on, with its measured cost, and the computed scalars. */
   layoutAxes: readonly LayoutAxisOption[]
   /** What the post-filter visible set holds, per control: the only buckets and categories worth a token or a column. */
   present: PresentSets
   /** The control a force tab names when nothing is visible. */
   hiddenBy: HiddenBy
-  onAxisChange: (mapping: AxisMapping) => void
   onActiveSection: (section: ForceSection) => void
   onActivePushBucket: (bucket: string | null) => void
   onActiveGravityBucket: (hover: GravityHover | null) => void
@@ -107,9 +103,9 @@ interface NodeScaleSliderDef extends RangeDef {
 
 // --- PUSH/PULL section ---
 //
-// The pair forces live in PushPullControls: the shared axis dropdown, then Push
-// (ChargeControls: a 2D charge map + a charge-falloff read-out) and Pull
-// (SpringControls: a 2D spring map + a force-curve read-out) as sub-tabs.
+// The pair forces live in PushPullControls: Push (ChargeControls: a 2D
+// charge map + a charge-falloff read-out) and Pull (SpringControls: a 2D
+// spring map + a force-curve read-out) as sub-tabs.
 
 // --- GRAVITY section ---
 //
@@ -154,7 +150,7 @@ const NODE_SCALE_EQUATION = (
 )
 
 export function GraphControlPanel({
-  params, resolved, onParamChange, onAdjust, onRelayout, axes, layoutAxes, present, hiddenBy, onAxisChange,
+  params, resolved, onParamChange, onAdjust, onRelayout, layoutAxes, present, hiddenBy,
   onActiveSection,
   onActivePushBucket, onActiveGravityBucket, onActivePullEdge,
   nodeScale, onNodeScaleChange, presets, onPreset,
@@ -240,10 +236,8 @@ export function GraphControlPanel({
               <PushPullControls
                 params={params}
                 resolved={resolved}
-                axes={axes}
                 present={present}
                 onParamChange={emitParamChange}
-                onAxisChange={onAxisChange}
                 onActiveSection={onActiveSection}
                 hoveredPushBucket={hoveredPushBucket}
                 onHoverPushBucket={handleHoverPushBucket}

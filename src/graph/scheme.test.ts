@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { fillOf } from './coloring'
-import { hueOf, keyVars, pairOf, PALETTE } from './scheme'
+import { hueOf, keyVars, pairOf, PALETTE, schemeVars } from './scheme'
 import { createTaxonomy } from './taxonomy'
 import { scopeStyle } from '../styles/tokens'
 
@@ -41,6 +41,11 @@ describe('keyVars', () => {
   it('wins over a style value of the same name in a scope', () => {
     expect(scopeStyle(taxonomy, 'light', undefined, fill)).toMatchObject({ '--gv-node-red': PALETTE[0].light })
     expect(scopeStyle(taxonomy, 'light')).toMatchObject({ '--gv-node-red': '#111111' })
+  })
+
+  it('leaves each style value\'s --gv-style-* in its style colour, in either theme', () => {
+    expect(schemeVars(taxonomy, 'light')).toMatchObject({ '--gv-style-red': '#111111' })
+    expect(scopeStyle(taxonomy, 'dark', undefined, fill)).toMatchObject({ '--gv-node-red': PALETTE[0].dark, '--gv-style-red': '#eeeeee' })
   })
 })
 

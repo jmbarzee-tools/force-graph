@@ -40,6 +40,18 @@ describe('an edge weight', () => {
   })
 })
 
+describe('a node off the style axis\'s leaves', () => {
+  it('is one message for an undeclared value and for a sub-group', () => {
+    const grouped = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind', values: [{ id: 'group' }, { id: 'leaf', parent: 'group' }] }] })
+    const at = (id: string, kind: string): GraphNode => ({ id, name: id, values: { kind } })
+    const diagnostics = validateGraph({ nodes: [at('a', 'mystery'), at('b', 'group'), at('c', 'leaf')], edges: [] }, grouped)
+    expect(diagnostics.filter(d => d.code === 'node-value-undeclared').map(d => d.message)).toEqual([
+      'node "a" sits at "mystery", which is not a leaf of the style axis; it draws in the catch-all\'s style',
+      'node "b" sits at "group", which is not a leaf of the style axis; it draws in the catch-all\'s style',
+    ])
+  })
+})
+
 describe('a parentId pair no type claims', () => {
   it('is one containment-untyped warning, naming the derived edge', () => {
     const diagnostics = validateGraph({ nodes: [node('p'), node('c', 'p')], edges: [] }, taxonomy)

@@ -187,7 +187,7 @@ export interface AxisFilter {
 /** An axis's filter with every policy but `chipsFor` filled in. */
 export type ResolvedFilter = Readonly<Required<Omit<AxisFilter, 'chipsFor'>>> & Pick<AxisFilter, 'chipsFor'>
 
-/** A value with every name filled in — what `ResolvedAxis.value` answers; `icon` is '' for none. */
+/** A value with every name filled in — what `ResolvedAxis.value` answers; `label` is from `labels` first, and `icon` is '' for none. */
 export interface ResolvedValue extends Readonly<Required<Pick<Value, 'id' | 'label' | 'abbreviation' | 'icon'>>>, Readonly<Pick<Value, 'tooltip' | 'weight'>> {
   /** Its fill and border per theme; undefined where the tier picks. */
   readonly color: ThemedColor | undefined

@@ -78,10 +78,10 @@ it('jumps under reduced motion', async () => {
 
 it('lists a host preset the taxonomy refuses disabled, and says so once', async () => {
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-  const view = await mount([...TUNING_PRESETS, { label: 'By team', tuning: { forces: { pair: { axis: 'team' } } } }])
+  const view = await mount([...TUNING_PRESETS, { label: 'By team', tuning: { forces: { bandX: { axis: 'team' } } } }])
   const option = view.select()!.options[TUNING_PRESETS.length]!
   expect(option.disabled).toBe(true)
-  expect(option.textContent).toBe('By team — forces.pair.axis: no axis "team"')
+  expect(option.textContent).toBe('By team — forces.bandX.axis: no axis "team"')
   expect(warn.mock.calls.filter(([m]) => String(m).includes('"By team"'))).toHaveLength(1)
   warn.mockRestore()
 })

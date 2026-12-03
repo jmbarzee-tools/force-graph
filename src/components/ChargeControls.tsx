@@ -39,7 +39,7 @@ interface ChargeControlProps {
   /** The push buckets some visible node falls in — the only ones worth a token. */
   present: ReadonlySet<string>
   onParamChange: (patch: Partial<ForceParams>) => void
-  // The hovered/active bucket on the push axis — links the map, the curves, and the canvas.
+  // The hovered/active style value — links the map, the curves, and the canvas.
   hoveredBucket: string | null
   onHoverBucket: (b: string | null) => void
 }
@@ -61,7 +61,7 @@ export function ChargeMap({ params, resolved, present, onParamChange, hoveredBuc
   const ladders = laddersOn(taxonomy, push.mapping, shown.map(b => b.id))
   const rows = rowsOf(shown.map(b => b.id), ladders, collapsed)
   const at = (id: string) => ({ x: pushForKey(push, id).coreRadius, y: Math.abs(pushForKey(push, id).charge) })
-  const color = (id: string) => bucketColor(fill, push.mapping, id)
+  const color = (id: string) => bucketColor(taxonomy, fill, push.mapping, id)
   const bucketToken = (id: string): MapToken => {
     const b = shown.find(s => s.id === id)!
     return {
@@ -178,12 +178,12 @@ export function ChargeCurves({ params, resolved, present, onParamChange, hovered
 
     const built = sampled.map(({ type, rEff, pts }) => ({
       id: type,
-      color: bucketColor(fill, push.mapping, type),
+      color: bucketColor(taxonomy, fill, push.mapping, type),
       markerX: xFor(rEff),
       points: pts.map(p => `${xFor(p.d).toFixed(1)},${yFor(p.v).toFixed(1)}`).join(' '),
     }))
     return { curves: built, dMax }
-  }, [params, pushMul, push, crMul, exp, fill, present])
+  }, [params, pushMul, push, crMul, exp, taxonomy, fill, present])
 
   return (
     <ForceCurves

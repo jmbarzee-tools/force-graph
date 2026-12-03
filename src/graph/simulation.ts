@@ -1,7 +1,6 @@
 // Force-directed simulation engine.
 
 import type { GraphNode, GraphEdge, Graph } from './model'
-import { nodesById } from './model'
 import type { EdgeTypeId, SpringPhysics } from './shapes'
 import {
   applyChargeForce,
@@ -10,9 +9,8 @@ import {
   applyTopologicalGravity,
   applyCenterGravity,
   bandAxesActing,
-  presentSpringCategories,
+  styleIdentityMapping,
   topologicalActing,
-  resolveSprings,
   springFor,
 } from './forces'
 import type { Rng } from './rng'
@@ -33,6 +31,8 @@ export {
   bandFor,
   bandForKey,
   springFor,
+  styleIdentityMapping,
+  styleLabelFor,
   RADIAL_R_MIN,
   RADIAL_R_MAX,
 } from './forces'
@@ -105,22 +105,15 @@ export function mappedTuning(t: BandAxisTuning): AxisTuning<BandRange> {
 }
 
 /**
- * The two pair forces' tuning: ONE axis for both, and only what the user has
- * changed on each. Push and pull keying on different axes is a state the
- * domain has no meaning for (one dropdown drives both), so the type does
- * not admit it — the mapping is stored once, here.
+ * The two pair forces' tuning: only what the user has changed on each. Both
+ * key on the style axis by identity (`resolvePhysics`), so neither names an
+ * axis.
  */
 export interface PairTuning {
-  readonly mapping: AxisMapping
   /** Per-bucket charge and core radius, only where the user changed it. */
   readonly push: ReadonlyMap<string, PushPhysics>
   /** Per-category stiffness and rest length, only where the user changed it. */
   readonly spring: ReadonlyMap<EdgeTypeId, SpringPhysics>
-}
-
-/** Both forces on an axis, nothing overridden. */
-export function pairTuning(mapping: AxisMapping): PairTuning {
-  return { mapping, push: new Map(), spring: new Map() }
 }
 
 export function withPushOverride(pair: PairTuning, bucketId: string, value: PushPhysics): PairTuning {
@@ -133,16 +126,6 @@ export function withSpringOverride(pair: PairTuning, id: EdgeTypeId, value: Spri
   const spring = new Map(pair.spring)
   spring.set(id, value)
   return { ...pair, spring }
-}
-
-/** The identity bucketing of the taxonomy's style axis: one bucket per declared value, named by `styleLabelFor`. */
-export function styleIdentityMapping(taxonomy: Taxonomy, labels?: AxisLabels): AxisMapping {
-  return identityMapping({
-    id: taxonomy.styleAxis(),
-    label: taxonomy.styleLabel(),
-    labelFor: styleLabelFor(taxonomy, labels),
-    abbreviationFor: value => engineOf(taxonomy).abbreviationFor(value),
-  }, taxonomy.styleValues())
 }
 
 /** A single-axis tuning on the style axis, bucketed by identity, nothing overridden. */
@@ -166,46 +149,32 @@ export function identityTuning<T>(taxonomy: Taxonomy): AxisTuning<T> {
 export const SEED_BIAS = 0.35
 
 /**
- * The bounded-token rule. A axis is usable for push/pull only through a
- * mapping small enough that one token per bucket (push) and one per spring
- * category present (pull) is still a control surface a person can use. Above
- * this the surface is unbounded.
+ * The bounded-token rule. An axis is usable for a layout axis only through a
+ * mapping small enough that one token per bucket is still a control surface
+ * a person can use. Above this the surface is unbounded.
  */
 export const TOKEN_CEILING = 24
 
-/** One axis the push/pull forces could key on, and what it would cost to show. */
+/** One axis a layout axis could key on, and what it would cost to show. */
 export interface AxisOption {
   readonly mapping: AxisMapping
-  /** Push tokens — one per bucket. */
+  /** Tokens — one per bucket. */
   readonly pushTokens: number
-  /** Pull tokens — one per spring category some edge of the graph falls in. */
-  readonly pullTokens: number
-}
-
-export function fitsCeiling(option: AxisOption): boolean {
-  return option.pushTokens <= TOKEN_CEILING && option.pullTokens <= TOKEN_CEILING
 }
 
 /**
- * Every axis push/pull can key on for this graph: the style axis bucketed by
- * identity, then the host's mappings, then each filter axis bucketed by the
- * values the graph presents on it. The token counts are measured, not
- * estimated, so the ceiling is a number the dropdown can show beside an axis
- * it has to decline.
+ * Every axis a layout axis can key on for this graph: the style axis bucketed
+ * by identity, then each filter axis bucketed by the values the graph
+ * presents on it. The token counts are measured, not estimated, so the
+ * ceiling is a number the dropdown can show beside an axis it has to decline.
  */
 export function axisOptions(taxonomy: Taxonomy, graph: Graph): AxisOption[] {
-  const mappings: AxisMapping[] = [styleIdentityMapping(taxonomy), ...engineOf(taxonomy).pairMappings]
+  const mappings: AxisMapping[] = [styleIdentityMapping(taxonomy)]
   for (const axis of nodeAxes(taxonomy, graph)) {
     const values = valuesOn(graph.nodes, axis)
     if (values.length > 0) mappings.push(identityMapping(namerFor(taxonomy, axis), values))
   }
-  const byId = nodesById(graph.nodes)
-  const nodeOf = (id: string) => byId.get(id)
-  return mappings.map(mapping => ({
-    mapping,
-    pushTokens: mapping.buckets.length,
-    pullTokens: presentSpringCategories(resolveSprings(pairTuning(mapping), taxonomy), graph.edges, nodeOf).size,
-  }))
+  return mappings.map(mapping => ({ mapping, pushTokens: mapping.buckets.length }))
 }
 
 /**
@@ -232,12 +201,6 @@ function nodeAxes(taxonomy: Taxonomy, graph: Graph): AxisId[] {
   return out
 }
 
-/** A style value's name: `labels`, then the style axis's `labelFor`, then the style's label. */
-export function styleLabelFor(taxonomy: Taxonomy, labels?: AxisLabels): (value: AxisValue) => string {
-  const style = taxonomy.styleAxis()
-  return labelled(taxonomy.axisFor(style), labels)?.labelFor ?? labelledBy(labels, style, value => taxonomy.styleOf(value).label)
-}
-
 /** How an axis names itself and its values: `labels`, then its descriptor's way, or — for an axis no descriptor declares — the id and the value. */
 export function namerFor(taxonomy: Taxonomy, axis: AxisId, labels?: AxisLabels): AxisNamer {
   const labelFor = labelledBy(labels, axis, (v: AxisValue) => v)
@@ -256,7 +219,7 @@ export function labelledParams(params: ForceParams, taxonomy: Taxonomy, labels: 
     : m.axis === taxonomy.styleAxis() ? styleIdentityMapping(taxonomy, labels)
     : identityMapping(namerFor(taxonomy, m.axis, labels), m.buckets.map(b => b.id))
   const layout = (t: BandAxisTuning): BandAxisTuning => (isScalarTuning(t) ? t : { ...t, mapping: named(t.mapping) })
-  return { ...params, pair: { ...params.pair, mapping: named(params.pair.mapping) }, bandX: layout(params.bandX), bandY: layout(params.bandY) }
+  return { ...params, bandX: layout(params.bandX), bandY: layout(params.bandY) }
 }
 
 /** One choice for a layout axis: a mapping (with its cost) or a computed scalar. */
@@ -264,10 +227,10 @@ export type LayoutAxisOption =
   | { readonly kind: 'mapping'; readonly option: AxisOption }
   | { readonly kind: 'scalar'; readonly scalar: ResolvedScalar }
 
-/** Every axis X or Y can key on: the axes push/pull can (already measured), then every scalar the taxonomy knows. The host's mappings are the pair forces' alone. */
+/** Every axis X or Y can key on: the measured axes, then every scalar the taxonomy knows. */
 export function layoutAxisOptions(axes: readonly AxisOption[], taxonomy: Taxonomy): LayoutAxisOption[] {
   return [
-    ...axes.filter(option => !option.mapping.declared).map(option => ({ kind: 'mapping' as const, option })),
+    ...axes.map(option => ({ kind: 'mapping' as const, option })),
     ...engineOf(taxonomy).scalars.map(scalar => ({ kind: 'scalar' as const, scalar })),
   ]
 }
@@ -290,20 +253,19 @@ function sameBuckets(a: AxisMapping, b: AxisMapping): boolean {
 }
 
 /**
- * The same parameters, re-bucketed for the graph and taxonomy they now face.
+ * The same parameters, the layout axes re-bucketed for the graph and taxonomy
+ * they now face; push and pull key on the style axis, so they never retune.
  *
  * An identity mapping over observed values goes stale when a file is added or
  * removed, and the style axis's when the taxonomy is swapped; its overrides
- * are keyed by value, so they survive where the value does. A host's mapping
- * is read from the taxonomy, not the graph, so it and all its overrides
- * survive any graph. A tuning whose buckets did not change comes back by
- * reference, so a caller can tell nothing moved.
+ * are keyed by value, so they survive where the value does. A tuning whose
+ * buckets did not change comes back by reference, so a caller can tell
+ * nothing moved.
  *
- * A tuning falls back to the style axis with nothing overridden when its axis
- * is no longer carried by any node, its mapping is no longer declared, or it
- * has grown past the token ceiling. A graph with no nodes judges nothing: the
- * parameters come back as they are, so a layout restored before the data
- * arrives waits for it.
+ * A layout axis falls back to the style axis with nothing overridden when its
+ * axis is no longer carried by any node or it has grown past the token
+ * ceiling. A graph with no nodes judges nothing: the parameters come back as
+ * they are, so a layout restored before the data arrives waits for it.
  */
 export function retunedFor(params: ForceParams, taxonomy: Taxonomy, graph: Graph): ForceParams {
   // A scalar the taxonomy does not know falls back whatever the graph holds:
@@ -317,52 +279,34 @@ export function retunedFor(params: ForceParams, taxonomy: Taxonomy, graph: Graph
     return bandX === params.bandX && bandY === params.bandY ? params : { ...params, bandX, bandY }
   }
   const style = taxonomy.styleAxis()
-  const byId = nodesById(graph.nodes)
-  const nodeOf = (id: string) => byId.get(id)
   const refreshed = (m: AxisMapping): AxisMapping | undefined => {
-    if (m.declared) return engineOf(taxonomy).pairMappings.find(d => d.id === m.id)
     if (m.axis === style) return styleIdentityMapping(taxonomy)
     const values = valuesOn(graph.nodes, m.axis)
     return values.length === 0 ? undefined : identityMapping(namerFor(taxonomy, m.axis), values)
   }
-  // One rule for every tuning: re-bucket; fall back to the style axis with
-  // nothing overridden when the axis vanished or outgrew its ceiling — said
-  // on the console, since the control the user set it on now shows another
-  // axis; keep the same object when the buckets did not change. What "fits"
-  // means is the only thing that differs — buckets for a band axis, buckets
-  // and present pairs for the pair axis — so it is the one thing passed in.
-  const refresh = <T extends { mapping: AxisMapping }>(
-    tuning: T, fresh: (mapping: AxisMapping) => T, fits: (mapping: AxisMapping) => boolean,
-  ): T => {
+  // Re-bucket; fall back to the style axis with nothing overridden when the
+  // axis vanished or outgrew its ceiling — said on the console, since the
+  // control the user set it on now shows another axis; keep the same object
+  // when the buckets did not change.
+  const refresh = (tuning: AxisTuning<BandRange>): AxisTuning<BandRange> => {
     const was = tuning.mapping
     const next = refreshed(was)
-    const styleIdentity = next !== undefined && !next.declared && next.axis === style
-    if (next === undefined || (!styleIdentity && !fits(next))) {
-      const gone = was.declared ? 'the taxonomy no longer declares it' : 'no node carries it any more'
-      fellBack(was.declared ? `the ${JSON.stringify(was.id)} mapping` : `the ${JSON.stringify(was.axis)} axis`, next === undefined ? gone : `it has ${next.buckets.length} buckets, past the ceiling of ${TOKEN_CEILING}`)
-      return fresh(styleIdentityMapping(taxonomy))
+    if (next === undefined || (next.axis !== style && next.buckets.length > TOKEN_CEILING)) {
+      fellBack(`the ${JSON.stringify(was.axis)} axis`, next === undefined ? 'no node carries it any more' : `it has ${next.buckets.length} buckets, past the ceiling of ${TOKEN_CEILING}`)
+      return identityTuning<BandRange>(taxonomy)
     }
-    return sameBuckets(next, tuning.mapping) ? tuning : { ...tuning, mapping: next }
+    return sameBuckets(next, was) ? tuning : { ...tuning, mapping: next }
   }
-  const bucketsFit = (mapping: AxisMapping) => mapping.buckets.length <= TOKEN_CEILING
-  const pairFits = (mapping: AxisMapping) => fitsCeiling({
-    mapping,
-    pushTokens: mapping.buckets.length,
-    pullTokens: presentSpringCategories(resolveSprings(pairTuning(mapping), taxonomy), graph.edges, nodeOf).size,
-  })
   // A scalar axis has no buckets to go stale; it falls back only when the
   // taxonomy no longer knows the scalar (a swap), with the style identity.
   const refreshLayout = (tuning: BandAxisTuning): BandAxisTuning =>
-    isScalarTuning(tuning)
-      ? (engineOf(taxonomy).scalars.some(sc => sc.id === tuning.scalar) ? tuning : identityTuning<BandRange>(taxonomy))
-      : refresh(tuning, m => ({ mapping: m, overrides: new Map() }), bucketsFit)
-  const pair = refresh(params.pair, pairTuning, pairFits)
+    isScalarTuning(tuning) ? knownScalar(tuning) : refresh(tuning)
   const bandX = refreshLayout(params.bandX)
   const bandY = refreshLayout(params.bandY)
-  return pair === params.pair && bandX === params.bandX && bandY === params.bandY ? params : { ...params, pair, bandX, bandY }
+  return bandX === params.bandX && bandY === params.bandY ? params : { ...params, bandX, bandY }
 }
 
-// A fallback is said once per axis or mapping and reason: it happens on every
+// A fallback is said once per axis and reason: it happens on every
 // retune after the first, and the user has one control to look at, not a stream.
 const FELL_BACK = new Set<string>()
 function fellBack(what: string, reason: string): void {
@@ -375,7 +319,7 @@ function fellBack(what: string, reason: string): void {
 // PUSH — repulsion. Per-type charge strength and core radius, the masters that
 // scale them, and the charge falloff exponent.
 export interface ChargeParams {
-  /** The pair forces' shared axis and per-bucket overrides — see `PairTuning`. */
+  /** The pair forces' overrides — see `PairTuning`. */
   pair: PairTuning
 
   pushMultiplier: number       // scales all charge (repulsion) forces
@@ -386,7 +330,7 @@ export interface ChargeParams {
 // PULL — spring attraction. Per-edge-category stiffness (k) and rest length,
 // the masters that scale them, and the displacement exponent.
 export interface LinkParams {
-  /** The same value `ChargeParams` names: one axis for both pair forces. */
+  /** The same value `ChargeParams` names. */
   pair: PairTuning
 
   pullMultiplier: number     // scales all link (attraction) forces
@@ -485,9 +429,9 @@ export type ForceParams = ChargeParams & LinkParams & GravityParams & DynamicsPa
  */
 export function defaultParamsFor(taxonomy: Taxonomy): ForceParams {
   return {
-    // Both default to the axis the taxonomy resolves style on, so the layout
-    // keys on the same thing it is coloured by.
-    pair: pairTuning(styleIdentityMapping(taxonomy)),
+    pair: { push: new Map(), spring: new Map() },
+    // The layout axes default to the style axis push and pull key on, so the
+    // layout keys on the same thing it is coloured by.
     bandX: identityTuning<BandRange>(taxonomy),
     bandY: identityTuning<BandRange>(taxonomy),
 
@@ -588,7 +532,7 @@ export class Simulation {
   private frame: LayoutFrame
   // Each edge's spring category, classified once per (edges, resolved) rather
   // than per tick: an edge's category depends on the edge, its endpoints'
-  // buckets and the pair mapping, none of which change between ticks. Built on
+  // style values and the declared table, none of which change between ticks. Built on
   // first use and dropped whenever the tables are re-resolved.
   private springByEdge: Map<string, EdgeCategory> | null = null
   // The multiplier on each edge's stiffness the view's group cohesion asks

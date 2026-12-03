@@ -23,7 +23,7 @@ library holds and why.
   lookup on a host string goes through `hasOwn`, because a value named
   `constructor` is a value.
 - **The absent-value physics is finite and bounded, not inert.** A node with no
-  value on the push axis still repels; the guard's job is to keep a number
+  value on the style axis still repels; the guard's job is to keep a number
   finite, not to invent a non-participant.
 - **Containment is a tree the host declares** (`parentId`); the view derives
   the edge. A hidden end graduates as
@@ -35,15 +35,16 @@ library holds and why.
   tuning a host holds (`Tuning`) is opaque, and its plain-data form
   (`TuningJSON`) spells every field out, so the shipped declarations never
   reach the engine's types.
-- **Per-bucket tuning is one constructed value, and sparse**: the mapping with
-  only the overrides the user set. Everything else resolves to the taxonomy's
+- **Per-bucket tuning is one constructed value, and sparse**: a layout axis's
+  mapping with only the overrides the user set, and push and pull's overrides
+  alone, since they key on the style axis. Everything else resolves to the taxonomy's
   declared physics at read time, so there is no dense table to go stale after
   a taxonomy swap.
 - **Two symmetric layout axes**, each a node axis — rest bands re-centred on
   the median of the bands present — or a computed scalar over a span. One
   frame seeds, ticks and draws the overlay, so they cannot disagree.
-- **A spring left out is the middling spring**, on any push axis, so no
-  type's declared spring moves another's.
+- **A spring left out is the middling spring**, so no type's declared spring
+  moves another's.
 - **The random source is injected.** Production uses `Math.random`; a seeded
   source is for a test that wants the same layout twice.
 

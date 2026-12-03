@@ -16,21 +16,17 @@ the energy (alpha) cools, and ticking pauses below a threshold.
 
 | Force | Acts on | Behaviour |
 |---|---|---|
-| Push | every pair of visible nodes | `F = charge / (d² + r²)^exp`, a charge and a core radius `r` per bucket of the push axis |
+| Push | every pair of visible nodes | `F = charge / (d² + r²)^exp`, a charge and a core radius `r` per value of the style axis |
 | Pull | every sprung edge | `F = α × stiffness × Δ^exp / d`, `Δ = d − length` (signed), a stiffness and a rest length per spring category; `groupCohesion` multiplies the stiffness of an edge whose ends share a visible group |
 | Band | every node, on X and on Y | none inside its rest band; outside it, `strength × dᵉˣᵖ` back toward it |
 | Topological | every node | an inward pull scaled by reach, the depth of its dependency chain, propagated up containment so no node is pulled above its container |
 | Center | every node | a pull to the origin, only while no band axis and no topological pull acts |
 
-- **Push and pull key on one axis**, the push axis: the style axis unless the
-  user picks another the nodes carry, or one of the host's `pairMappings`,
-  which buckets an axis's values as the host declares. On the style axis a
-  bucket starts from the mean of its values' declared physics, its own
-  value's when bucketed by identity; on any other axis, from the taxonomy's
-  typical physics. The spring categories are the declared edge types only on
-  the style axis bucketed by identity; otherwise there is one per unordered
-  bucket pair per relation. A sprung edge is an original edge with
-  both ends visible; a graduated edge is drawn and never sprung.
+- **Push and pull key on the style axis**, one bucket per value, each
+  starting from its value's declared physics. The spring categories are the
+  declared edge types, and one untyped category per relation for an edge no
+  type claims. A sprung edge is an original edge with both ends visible; a
+  graduated edge is drawn and never sprung.
 - **Two layout axes**, X and Y, each keyed on a node axis — every bucket rests
   in a band — or on a computed scalar, read across a span from where 0 rests to
   where 1 rests (built in: reach, degree, depth; the catalog adds credits and
@@ -158,7 +154,9 @@ and switches on the first frame; any other edit stops it. What a preset
 leaves out returns to its default, except the node scale, kept unless it
 names one. The dropdown shows the preset the tuning is, else `custom`. A
 preset naming an axis or scalar the taxonomy lacks is listed disabled with
-why, as an axis past the ceiling is, and said once on the console.
+why, as an axis past the ceiling is, and said once on the console. A
+preset naming a push axis is listed, the axis ignored with its overrides and
+reported as `tuning-field-ignored`.
 
 **A control offers what the visible set holds**: a push token per bucket a
 visible node falls in, a pull token per spring category a sprung edge falls in,
@@ -172,44 +170,41 @@ group on in the legend." instead. The axis dropdowns
 alone measure the whole graph, so an axis's availability never flips with a
 filter.
 
-**The token ceiling is 24** push tokens and 24 pull tokens. The push axis
-dropdown shows an axis's push and pull token counts beside its name, a layout
-axis dropdown its column count; an axis past the ceiling is listed
-disabled with the count that disqualifies it. Switching axes starts
-from the declared or typical physics on the new buckets. The push axis
-dropdown lists the style axis, then the host's pair mappings, then each axis
-bucketed by its observed values; the layout axis dropdowns list no host
-mapping. When the graph changes, an axis bucketed by observed values is
-rebuilt and keeps the tuning of the values that survive, and a host mapping
-keeps all of its; an axis that vanishes or outgrows the ceiling, or a mapping
-a new taxonomy drops, returns the forces to the style axis, said once on the
-console.
+**The token ceiling is 24** columns. A layout axis dropdown shows an axis's
+column count beside its name; an axis past the ceiling is listed disabled
+with the count that disqualifies it. Switching axes starts from the declared
+or typical physics on the new buckets. The layout axis dropdowns list the
+style axis, then each axis bucketed by its observed values. When the graph
+changes, an axis bucketed by observed values is rebuilt and keeps the tuning
+of the values that survive; an axis that vanishes or outgrows the ceiling
+returns to the style axis, said once on the console. Push and pull keep the
+tuning of the style values a new taxonomy keeps.
 
 ### Push/Pull
 
-The push axis dropdown sits above both sub-tabs. Each sub-tab is its equation,
-a 2D map and a curve:
+Each sub-tab is its equation, a 2D map and a curve:
 
 - **Push map** — y is charge magnitude (0 to 1000), x is core radius (0 to
-  100). One solid token per bucket; dragging it sets both values. Tokens that
-  coincide, as every bucket does on a freshly picked axis, fan out on a small
-  ring; a drag still writes the token's own value. The `push` and
-  `coreRadiusMultiplier` sliders run along the axes they scale. On the style
-  axis, two or more shown rungs of a ladder (values sharing a `ladder` id) are
+  100). One solid token per style value; dragging it sets both values. Tokens
+  that coincide fan out on a small ring; a drag still writes the token's own
+  value. The `push` and `coreRadiusMultiplier` sliders run along the axes they
+  scale. Two or more shown rungs of a ladder (values sharing a `ladder` id) are
   joined by a faint line in declaration order; its toggle under the map
   collapses them to one ringed token at their centroid, which moves every shown
   rung alike, as far as all stay in range, and links no hover.
-- **Push curve** — each bucket's falloff against distance, its core radius
+- **Push curve** — each value's falloff against distance, its core radius
   marked; the `exp` slider (0.5 to 1.0, default 0.7) beneath.
 - **Pull map** — x is rest length, y is stiffness. One token per spring
-  category some edge falls in, split into its two buckets' colours, its outline
+  category some edge falls in, split into its two ends' colours, its outline
   dashed for containment and solid for dependency. The stiffness and length
   sliders run along the axes they scale.
 - **Pull curve** — each spring's response around its rest length; the `exp`
   slider beneath.
 
-On the style axis a token or a column wears its value's `--gv-node-*` colour; on any other
-axis, one neutral tone until colour by another axis lands
+A push or pull token, and a column on the style axis, wears its value's
+`--gv-style-*` colour, which never follows the fill; the untyped spring
+category is one neutral tone. A column on the axis the fill follows wears its
+key's colour, and a column on any other axis one neutral tone
 ([#9](https://github.com/jmbarzee/force-graph/issues/9)). Hovering a token
 brightens its curve and dims the rest, and the reverse.
 

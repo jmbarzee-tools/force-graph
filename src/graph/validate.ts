@@ -31,8 +31,9 @@ import { engineOf } from './taxonomy'
  * (`key-color-invalid`), a chip tint naming no key of the fill
  * (`tint-undeclared`), a layout scalar's answer not finite or outside
  * [0, 1] (`scalar-answer-refused`), a layout scalar that threw
- * (`scalar-compute-threw`), and a selected id the graph does not hold
- * (`selected-node-missing`).
+ * (`scalar-compute-threw`), a selected id the graph does not hold
+ * (`selected-node-missing`), and a push axis or mapping a tuning or preset
+ * names, which the reader ignored (`tuning-field-ignored`).
  */
 export type GraphDiagnosticCode =
   | 'edge-id-duplicate'
@@ -57,6 +58,7 @@ export type GraphDiagnosticCode =
   | 'scalar-answer-refused'
   | 'scalar-compute-threw'
   | 'selected-node-missing'
+  | 'tuning-field-ignored'
 
 /** One defect in a host's graph, as data. */
 export interface GraphDiagnostic {
@@ -109,7 +111,7 @@ export function validateGraph(graph: Graph, taxonomy: Taxonomy): GraphDiagnostic
     }
     const value = engine.styleValueOf(node)
     if (value !== undefined && !declaredValues.has(value)) {
-      out.push({ severity: 'warning', code: 'node-value-undeclared', nodeId: node.id, message: `node ${JSON.stringify(node.id)} sits at ${JSON.stringify(value)} on the style axis, which the taxonomy does not declare; it draws in the catch-all's style` })
+      out.push({ severity: 'warning', code: 'node-value-undeclared', nodeId: node.id, message: `node ${JSON.stringify(node.id)} sits at ${JSON.stringify(value)}, which is not a leaf of the style axis; it draws in the catch-all's style` })
     }
   }
 

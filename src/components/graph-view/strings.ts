@@ -155,7 +155,7 @@ export interface GraphViewStrings {
   curveForce: string
   /** An exponent slider's label: a force-curve plot's, and the Topological sub-tab's. */
   exp: string
-  /** An axis menu's label: the Push/Pull tab's, and each layout axis's. */
+  /** A layout axis menu's label. */
   axis: string
   /** A ladder's toggle title. */
   ladderToggle: (ladder: string) => string
@@ -168,10 +168,6 @@ export interface GraphViewStrings {
   /** A force tab's line when the chips hide every node. */
   nothingVisibleChips: string
 
-  /** The Push/Pull tab's axis menu's title. */
-  pushPullAxisTitle: string
-  /** A disabled entry in the Push/Pull tab's axis menu. */
-  pushPullTooMany: (axis: string, tokens: number, max: number) => string
   /** The Push/Pull sub-tabs' label. */
   pairForce: string
   /** A Push/Pull sub-tab. */
@@ -401,8 +397,6 @@ export const DEFAULT_STRINGS: GraphViewStrings = {
   nothingVisibleLegend: 'Nothing visible — turn a group on in the legend.',
   nothingVisibleChips: 'Nothing visible on this axis — turn a chip on.',
 
-  pushPullAxisTitle: "The axis push and pull key on. Tokens are the visible set's: a push token per bucket some visible node falls in, a pull token per spring category some sprung edge falls in; the counts measure the whole graph",
-  pushPullTooMany: (axis, tokens, max) => `${axis} — ${tokens} tokens (max ${max})`,
   pairForce: 'Pair force',
   push: 'Push',
   pull: 'Pull',

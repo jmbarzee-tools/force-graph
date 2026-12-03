@@ -96,7 +96,7 @@ describe('axes', () => {
     expect(taxonomy.styleOf('service')).toMatchObject({ size: { r: 20 }, summaryKind: 'children' })
     expect(taxonomy.axis('team')!.value('red')).toEqual({ id: 'red', label: 'Red team', abbreviation: 'Rd', icon: 'R', color: pairOf({ light: '#aa0000', dark: '#ff5555' }), tooltip: 'On call', weight: 1 })
     expect(taxonomy.axes().map(a => a.id)).toEqual(['kind', 'team'])
-    expect(taxonomy.styleLabel()).toBe('Kind')
+    expect(taxonomy.axis(taxonomy.styleAxis())!.label).toBe('Kind')
   })
 
   it('styles an undeclared value as the catch-all, labelled "Other"', () => {
@@ -106,6 +106,15 @@ describe('axes', () => {
     expect(taxonomy.styleOf('mystery')).toBe(taxonomy.styleOf(OTHER))
     expect(taxonomy.styleOf(undefined)).toBe(taxonomy.styleOf(OTHER))
     expect(taxonomy.styleOf(OTHER).label).toBe('Other')
+  })
+
+  it('warns once of a node naming a sub-group, and draws it as the catch-all', () => {
+    const taxonomy = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind', values: [{ id: 'group' }, { id: 'leaf', parent: 'group' }] }] })
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    onTestFinished(() => { vi.restoreAllMocks() })
+    expect(taxonomy.styleOf('group')).toBe(taxonomy.styleOf(OTHER))
+    taxonomy.styleOf('group')
+    expect(warn.mock.calls).toEqual([['[graph] a node names "group", a sub-group of the style axis, not a leaf; drawing it as the catch-all.']])
   })
 
   it("takes the style values from the style axis's leaves, in tree order, each band by its place among them", () => {
