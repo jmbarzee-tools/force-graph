@@ -572,7 +572,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   const tuning = openTuning(useStable(rawTuning, tuningsEqual))
   // The tuning the host handed, for the paths its reader ignored.
   const [firstDefault] = React.useState(() => defaultTuning)
-  const handedTuning = tuningProp === undefined ? firstDefault : tuning
+  const handedTuning = tuningProp ?? firstDefault
   const tuningRef = useLatest(tuning)
   const writeTuning = React.useCallback((next: Tuning) => {
     tuningRef.current = openTuning(next)
@@ -741,10 +741,14 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   const selected = React.useMemo(() => heldBy(rawSelected, hostIndex), [rawSelected, hostIndex])
   const [defaultUnheld] = React.useState(() => unheldBy(defaultSelectedIds, hostIndex))
   const unheld = useStable(controlledSelection ? unheldBy(rawSelected, hostIndex) : defaultUnheld, setsEqual)
+  // Compared by content: inline presets are a new list each render, and a
+  // host that re-renders on `onDiagnostics` would otherwise hear it forever.
+  const ignored = useStable(React.useMemo(() => ignoredDiagnostics(taxonomy, handedTuning, presetMenu.choices), [taxonomy, handedTuning, presetMenu.choices]),
+    (a, b) => listEqual(a.map(d => d.message), b.map(d => d.message)))
   const diagnostics = React.useMemo(() => {
-    const added = [...groupDiagnostics, ...fill.diagnostics, ...glow.diagnostics, ...(ring?.diagnostics ?? []), ...tintDiagnostics(taxonomy, valuesByAxis, fill), ...frame.diagnostics, ...[...unheld].map(selectedMissing), ...ignoredDiagnostics(taxonomy, handedTuning, presetMenu.choices)]
+    const added = [...groupDiagnostics, ...fill.diagnostics, ...glow.diagnostics, ...(ring?.diagnostics ?? []), ...tintDiagnostics(taxonomy, valuesByAxis, fill), ...frame.diagnostics, ...[...unheld].map(selectedMissing), ...ignored]
     return added.length ? [...graphDiagnostics, ...added] : graphDiagnostics
-  }, [graphDiagnostics, groupDiagnostics, fill, glow, ring, taxonomy, valuesByAxis, frame, unheld, handedTuning, presetMenu.choices])
+  }, [graphDiagnostics, groupDiagnostics, fill, glow, ring, taxonomy, valuesByAxis, frame, unheld, ignored])
   const selectedRef = useLatest(selected)
   const onSelectionChangeRef = useLatest(onSelectionChange)
   // Read through refs so the callback never goes stale: the physics loop

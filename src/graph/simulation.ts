@@ -532,7 +532,7 @@ export class Simulation {
   private frame: LayoutFrame
   // Each edge's spring category, classified once per (edges, resolved) rather
   // than per tick: an edge's category depends on the edge, its endpoints'
-  // buckets and the pair mapping, none of which change between ticks. Built on
+  // style values and the declared table, none of which change between ticks. Built on
   // first use and dropped whenever the tables are re-resolved.
   private springByEdge: Map<string, EdgeCategory> | null = null
   // The multiplier on each edge's stiffness the view's group cohesion asks

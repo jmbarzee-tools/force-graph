@@ -146,8 +146,8 @@ export function useSimulation(
     setRunning(true)
   }, [])
 
-  // Edits that relocate nodes — gravity's mode and toggles, the push/pull axis
-  // — reheat harder than a numeric nudge.
+  // Edits that relocate nodes — gravity's mode, toggles and axes — reheat
+  // harder than a numeric nudge.
   const onRelayout = React.useCallback((partial: Partial<ForceParams>) => {
     updateForces(prev => ({ ...prev, ...partial }))
     simRef.current?.reheat(0.6)

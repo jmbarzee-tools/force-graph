@@ -103,7 +103,7 @@ interface NodeScaleSliderDef extends RangeDef {
 
 // --- PUSH/PULL section ---
 //
-// The pair forces live in PushPullControls: the shared axis dropdown, then Push
+// The pair forces live in PushPullControls: Push
 // (ChargeControls: a 2D charge map + a charge-falloff read-out) and Pull
 // (SpringControls: a 2D spring map + a force-curve read-out) as sub-tabs.
 

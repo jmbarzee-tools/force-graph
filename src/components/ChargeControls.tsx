@@ -39,7 +39,7 @@ interface ChargeControlProps {
   /** The push buckets some visible node falls in — the only ones worth a token. */
   present: ReadonlySet<string>
   onParamChange: (patch: Partial<ForceParams>) => void
-  // The hovered/active bucket on the push axis — links the map, the curves, and the canvas.
+  // The hovered/active style value — links the map, the curves, and the canvas.
   hoveredBucket: string | null
   onHoverBucket: (b: string | null) => void
 }

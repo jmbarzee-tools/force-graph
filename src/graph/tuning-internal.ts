@@ -78,9 +78,7 @@ export class TuningJSONError extends Error {
  * `TuningJSONError` on a part that is not its shape. Strict, it also throws
  * on a field the JSON has no place for, an axis the taxonomy does not declare
  * and a scalar it does not know — a host's own hand; lenient, those pass, as
- * stored data written before a rename must. Either way, a push axis or
- * mapping other than the style axis is ignored with its overrides, and its
- * path recorded.
+ * stored data written before a rename must.
  */
 export function readTuning(value: unknown, taxonomy: Taxonomy, strict: boolean): OpenTuning {
   const read = new Reader(taxonomy, strict)

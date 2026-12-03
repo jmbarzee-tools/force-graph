@@ -7,7 +7,7 @@ import { GraphView } from './GraphView'
 import type { ColorChannels, Coloring, ResolvedColoring } from '../graph/coloring'
 import type { GraphViewHandle, GraphViewProps, GroupsHandle } from './GraphView'
 import { createTaxonomy, engineOf } from '../graph/taxonomy'
-import { createTuning } from '../graph/tuning'
+import { createTuning, tuningFromJSON, tuningToJSON } from '../graph/tuning'
 import type { Tuning } from '../graph/tuning'
 import type { Graph, GraphNode } from '../graph/model'
 import type { GraphDiagnostic } from '../graph/validate'
@@ -600,5 +600,31 @@ describe('push and pull', () => {
   it('reports a preset that names a push axis, once', async () => {
     const { ignored } = await mountControls({ presets: [{ label: 'By team', tuning: byTeam }] })
     expect(ignored()).toEqual([expect.objectContaining({ severity: 'warning', message: expect.stringContaining(`the preset "By team"'s forces.pair.axis "team"`) })])
+  })
+
+  it('stops reporting a controlled tuning once the host hands back what it saved', async () => {
+    let reported: readonly GraphDiagnostic[] = []
+    const root = newRoot(document.createElement('div'))
+    const render = (tuning: Tuning) => act(async () => {
+      root.render(React.createElement(GraphView, { graph, taxonomy: styled, tuning, onDiagnostics: d => { reported = d } }))
+    })
+    const named = createTuning(byTeam, styled)
+    await render(named)
+    expect(reported.filter(d => d.code === 'tuning-field-ignored')).toHaveLength(1)
+    await render(tuningFromJSON(JSON.parse(JSON.stringify(tuningToJSON(named))), styled)!)
+    expect(reported.filter(d => d.code === 'tuning-field-ignored')).toEqual([])
+  })
+
+  it('reports once to a host that re-renders on every report with inline presets', async () => {
+    const onDiagnostics = vi.fn()
+    function Host() {
+      const [, setReported] = React.useState<readonly GraphDiagnostic[]>([])
+      return React.createElement(GraphView, {
+        graph, taxonomy: styled, presets: [{ label: 'By team', tuning: byTeam }],
+        onDiagnostics: d => { onDiagnostics(d); setReported(d) },
+      })
+    }
+    await act(async () => newRoot(document.createElement('div')).render(React.createElement(Host)))
+    expect(onDiagnostics).toHaveBeenCalledTimes(1)
   })
 })
