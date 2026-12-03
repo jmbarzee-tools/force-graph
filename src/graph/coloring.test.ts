@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { NEUTRAL_FILL, colorChannels, coloringFromJSON, fillOf, glowOf, hueFor, pairFor, ringOf, tiersEqual } from './coloring'
 import type { Coloring, TierColoring } from './coloring'
-import { groupSlotsOf } from './groups'
-import type { NodeGroup } from './groups'
 import { OTHER } from './axis'
 import type { GraphEdge, GraphNode } from './model'
 import { PALETTE, pairOf } from './scheme'
@@ -132,37 +130,21 @@ describe('ringOf', () => {
 })
 
 describe('glowOf', () => {
-  it('follows the groups when absent, each in its groupSlotsOf slot and carrying its weight', () => {
-    const groups: NodeGroup[] = Array.from({ length: 11 }, (_, i) => ({ id: `g${i}`, nodeIds: new Set([`n${i}`]), weight: i / 10 }))
-    const edges: GraphEdge[] = [{ id: 'e', sourceId: 'n0', targetId: 'n10' }]
-    const sources = glowOf(undefined, { nodes: groups.map(g => node([...g.nodeIds][0]!, {})), edges }, taxonomy, groups)
-    const slots = groupSlotsOf(groups, edges)
-    expect(slots[10]).toBe(1)
-    expect(sources.map(s => [s.id, [...s.nodeIds], s.color, s.weight])).toEqual(groups.map((g, i) => [g.id, [...g.nodeIds], PALETTE[slots[i]!], g.weight]))
-  })
-
-  it('has no sources with no glow and no groups', () => {
-    expect(glowOf(undefined, graph, taxonomy, [])).toEqual([])
-  })
-
-  it('reads derived groups with their labels', () => {
-    const sources = glowOf(undefined, graph, taxonomy, { keys: [{ id: 'x', label: 'Ex' }], of: n => (n.id === 'a' ? ['x'] : []) })
-    expect(sources.map(s => [s.id, s.label, [...s.nodeIds]])).toEqual([['x', 'Ex', ['a']]])
+  it('has no sources with no glow', () => {
+    expect(glowOf(undefined, graph, taxonomy)).toEqual([])
   })
 
   it('glows each worn value’s nodes as one source, an off value’s none, with its weight', () => {
-    const sources = glowOf({ axis: 'hue', values: { warm: 'off' } }, hueGraph, taxonomy, [])
+    const sources = glowOf({ axis: 'hue', values: { warm: 'off' } }, hueGraph, taxonomy)
     expect(sources.map(s => [s.id, [...s.nodeIds], s.weight])).toEqual([['cool', ['c'], 0.5], [OTHER, ['w', 'n'], undefined]])
   })
 
-  it('sets two undeclared neighbouring values apart, a declared colour wins, and an uncoloured catch-all holds no slot', () => {
+  it('sets two undeclared neighbouring values apart, and a declared colour wins', () => {
     const twins = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind' }, { id: 'team', label: 'team', values: [{ id: 'x' }, { id: 'y' }, { id: 'z', color: '#123456' }] }] })
-    const glow = (edges: GraphEdge[]) => glowOf({ axis: 'team' }, { nodes: [node('a', { team: 'x' }), node('b', { team: 'y' }), node('c', { team: 'z' }), node('d', {})], edges }, twins, [])
-    const [x, y, z] = glow([{ id: 'e', sourceId: 'a', targetId: 'b' }]).map(s => s.color)
+    const edges: GraphEdge[] = [{ id: 'e', sourceId: 'a', targetId: 'b' }]
+    const [x, y, z] = glowOf({ axis: 'team' }, { nodes: [node('a', { team: 'x' }), node('b', { team: 'y' }), node('c', { team: 'z' })], edges }, twins).map(s => s.color)
     expect(x).not.toEqual(y)
     expect(z).toEqual({ light: '#123456', dark: '#123456' })
-    const beside = glow([{ id: 'e', sourceId: 'd', targetId: 'b' }])
-    expect(beside.map(s => [s.id, s.color])).toEqual([['x', PALETTE[0]], ['y', PALETTE[1]], ['z', { light: '#123456', dark: '#123456' }]])
   })
 })
 
@@ -199,7 +181,7 @@ describe('coloringFromJSON', () => {
 
 describe('colorChannels', () => {
   const fill = fillOf({ axis: 'team' }, graph, taxonomy)
-  const sources = glowOf({ axis: 'kind' }, graph, taxonomy, [])
+  const sources = glowOf({ axis: 'kind' }, graph, taxonomy)
   const ring = ringOf({ axis: 'team', values: { blue: 'off', green: 'off' } }, graph, taxonomy)
 
   it('gives each key its label and its colour in the theme, visible while a visible node wears it', () => {

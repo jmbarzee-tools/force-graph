@@ -27,7 +27,6 @@ export { GROUPS, initialFilter, filterFromJSON, filterStatesEqual, filterToJSON,
 export type { FilterState, FocusTarget, HiddenMatches, HiddenMatchesInput, AxisLocks, PassesChosenInput, ReconcileResult, AxisChosen, ViewTransition } from './filter/types'
 export { OTHER, countsOn, internValue, valuesOn } from './graph/axis'
 export type { Axis, AxisFilter, AxisId, AxisLabels, AxisMappingSpec, AxisValues, AxisValue, FilterChip, MappingBucket, Relation, ResolvedAxis, ResolvedAxisDescriptor, ResolvedFilter, ResolvedValue, Value } from './graph/axis'
-export type { DerivedGroups, Groups, LegendKey, NodeGroup } from './graph/groups'
 export { coloringFromJSON } from './graph/coloring'
 export type { ChannelKey, ColorChannels, Coloring, TierColoring, TierState } from './graph/coloring'
 export { copyGroups, copyKeyOf, isContainment, nodesById, payloadNumber, payloadString } from './graph/model'

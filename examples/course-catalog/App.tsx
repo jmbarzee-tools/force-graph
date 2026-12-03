@@ -3,8 +3,7 @@
 // clears), hands the theme choice in from the URL, asks the view to reveal a
 // node by naming it (`focus`), keeps where the nodes came to rest across a
 // reload, and leaves the axes, the locks and the search to the view. It
-// supplies what only the host can know — findings, programme groups, a preset
-// of its own, and what "Open details" does — glows by programme or campus, and
+// supplies what only the host can know — findings, a preset of its own, and what "Open details" does — glows by programme or campus, and
 // rings by term.
 
 import React from 'react'
@@ -16,9 +15,9 @@ import type {
 } from '@jmbarzee/force-graph'
 import { CAMPUS_LABEL, catalog } from './data'
 import type { Campus, Catalog } from './data'
-import { buildGraph, programmeGroups } from './graph'
+import { buildGraph } from './graph'
 import { loadPositions, savePositions } from './positions'
-import { CAMPUS, ENTITY, TERM, taxonomy } from './taxonomy'
+import { CAMPUS, ENTITY, PROGRAMME, TERM, taxonomy } from './taxonomy'
 import type { Entity } from './taxonomy'
 import './app.css'
 
@@ -26,10 +25,9 @@ const graph = buildGraph(catalog)
 const nodeById = nodesById(graph.nodes)
 const nodeByCode = new Map(graph.nodes.map(n => [payloadString(n, 'code') ?? n.id, n]))
 const copies = copyGroups(graph)
-const groups = programmeGroups(catalog)
 const labels = { [CAMPUS]: CAMPUS_LABEL }
-/** What the glow can follow: the programmes (no glow tier), or the campus axis while the programmes stay declared. */
-const GLOW = { programmes: undefined, campus: { axis: CAMPUS } } satisfies Record<string, TierColoring | undefined>
+/** What the glow can follow: the programme axis or the campus axis. */
+const GLOW = { programmes: { axis: PROGRAMME }, campus: { axis: CAMPUS } } satisfies Record<string, TierColoring>
 type GlowBy = keyof typeof GLOW
 /** Each course and lab ringed by its term. */
 const RING: TierColoring = { axis: TERM }
@@ -94,7 +92,6 @@ export function App({ initialTheme = 'system', initialFocus }: { initialTheme?: 
             labels={labels}
             counts="faceted"
             findings={FINDINGS.length > 0 && <Findings messages={FINDINGS} />}
-            groups={groups}
             coloring={{ glow: GLOW[glowBy], ring: RING }}
             legend={(channels, control) => (
               <ColorLegend channels={channels} control={control} titles={{ fill: 'Kind', glow: glowBy === 'programmes' ? 'Degree programmes' : 'Campus', ring: 'Term' }}>
