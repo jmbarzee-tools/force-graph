@@ -95,7 +95,7 @@ describe('push and pull', () => {
   }
 
   it('are not offered as an axis: the layout axes see the style axis, then the observed ones', () => {
-    expect(axisOptions(before, byKind).map(o => o.mapping.id)).toEqual(['kind:identity', 'team:identity'])
+    expect(axisOptions(before, byKind).map(m => m.axis)).toEqual(['kind', 'team'])
   })
 
   it('keep the push overrides of the style values a taxonomy swap leaves', () => {
@@ -105,6 +105,33 @@ describe('push and pull', () => {
     const { push } = resolvePhysics(retuned, after)
     expect(push.byBucket.get('worker')).toEqual(worker)
     expect(push.byBucket.get('router')).toEqual({ charge: after.styleOf('router').physics.charge, coreRadius: after.styleOf('router').physics.coreRadius })
+  })
+})
+
+describe('axisOptions', () => {
+  const taxonomy = createTaxonomy({
+    styleAxis: 'kind',
+    axes: [
+      { id: 'kind', label: 'kind' },
+      { id: 'team', label: 'Team', values: [{ id: 'crew' }, { id: 'b', parent: 'crew' }, { id: 'a', parent: 'crew' }, { id: 'c' }] },
+    ],
+  })
+  const team = (...values: (string | undefined)[]): Graph => ({
+    nodes: values.map((team, i): GraphNode => ({ id: `n${i}`, name: `n${i}`, values: team === undefined ? {} : { team } })),
+    edges: [],
+  })
+  const buckets = (graph: Graph) => axisOptions(taxonomy, graph).find(m => m.axis === 'team')?.buckets.map(b => b.id)
+
+  it('buckets a declared axis by the leaves the nodes carry, in tree order ahead of the undeclared ones', () => {
+    expect(buckets(team('zeta', 'c', 'a', 'b'))).toEqual(['b', 'a', 'c', 'zeta'])
+  })
+
+  it('leaves a node naming a sub-group, or none, unbucketed', () => {
+    expect(buckets(team('crew', undefined, 'c'))).toEqual(['c'])
+  })
+
+  it('offers a declared axis that does not filter', () => {
+    expect(buckets(team('a'))).toEqual(['a'])
   })
 })
 

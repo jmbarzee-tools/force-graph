@@ -8,8 +8,7 @@
 // it to `onDiagnostics`, and draws what remains; a host that wants to refuse a
 // bad graph before mounting calls it itself.
 
-import type { AxisValue } from './axis'
-import type { Coloring, Fill } from './coloring'
+import type { Coloring } from './coloring'
 import type { Graph, GraphEdge, GraphNode } from './model'
 import { nodesById, relationOf, seriesOf, unitWeight, windowOf, withContainmentEdges } from './model'
 import type { Taxonomy } from './taxonomy'
@@ -26,8 +25,7 @@ import { engineOf } from './taxonomy'
  * containment edges derived from `parentId` that no type claims
  * (`containment-untyped`). The view adds its own, through
  * `onDiagnostics`: a colouring tier on an axis the taxonomy does not declare
- * (`coloring-axis-unknown`), a chip tint naming no key of the fill
- * (`tint-undeclared`), a layout scalar's answer not finite or outside
+ * (`coloring-axis-unknown`), a layout scalar's answer not finite or outside
  * [0, 1] (`scalar-answer-refused`), a layout scalar that threw
  * (`scalar-compute-threw`), a selected id the graph does not hold
  * (`selected-node-missing`), and a push axis or mapping a tuning or preset
@@ -50,7 +48,6 @@ export type GraphDiagnosticCode =
   | 'node-id-duplicate'
   | 'containment-untyped'
   | 'coloring-axis-unknown'
-  | 'tint-undeclared'
   | 'scalar-answer-refused'
   | 'scalar-compute-threw'
   | 'selected-node-missing'
@@ -283,18 +280,6 @@ function derivedContainmentDiagnostics(drawn: Graph, host: Graph, taxonomy: Taxo
     edgeId: untyped[0],
     message: `${untyped.length} derived containment edge${one ? '' : 's'} (${shown}${untyped.length > 3 ? ', …' : ''}) ${one ? 'has' : 'have'} no type: no declared containment type runs between the child's value and the parent's; ${one ? 'it draws' : 'they draw'} in the containment stroke and spring${one ? 's' : ''} with the middling spring`,
   }]
-}
-
-/** Every chip, over each declared axis's values, whose tint names no key of the fill: once per chip. */
-export function tintDiagnostics(taxonomy: Taxonomy, values: ReadonlyMap<string, readonly AxisValue[]>, fill: Fill): GraphDiagnostic[] {
-  const out: GraphDiagnostic[] = []
-  for (const axis of taxonomy.filterAxes()) {
-    for (const chip of axis.chipsFor(values.get(axis.id) ?? [])) {
-      if (chip.tint === undefined || fill.keys.has(chip.tint)) continue
-      out.push({ severity: 'warning', code: 'tint-undeclared', message: `chip ${JSON.stringify(chip.id)} on ${JSON.stringify(axis.id)} wears ${JSON.stringify(chip.tint)}, which the fill's keys do not declare; it draws neutral` })
-    }
-  }
-  return out
 }
 
 /** Every tier of the colouring on an axis the taxonomy does not declare, which draws as though absent: once per tier. */

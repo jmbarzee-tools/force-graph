@@ -53,7 +53,7 @@ export interface LinkedViewsOptions<V extends string> {
   views: readonly V[]
   /** Where each view starts; a part left out defaults — the taxonomy's default filter over the view's `graph`, no locks, every declared axis. Read once. A filter given here counts as the user's on every axis where it differs from that default. */
   defaults?: (view: V) => { filter?: FilterState; locks?: AxisLocks; axes?: readonly AxisId[] } | undefined
-  /** The graph each view shows, by view: its default filter is seeded from it, a later one re-seeds that view on the axes the user has not touched, and a focus into it widens by its whole chips. */
+  /** The graph each view shows, by view: its default filter is seeded from it, and a later one re-seeds that view on the axes the user has not touched. */
   graph?: Partial<Record<V, Pick<Graph, 'nodes'>>>
   /** The view shown first. Default: the first of `views`. Read once. */
   defaultView?: V

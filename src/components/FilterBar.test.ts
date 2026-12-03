@@ -2,7 +2,8 @@
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { FilterBar, axesOpenedBy, axesReseeded, firstLine, tintOf } from './FilterBar'
+import { FilterBar, axesOpenedBy, axesReseeded, chipsOf, firstLine, tintOf } from './FilterBar'
+import { labelled } from '../graph/axis'
 import type { FilterBarProps } from './FilterBar'
 import { fillOf } from '../graph/coloring'
 import { FillContext } from './graph-view/useFill'
@@ -26,20 +27,41 @@ describe('firstLine', () => {
   })
 })
 
+describe('chipsOf', () => {
+  const spec = (id: string) => ({ id, label: id, color: { light: { fill: '#000000', border: '#000000' }, dark: { fill: '#ffffff', border: '#ffffff' } } })
+  const taxonomy = createTaxonomy({ styleAxis: 'kind', axes: [
+    { id: 'kind', label: 'kind', values: [spec('service'), spec('queue'), spec('store')], filter: true },
+    { id: 'site', label: 'site', values: [{ id: 'z' }, { id: 'missing' }, { id: 'x' }], filter: { emptyMeans: 'all' } },
+    { id: 'login', label: 'login', filter: { emptyMeans: 'all' } },
+  ] })
+  const ids = (axis: string, values: string[]) => chipsOf(taxonomy.axisFor(axis)!, taxonomy.axis(axis)!, values).map(c => c.id)
+
+  it('orders the style axis\'s chips as values declares them, however the nodes are ordered', () => {
+    for (const shuffled of [['store', 'service', 'queue'], ['queue', 'service', 'store'], ['service', 'store', 'queue']]) {
+      expect(ids('kind', shuffled)).toEqual(['service', 'queue', 'store'])
+    }
+  })
+
+  it('puts the declared values present first, in their order, and the rest after them as encountered', () => {
+    expect(ids('site', ['y', 'x', 'w', 'z'])).toEqual(['z', 'x', 'y', 'w'])
+  })
+
+  it('keeps a chip its value: two values sharing a label stay two chips', () => {
+    const login = labelled(taxonomy.axisFor('login'), { login: { ada: 'Ada Lovelace', al: 'Ada Lovelace' } })!
+    expect(chipsOf(login, taxonomy.axis('login')!, ['ada', 'al']).map(c => [c.id, c.label, c.values])).toEqual([['ada', 'Ada Lovelace', ['ada']], ['al', 'Ada Lovelace', ['al']]])
+  })
+})
+
 describe('tintOf', () => {
   const taxonomy = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind', values: [{ id: 'svc', label: 'Service' }] }, { id: 'team', label: 'team', filter: { emptyMeans: 'all' } }, { id: 'site', label: 'site', filter: { emptyMeans: 'all' } }] })
   const fill = fillOf({ axis: 'team' }, { nodes: [{ id: 'a', name: 'a', values: { team: 'red', site: 'x' } }], edges: [] }, taxonomy)
-  const chip = (values: string[], tint?: string) => ({ id: values.join(), label: values.join(), values, tint })
+  const chip = (values: string[]) => ({ id: values.join(), label: values.join(), values })
 
-  it('wears a named key, else the one value of a chip on the fill’s axis, else nothing', () => {
-    expect(tintOf(chip(['x'], 'red'), 'site', fill)).toBe('red')
+  it('wears the key of a chip\'s one value on the fill\'s axis, else nothing', () => {
     expect(tintOf(chip(['red']), 'team', fill)).toBe('red')
     expect(tintOf(chip(['red', 'blue']), 'team', fill)).toBeUndefined()
     expect(tintOf(chip(['x']), 'site', fill)).toBeUndefined()
-  })
-
-  it('draws a tint naming no key neutral', () => {
-    expect(tintOf(chip(['red'], 'svc'), 'team', fill)).toBeUndefined()
+    expect(tintOf(chip(['blue']), 'team', fill)).toBeUndefined()
   })
 })
 

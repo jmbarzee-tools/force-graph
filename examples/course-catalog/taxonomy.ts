@@ -4,7 +4,7 @@
 
 import { createTaxonomy, isContainment, payloadNumber, payloadString } from '@jmbarzee/force-graph'
 import type {
-  Axis, EdgeType, FilterChip, GraphNode, Highlight, HighlightGraph,
+  Axis, EdgeType, GraphNode, Highlight, HighlightGraph,
   ValueSpec, TaxonomySpec, ReadableGraph, Scalar,
 } from '@jmbarzee/force-graph'
 import { catalog } from './data'
@@ -21,12 +21,13 @@ export const REQUIREMENT = 'requirement'
 
 export type Entity = 'faculty' | 'department' | 'course' | 'lab'
 
-// The values, top of the hierarchy first. A value declares what it is
-// called, how it looks and how big it is; the rest is the library's — the
-// charge and rest band follow from the radius and the position in this list.
-// Only faculties and departments summarise what they contain; the others show
-// their dependency degree, which is the default.
+// The values, top of the hierarchy first, under two sub-groups. A value
+// declares what it is called, how it looks and how big it is; the rest is the
+// library's — the charge and rest band follow from the radius and the
+// position in this list. Only faculties and departments summarise what they
+// contain; the others show their dependency degree, which is the default.
 export const VALUES: readonly ValueSpec[] = [
+  { id: 'organisation', label: 'Organisation' },
   {
     id: 'faculty',
     label: 'Faculty',
@@ -35,7 +36,7 @@ export const VALUES: readonly ValueSpec[] = [
     color: { light: { fill: '#334155', border: '#0F172A' }, dark: { fill: '#94A3B8', border: '#475569' } },
     size: { r: 22, iconSize: 18 },
     summaryKind: 'children',
-    ladder: 'organisation',
+    parent: 'organisation',
   },
   {
     id: 'department',
@@ -45,8 +46,9 @@ export const VALUES: readonly ValueSpec[] = [
     color: { light: { fill: '#0F766E', border: '#134E4A' }, dark: { fill: '#2DD4BF', border: '#0F766E' } },
     size: { r: 16, iconSize: 14 },
     summaryKind: 'children',
-    ladder: 'organisation',
+    parent: 'organisation',
   },
+  { id: 'teaching', label: 'Teaching' },
   {
     id: 'course',
     label: 'Course',
@@ -54,7 +56,7 @@ export const VALUES: readonly ValueSpec[] = [
     abbreviation: 'Co',
     color: { light: { fill: '#B45309', border: '#78350F' }, dark: { fill: '#F59E0B', border: '#B45309' } },
     size: { r: 10, iconSize: 11 },
-    ladder: 'teaching',
+    parent: 'teaching',
   },
   {
     id: 'lab',
@@ -63,7 +65,7 @@ export const VALUES: readonly ValueSpec[] = [
     abbreviation: 'Lb',
     color: { light: { fill: '#BE185D', border: '#831843' }, dark: { fill: '#F472B6', border: '#BE185D' } },
     size: { r: 7, iconSize: 9 },
-    ladder: 'teaching',
+    parent: 'teaching',
   },
 ]
 
@@ -143,43 +145,13 @@ export const EDGE_TYPES: readonly EdgeType[] = [
 
 // ── Axes ────────────────────────────────────────────────────────────────────
 
-const ENTITY_CHIPS: readonly FilterChip[] = [
-  {
-    id: 'organisation',
-    label: 'Organisation',
-    icon: styleOf('faculty').icon,
-    tint: 'faculty',
-    values: ['faculty', 'department'],
-  },
-  {
-    id: 'course',
-    label: 'Courses',
-    icon: styleOf('course').icon,
-    tint: 'course',
-    values: ['course'],
-  },
-  {
-    id: 'lab',
-    label: 'Labs',
-    icon: styleOf('lab').icon,
-    tint: 'lab',
-    values: ['lab'],
-  },
-]
-
 const AXES: readonly Axis[] = [
   {
     id: ENTITY,
     label: 'Entity',
     values: VALUES,
-    // An allow-list, the default: nothing chosen shows nothing. Its chips
-    // group three values into two.
+    // An allow-list, the default: nothing chosen shows nothing.
     filter: {
-      chipsFor: values => ENTITY_CHIPS.filter(c => c.values.some(v => values.includes(v))),
-      // Opens on everything but labs. The choice names whole chips: the
-      // Organisation chip covers `faculty` and `department`, so `department`
-      // alone would split it and the library would choose the whole chip anyway,
-      // with a warning.
       initialChosen: () => ['faculty', 'department', 'course'],
     },
   },

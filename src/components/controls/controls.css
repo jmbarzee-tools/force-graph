@@ -91,12 +91,12 @@
 .gv-ctl-curve-mark { stroke: var(--gv-color-text-muted); stroke-width: 1; stroke-dasharray: 2 2; opacity: 0.6; }
 .gv-ctl-curve-mark-label { font-family: var(--gv-font-mono); font-size: 10px; fill: var(--gv-color-text-muted); }
 
-/* Ladders: a faint backdrop behind a ladder's columns, and a row of toggles
-   under the plot, one per drawn ladder, pressed while collapsed. */
-.gv-ctl-ladder-backdrop { fill: var(--gv-color-text-muted); opacity: 0.08; }
-.gv-ctl-ladder-label { font-size: 10px; fill: var(--gv-color-text-muted); }
-.gv-ctl-ladder-toggles { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; margin-top: 4px; }
-.gv-ctl-ladder-toggle {
+/* Sub-groups: a faint backdrop behind a sub-group's columns, and a row of
+   toggles under the plot, one per drawn sub-group, pressed while collapsed. */
+.gv-ctl-subgroup-backdrop { fill: var(--gv-color-text-muted); opacity: 0.08; }
+.gv-ctl-subgroup-label { font-size: 10px; fill: var(--gv-color-text-muted); }
+.gv-ctl-subgroup-toggles { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; margin-top: 4px; }
+.gv-ctl-subgroup-toggle {
   padding: 1px 8px;
   font: inherit;
   font-size: 11px;
@@ -106,8 +106,8 @@
   border-radius: 10px;
   cursor: pointer;
 }
-.gv-ctl-ladder-toggle:hover { color: var(--gv-accent); }
-.gv-ctl-ladder-toggle[aria-pressed="true"] {
+.gv-ctl-subgroup-toggle:hover { color: var(--gv-accent); }
+.gv-ctl-subgroup-toggle[aria-pressed="true"] {
   color: var(--gv-accent);
   background: color-mix(in srgb, var(--gv-accent) var(--gv-accent-tint-active), transparent);
   border-color: color-mix(in srgb, var(--gv-accent) var(--gv-accent-tint-ring), transparent);

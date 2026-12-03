@@ -175,30 +175,7 @@ describe('axes', () => {
   })
 })
 
-describe('pairMappings', () => {
-  const bucket = (id: string, values: string[]) => ({ id, label: id, abbreviation: id.slice(0, 1), values })
-  const mapping = (id: string, buckets: ReturnType<typeof bucket>[]) => ({ id, label: id, axis: 'kind', buckets })
-
-  it('builds each mapping in declaration order', () => {
-    const taxonomy = createTaxonomy({ styleAxis: 'kind', axes, pairMappings: [mapping('role', [bucket('control', ['service', 'queue']), bucket('work', ['store'])])] })
-    expect(engineOf(taxonomy).pairMappings.map(m => m.id)).toEqual(['role'])
-    expect(engineOf(taxonomy).pairMappings[0].bucketFor('queue')?.id).toBe('control')
-  })
-
-  it.each([
-    ['a value in two buckets', [mapping('role', [bucket('a', ['service']), bucket('b', ['service'])])], /"service" is in both a and b/],
-    ['an empty bucket', [mapping('role', [bucket('a', [])])], /bucket "a" has no values/],
-    ['one id twice', [mapping('role', []), mapping('role', [])], /pair mapping "role" is declared twice/],
-  ])('refuses %s', (_, pairMappings, message) => {
-    expect(() => createTaxonomy({ styleAxis: 'kind', axes, pairMappings })).toThrow(message)
-  })
-})
-
 describe('createTaxonomy', () => {
-  it('refuses a ladder id that is empty or a value’s', () => {
-    expect(() => createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind', values: [{ ...spec('service'), ladder: '' }] }] })).toThrow(/values\.service\.ladder is empty/)
-    expect(() => createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind', values: [{ ...spec('service'), ladder: 'queue' }, spec('queue')] }] })).toThrow(/values\.service\.ladder is "queue", a style value's id/)
-  })
   it('resolves bare-id value specs to their ids and distinct palette colours in both themes', () => {
     const taxonomy = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind', values: [{ id: 'service' }, { id: 'queue' }, { id: 'store' }] }] })
     expect(taxonomy.styleValues().map(v => taxonomy.styleOf(v).label)).toEqual(['service', 'queue', 'store'])

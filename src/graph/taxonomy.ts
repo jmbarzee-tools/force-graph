@@ -18,8 +18,8 @@
 //     construction.
 
 import type { ReactNode } from 'react'
-import type { Axis, AxisId, AxisMapping, AxisMappingSpec, AxisValues, AxisValue, ResolvedAxis, ResolvedAxisDescriptor } from './axis'
-import { OTHER, createAxisMapping, hasOwn, resolveAxis, resolveDescriptor, treeOrder } from './axis'
+import type { Axis, AxisId, AxisValues, AxisValue, ResolvedAxis, ResolvedAxisDescriptor } from './axis'
+import { OTHER, hasOwn, resolveAxis, resolveDescriptor, treeOrder } from './axis'
 import type { GraphEdge, GraphNode } from './model'
 import type { EdgeType, EdgeTypeId, ValueSpec, ResolvedEdgeType, ResolvedValueSpec } from './shapes'
 import { NEUTRAL_STROKE, edgePairs, endpointValues, resolveEdgeType as resolveEdgeTypeDefaults, resolveValueSpec as resolveValueSpecDefaults } from './shapes'
@@ -113,8 +113,6 @@ export interface Taxonomy {
 export interface TaxonomyEngine {
   /** Every computed scalar a layout axis may key on, its words filled in: the built-ins, then the host's. */
   readonly scalars: readonly ResolvedScalar[]
-  /** The host's mappings push and pull may key on, built and marked `declared`, in declaration order. */
-  readonly pairMappings: readonly AxisMapping[]
   /** How the canvas strokes an edge of this type; the neutral stroke, said once, for an id the taxonomy does not declare. */
   edgeStrokeFor(id: EdgeTypeId): EdgeStroke
   /** The hover box's context line(s) for a node — the host's, or its parent's name. */
@@ -195,12 +193,6 @@ export interface TaxonomySpec {
    */
   scalars?: readonly Scalar[]
   /**
-   * Coarsenings push and pull may key on: each folds the values of its `axis`
-   * into fewer buckets, seven node types into "control" and "work", say.
-   * `createTaxonomy` refuses an incoherent one. Absent, none.
-   */
-  pairMappings?: readonly AxisMappingSpec[]
-  /**
    * The hover box's context under the name: what a host wants said there —
    * addressing metadata from its own payload, a parent by another name, an
    * origin — as one line or several. Absent, the line is the parent's name.
@@ -235,7 +227,7 @@ export interface TaxonomySpec {
 }
 
 /** The style axis's catch-all when it declares no `other`. */
-const DEFAULT_OTHER: Omit<ValueSpec, 'id' | 'parent' | 'ladder'> = {
+const DEFAULT_OTHER: Omit<ValueSpec, 'id' | 'parent'> = {
   label: 'Other',
   icon: '?',
   color: { light: { fill: '#CBD5E1', border: '#94A3B8' }, dark: { fill: '#64748B', border: '#94A3B8' } },
@@ -244,7 +236,7 @@ const DEFAULT_OTHER: Omit<ValueSpec, 'id' | 'parent' | 'ladder'> = {
 }
 
 /** The fields only the style axis's leaves and its catch-all take: a node is drawn by them. */
-const STYLE_FIELDS = ['size', 'physics', 'whenHidden', 'summaryKind', 'ladder'] as const
+const STYLE_FIELDS = ['size', 'physics', 'whenHidden', 'summaryKind'] as const
 
 /**
  * Build the container, refusing an incoherent spec: an axis declared twice
@@ -252,10 +244,9 @@ const STYLE_FIELDS = ['size', 'physics', 'whenHidden', 'summaryKind', 'ladder'] 
  * declared twice, by the catch-all's id or under a parent that is unknown or
  * its own descendant, a style field off the style axis's leaves and
  * catch-all, a weight outside 0..1, an edge type declared twice, running
- * between values nobody declared or naming no value at an end, a ladder id
- * empty or equal to a value's, a colour no reader can parse, a band whose
- * ends cross, a policy outside its vocabulary, a scalar id already taken, a
- * pair mapping declared twice or whose buckets overlap or hold nothing.
+ * between values nobody declared or naming no value at an end, a colour no
+ * reader can parse, a band whose ends cross, a policy outside its vocabulary,
+ * or a scalar id already taken.
  * Every problem is named at once, by its path in the spec.
  * To derive a variant, build one from a spec (`createTaxonomy({ ...spec, … })`);
  * spreading the built object copies closures that still read the original's
@@ -347,13 +338,6 @@ export function createTaxonomy(spec: TaxonomySpec): Taxonomy {
     const kebab = cssSuffix(v)
     suffixOf.set(v, kebab !== '' && suffixCount.get(kebab) === 1 ? kebab : `v${i + 1}`)
   })
-  for (const v of values) {
-    // A collapsed ladder is a token named by its id, so the id is no value's.
-    const { ladder } = styleSpecs.get(v)!
-    const where = `axes.${spec.styleAxis}.values.${v}.ladder`
-    if (ladder === '') problems.push(`${where} is empty; name the ladder, or leave it out`)
-    else if (ladder !== undefined && valueSet.has(ladder)) problems.push(`${where} is ${JSON.stringify(ladder)}, a style value's id; name the ladder apart from its values`)
-  }
   const edgeIds = new Set<EdgeTypeId>()
   const pairKey = (relation: string, a: AxisValue, b: AxisValue) => JSON.stringify(a <= b ? [relation, a, b] : [relation, b, a])
   const byPair = new Map<string, EdgeType[]>()
@@ -426,17 +410,6 @@ export function createTaxonomy(spec: TaxonomySpec): Taxonomy {
   for (const sc of scalars) {
     if (scalarIds.has(sc.id)) problems.push(`scalar ${JSON.stringify(sc.id)} is declared twice (the built-ins are reach, degree and depth)`)
     scalarIds.add(sc.id)
-  }
-  const pairMappings: AxisMapping[] = []
-  const mappingIds = new Set<string>()
-  for (const m of spec.pairMappings ?? []) {
-    if (mappingIds.has(m.id)) problems.push(`pair mapping ${JSON.stringify(m.id)} is declared twice`)
-    mappingIds.add(m.id)
-    try {
-      pairMappings.push({ ...createAxisMapping(m), declared: true })
-    } catch (e) {
-      problems.push((e as Error).message)
-    }
   }
   if (problems.length > 0) throw new Error(`taxonomy is incoherent: ${problems.join('; ')}`)
 
@@ -534,7 +507,6 @@ export function createTaxonomy(spec: TaxonomySpec): Taxonomy {
     abbreviationFor,
     styleVar: value => `--gv-style-${suffix(value)}`,
     scalars,
-    pairMappings,
     edgeStrokeFor,
     styleValueOf,
     // Hot path: one property read, one record lookup, one branch. No allocation

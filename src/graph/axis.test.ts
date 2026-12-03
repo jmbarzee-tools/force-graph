@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { OTHER, countsOn, identityMapping, labelled, valuesOn } from './axis'
+import { OTHER, countsOn, identityMapping, labelled } from './axis'
 import { pairOf } from './scheme'
 import { createTaxonomy } from './taxonomy'
 import type { ValueSpec } from './shapes'
@@ -10,30 +10,6 @@ const spec = (id: string): ValueSpec => ({
   color: { light: { fill: '#000000', border: '#000000' }, dark: { fill: '#ffffff', border: '#ffffff' } },
 })
 const node = (id: string, values: Record<string, string>, copyKey?: string) => ({ id, values, copyKey })
-
-describe('chipsFor', () => {
-  it('orders the style axis\'s chips as values declares them, however the nodes are ordered', () => {
-    const taxonomy = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind', values: [spec('service'), spec('queue'), spec('store')], filter: true }] })
-    const nodes = [node('1', { kind: 'store' }), node('2', { kind: 'service' }), node('3', { kind: 'queue' })]
-    for (const shuffled of [nodes, [...nodes].reverse(), [nodes[1], nodes[0], nodes[2]]]) {
-      expect(taxonomy.filterAxes()[0].chipsFor(valuesOn(shuffled, 'kind')).map(c => c.id)).toEqual(['service', 'queue', 'store'])
-    }
-  })
-
-  it('puts the declared values first, in their order, and the rest after them as encountered', () => {
-    const seen: string[][] = []
-    const taxonomy = createTaxonomy({
-      styleAxis: 'kind', axes: [
-        { id: 'kind', label: 'kind' },
-        { id: 'site', label: 'site', values: [{ id: 'z' }, { id: 'missing' }, { id: 'x' }], filter: { emptyMeans: 'all' } },
-        { id: 'team', label: 'team', values: [{ id: 'b' }], filter: { emptyMeans: 'all', chipsFor: values => { seen.push([...values]); return [] } } },
-      ],
-    })
-    expect(taxonomy.axisFor('site')!.chipsFor(['y', 'x', 'w', 'z']).map(c => c.id)).toEqual(['z', 'x', 'y', 'w'])
-    taxonomy.axisFor('team')!.chipsFor(['a', 'b'])
-    expect(seen).toEqual([['b', 'a']])
-  })
-})
 
 describe('labels', () => {
   const taxonomy = createTaxonomy({
@@ -57,9 +33,8 @@ describe('labels', () => {
     expect(labelled(taxonomy.axisFor('kind'), labels)!.abbreviationFor('service')).toBe(taxonomy.styleOf('service').abbreviation)
   })
 
-  it('keeps a chip its value: two values sharing a label stay two chips, and two buckets', () => {
+  it('keeps a bucket its value: two values sharing a label stay two buckets', () => {
     const login = labelled(taxonomy.axisFor('login'), labels)!
-    expect(login.chipsFor(['ada', 'al']).map(c => [c.id, c.label, c.values])).toEqual([['ada', 'Ada Lovelace', ['ada']], ['al', 'Ada Lovelace', ['al']]])
     expect(identityMapping(login, ['ada', 'al']).buckets.map(b => [b.id, b.abbreviation])).toEqual([['ada', 'Ad'], ['al', 'Ad2']])
   })
 

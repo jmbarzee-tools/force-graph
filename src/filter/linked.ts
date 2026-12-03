@@ -25,9 +25,8 @@ export const NO_OVERRIDES: LinkedViewState['overriddenLocks'] = { axes: new Set(
 /**
  * Switch to `to` from `from`: on a manual switch `to` adopts `from`'s
  * choices on the axes it shows, except where locked; on a focus `to`
- * widens just enough to show the target — to the whole chip holding its
- * value when `graph` is given — overriding locks (recorded). The same state
- * object comes back when nothing changed.
+ * widens just enough to show the target, overriding locks (recorded). The
+ * same state object comes back when nothing changed.
  */
 export function linkedSwitch<V extends string>(
   state: Readonly<Record<V, LinkedViewState>>,

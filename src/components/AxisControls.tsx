@@ -14,9 +14,9 @@ import { useTaxonomy } from './graph-view/useTaxonomy'
 import { useFill } from './graph-view/useFill'
 import { useStrings } from './graph-view/strings'
 import { bucketColor } from './controls/bucketColor'
-import { alikeShift, laddersOn, rowsOf } from './controls/ladders'
-import type { Bound } from './controls/ladders'
-import { LadderToggles, useCollapsed } from './controls/LadderToggles'
+import { alikeShift, rowsOf, subGroupsOn } from './controls/subGroups'
+import type { Bound, SubGroup } from './controls/subGroups'
+import { SubGroupToggles, useCollapsed } from './controls/SubGroupToggles'
 import { Plot } from './controls/Plot'
 import { NothingVisible } from './controls/NothingVisible'
 import { Slider } from './controls/Slider'
@@ -106,7 +106,7 @@ export function AxisControls({ axis, params, resolved, axes, present, onParamCha
     // buckets, or the declared extent as a scalar's span (nothing stored).
     onRelayout(tuningPatch(axis, chosen.kind === 'scalar'
       ? { scalar: chosen.scalar.id }
-      : { mapping: chosen.option.mapping, overrides: new Map() }))
+      : { mapping: chosen.mapping, overrides: new Map() }))
   }
 
   return (
@@ -127,8 +127,8 @@ export function AxisControls({ axis, params, resolved, axes, present, onParamCha
         >
           {axes.map(o => o.kind === 'scalar'
             ? <option key={layoutAxisKey(o)} value={layoutAxisKey(o)} title={o.scalar.tooltip}>{s.layoutComputed(o.scalar.label)}</option>
-            : <option key={layoutAxisKey(o)} value={layoutAxisKey(o)} disabled={o.option.pushTokens > TOKEN_CEILING}>
-                {o.option.pushTokens > TOKEN_CEILING ? s.layoutTooMany(o.option.mapping.label, o.option.pushTokens, TOKEN_CEILING) : `${o.option.mapping.label} (${o.option.pushTokens})`}
+            : <option key={layoutAxisKey(o)} value={layoutAxisKey(o)} disabled={o.mapping.buckets.length > TOKEN_CEILING}>
+                {o.mapping.buckets.length > TOKEN_CEILING ? s.layoutTooMany(o.mapping.label, o.mapping.buckets.length, TOKEN_CEILING) : `${o.mapping.label} (${o.mapping.buckets.length})`}
               </option>)}
         </select>
         {ignored && <span className="gv-axis-note">{s.layoutIgnoredRadial}</span>}
@@ -148,6 +148,7 @@ export function AxisControls({ axis, params, resolved, axes, present, onParamCha
         />
       ) : (
         <AxisPlot
+          key={mappedTuning(tuning).mapping.axis}
           axis={axis}
           radial={params.radial}
           tuning={mappedTuning(tuning)}
@@ -263,15 +264,17 @@ function ScalarPlot({ axis, radial, label, tooltip, span, strength, onStrength, 
   )
 }
 
-// One column per row: a bucket, a rung of an expanded ladder (its ladder
-// drawn as a faint backdrop behind its columns), or a collapsed ladder whose
-// rungs' stripes sit side by side under one stem spanning them all.
+// One column per row: a bucket, a leaf of an expanded sub-group (its
+// sub-group drawn as a faint backdrop behind its columns), or a collapsed
+// sub-group whose leaves' stripes sit side by side under one stem spanning
+// them all.
 interface Column {
   id: string
-  rungs: readonly string[]
-  // The expanded ladder this column is a rung of.
-  ladder?: string
-  collapsed?: boolean
+  leaves: readonly string[]
+  // The expanded sub-group this column is a leaf of.
+  subGroup?: string
+  // The collapsed sub-group this column is.
+  collapsed?: SubGroup
 }
 
 function AxisPlot({ axis, radial, tuning, table, present, strength, onStrength, onBands, hovered, onHover, color }: {
@@ -295,11 +298,11 @@ function AxisPlot({ axis, radial, tuning, table, present, strength, onStrength, 
   // Only the buckets the visible set holds; the tuning keeps the rest.
   const shown = tuning.mapping.buckets.filter(b => present.has(b.id))
   const bucketOf = new Map(shown.map(b => [b.id, b]))
-  const ladders = laddersOn(taxonomy, tuning.mapping, shown.map(b => b.id))
-  const columns: Column[] = rowsOf(shown.map(b => b.id), ladders, collapsed).flatMap((row): Column[] =>
-    row.kind === 'bucket' ? [{ id: row.id, rungs: [row.id] }]
-    : row.collapsed ? [{ id: row.ladder.id, rungs: row.ladder.rungs, collapsed: true }]
-    : row.ladder.rungs.map(r => ({ id: r, rungs: [r], ladder: row.ladder.id })))
+  const groups = subGroupsOn(taxonomy, tuning.mapping, shown.map(b => b.id))
+  const columns: Column[] = rowsOf(shown.map(b => b.id), groups, collapsed).flatMap((row): Column[] =>
+    row.kind === 'bucket' ? [{ id: row.id, leaves: [row.id] }]
+    : row.collapsed ? [{ id: row.group.id, leaves: row.group.leaves, collapsed: row.group }]
+    : row.group.leaves.map(l => ({ id: l, leaves: [l], subGroup: row.group.id })))
   const half = (PR - PL) / Math.max(1, columns.length) / 2
   const colX = (i: number) => PL + ((i + 0.5) / Math.max(1, columns.length)) * (PR - PL)
   const label = axis.toUpperCase()
@@ -319,9 +322,9 @@ function AxisPlot({ axis, radial, tuning, table, present, strength, onStrength, 
     ;(e.currentTarget as Element).setPointerCapture(e.pointerId)
     dragRef.current = { column, edge }
   }
-  // A column's handles span its rungs: the lowest min and the highest max.
+  // A column's handles span its leaves: the lowest min and the highest max.
   const spanOf = (column: Column): BandRange => {
-    const ranges = column.rungs.map(r => bandRangeFor(table, r))
+    const ranges = column.leaves.map(l => bandRangeFor(table, l))
     return { min: Math.min(...ranges.map(r => r.min)), max: Math.max(...ranges.map(r => r.max)) }
   }
   const handleMove = (e: React.PointerEvent) => {
@@ -329,13 +332,13 @@ function AxisPlot({ axis, radial, tuning, table, present, strength, onStrength, 
     if (!drag) return
     const { column, edge } = drag
     const v = clamp(snap(valForY(axis, userY(e)), W_STEP), W_MIN, W_MAX)
-    // Every rung's edge shifts alike, as far as keeps each in range and no band inverted.
-    const ranges = column.rungs.map(r => bandRangeFor(table, r))
+    // Every leaf's edge shifts alike, as far as keeps each in range and no band inverted.
+    const ranges = column.leaves.map(l => bandRangeFor(table, l))
     const bounds: Bound[] = ranges.map(r => edge === 'min'
       ? { value: r.min, lo: W_MIN, hi: r.max - W_STEP }
       : { value: r.max, lo: r.min + W_STEP, hi: W_MAX })
     const d = alikeShift(v - spanOf(column)[edge], bounds)
-    onBands(column.rungs.map((r, i) => [r, edge === 'min'
+    onBands(column.leaves.map((l, i) => [l, edge === 'min'
       ? { min: ranges[i].min + d, max: ranges[i].max }
       : { min: ranges[i].min, max: ranges[i].max + d }] as const))
   }
@@ -345,9 +348,9 @@ function AxisPlot({ axis, radial, tuning, table, present, strength, onStrength, 
   }
   const isHovered = (bucket: string) => hovered !== null && hovered.axis === axis && hovered.bucket === bucket
   const anyHovered = hovered !== null && hovered.axis === axis
-  const backdrops = ladders.flatMap(l => {
-    const at = columns.flatMap((c, i) => (c.ladder === l.id ? [i] : []))
-    return at.length === 0 ? [] : [{ id: l.id, first: at[0], last: at[at.length - 1] }]
+  const backdrops = groups.flatMap(g => {
+    const at = columns.flatMap((c, i) => (c.subGroup === g.id ? [i] : []))
+    return at.length === 0 ? [] : [{ id: g.id, label: g.label, first: at[0], last: at[at.length - 1] }]
   })
 
   return (<>
@@ -381,22 +384,22 @@ function AxisPlot({ axis, radial, tuning, table, present, strength, onStrength, 
         <rect x={PL} y={PT} width={PR - PL} height={PB - PT} className="gv-gravity-band-bg" />
         {backdrops.map(b => (
           <g key={b.id}>
-            <rect x={colX(b.first) - half} y={PT} width={colX(b.last) - colX(b.first) + 2 * half} height={PB - PT} className="gv-ctl-ladder-backdrop" />
-            <text x={(colX(b.first) + colX(b.last)) / 2} y={PT + 10} textAnchor="middle" className="gv-ctl-ladder-label">{b.id}</text>
+            <rect x={colX(b.first) - half} y={PT} width={colX(b.last) - colX(b.first) + 2 * half} height={PB - PT} className="gv-ctl-subgroup-backdrop" />
+            <text x={(colX(b.first) + colX(b.last)) / 2} y={PT + 10} textAnchor="middle" className="gv-ctl-subgroup-label">{b.label}</text>
           </g>
         ))}
         <g className="gv-gravity-band-stripes">
-          {columns.flatMap((c, i) => c.rungs.map((r, k) => {
-            const band = bandRangeFor(table, r)
+          {columns.flatMap((c, i) => c.leaves.map((l, k) => {
+            const band = bandRangeFor(table, l)
             const yTop = yForWorld(axis, band.min)
             const yBot = yForWorld(axis, band.max)
-            const w = (half * 2) / c.rungs.length
+            const w = (half * 2) / c.leaves.length
             return (
               <rect
-                key={r}
+                key={l}
                 x={colX(i) - half + k * w} y={yTop} width={w} height={Math.max(0, yBot - yTop)}
-                fill={color(r)}
-                className={`gv-gravity-band-stripe${anyHovered && !isHovered(r) ? ' dim' : ''}${isHovered(r) ? ' active' : ''}`}
+                fill={color(l)}
+                className={`gv-gravity-band-stripe${anyHovered && !isHovered(l) ? ' dim' : ''}${isHovered(l) ? ' active' : ''}`}
               />
             )
           }))}
@@ -406,18 +409,18 @@ function AxisPlot({ axis, radial, tuning, table, present, strength, onStrength, 
           const span = spanOf(c)
           const yTop = yForWorld(axis, span.min)
           const yBot = yForWorld(axis, span.max)
-          const col = color(c.rungs[0])
+          const col = color(c.leaves[0])
           const bucket = bucketOf.get(c.id)
           return (
             <g
               key={c.id}
               className={`gv-gravity-band-col${anyHovered && !isHovered(c.id) ? ' dim' : ''}${isHovered(c.id) ? ' active' : ''}`}
-              // A collapsed ladder stands for several buckets; hovering it links none.
+              // A collapsed sub-group stands for several buckets; hovering it links none.
               onPointerEnter={c.collapsed ? undefined : () => onHover({ axis, bucket: c.id })}
               onPointerLeave={c.collapsed ? undefined : () => { if (!dragRef.current) onHover(null) }}
             >
-              <title>{c.collapsed ? s.ladderColumn(c.id) : bucket?.label}</title>
-              <text x={x} y={PT - 6} textAnchor="middle" className="gv-gravity-band-label" style={{ fill: col }}>{c.collapsed ? c.id : bucket?.abbreviation}</text>
+              <title>{c.collapsed ? s.subGroupColumn(c.collapsed.label) : bucket?.label}</title>
+              <text x={x} y={PT - 6} textAnchor="middle" className="gv-gravity-band-label" style={{ fill: col }}>{c.collapsed ? c.collapsed.abbreviation : bucket?.abbreviation}</text>
               <line x1={x} y1={PT} x2={x} y2={PB} className="gv-gravity-band-track" />
               <line x1={x} y1={yTop} x2={x} y2={yBot} stroke={col} className="gv-gravity-band-stem" />
               <circle cx={x} cy={yTop} r={DOT_R} fill={col} className="gv-gravity-band-dot"
@@ -429,7 +432,7 @@ function AxisPlot({ axis, radial, tuning, table, present, strength, onStrength, 
         })}
       </svg>}
     </Plot>
-    <LadderToggles ladders={ladders} collapsed={collapsed} onToggle={toggle} />
+    <SubGroupToggles groups={groups} collapsed={collapsed} onToggle={toggle} />
   </>)
 }
 

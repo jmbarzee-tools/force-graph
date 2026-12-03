@@ -12,7 +12,7 @@
 // import cycle: `simulation -> forces` is the only value dependency.
 
 import type { AxisId, AxisLabels, AxisValue } from './axis'
-import { identityMapping, labelled, labelledBy } from './axis'
+import { identityMapping } from './axis'
 import type { GraphEdge } from './model'
 import { relationOf } from './model'
 import type { ChargeParams, LinkParams, GravityParams, SimNode, PairTuning, PushPhysics, BandRange, BandAxisTuning } from './simulation'
@@ -119,41 +119,30 @@ export function bucketOf(on: { readonly mapping: AxisMapping }, node: PhysicsSub
   return on.mapping.bucketFor(node.values[on.mapping.axis])?.id
 }
 
-/**
- * A bucket's declared physics is the fold of its values' declared physics.
- *
- * Mean for charge and core radius, union for the band — both order-independent,
- * so a host reordering a bucket's values for readability moves nothing. With the
- * identity mapping every bucket has one value and the fold is the value.
- */
-function declaredPush(taxonomy: Taxonomy, values: readonly AxisValue[]): PushPhysics {
-  let charge = 0, coreRadius = 0
-  for (const v of values) {
-    const ph = taxonomy.styleOf(v).physics
-    charge += ph.charge; coreRadius += ph.coreRadius
-  }
-  const n = Math.max(values.length, 1)
-  return { charge: charge / n, coreRadius: coreRadius / n }
+/** A style value's declared charge and core radius. */
+function declaredPush(taxonomy: Taxonomy, value: AxisValue): PushPhysics {
+  const { charge, coreRadius } = taxonomy.styleOf(value).physics
+  return { charge, coreRadius }
 }
 
-function declaredBand(taxonomy: Taxonomy, values: readonly AxisValue[], axis: 'x' | 'y'): BandRange {
+/** The union of every style value's declared band on one axis. */
+function declaredExtent(taxonomy: Taxonomy, axis: 'x' | 'y'): BandRange {
   let min = Infinity, max = -Infinity
-  for (const v of values) {
+  for (const v of taxonomy.styleValues()) {
     const b = taxonomy.styleOf(v).physics.band[axis]
     min = Math.min(min, b.min); max = Math.max(max, b.max)
   }
-  return values.length === 0 ? { ...ABSENT_VALUE_PHYSICS.band } : { min, max }
+  return taxonomy.styleValues().length === 0 ? { ...ABSENT_VALUE_PHYSICS.band } : { min, max }
 }
 
 /**
  * The span a scalar axis has until the user drags an end: the declared bands'
- * extent on that axis (the same fold as `declaredBand`, over every declared
- * value) centred on the origin, so the layout keeps its scale when an axis
- * switches kind — and read like a chart: 1 at the top (screen y grows
- * downward) and at the right.
+ * extent on that axis (`declaredExtent`) centred on the origin, so the layout
+ * keeps its scale when an axis switches kind — and read like a chart: 1 at the
+ * top (screen y grows downward) and at the right.
  */
 export function defaultSpan(taxonomy: Taxonomy, axis: 'x' | 'y'): ScalarSpan {
-  const extent = declaredBand(taxonomy, taxonomy.styleValues(), axis)
+  const extent = declaredExtent(taxonomy, axis)
   const half = (extent.max - extent.min) / 2
   return axis === 'y' ? { zero: half, one: -half } : { zero: -half, one: half }
 }
@@ -161,19 +150,19 @@ export function defaultSpan(taxonomy: Taxonomy, axis: 'x' | 'y'): ScalarSpan {
 function resolveAxis<T>(
   mapping: AxisMapping,
   overrides: ReadonlyMap<string, T>,
-  declared: (values: readonly AxisValue[]) => T,
+  declared: (value: AxisValue) => T,
 ): ResolvedAxis<T> {
   const byBucket = new Map<string, T>()
   for (const bucket of mapping.buckets) {
-    byBucket.set(bucket.id, overrides.get(bucket.id) ?? declared(bucket.values))
+    byBucket.set(bucket.id, overrides.get(bucket.id) ?? declared(bucket.id))
   }
   return { mapping, byBucket }
 }
 
-/** A style value's name: `labels`, then the style axis's `labelFor`, then the style's label. */
+/** A style value's name: `labels`, then its declared label, then its id. */
 export function styleLabelFor(taxonomy: Taxonomy, labels?: AxisLabels): (value: AxisValue) => string {
-  const style = taxonomy.styleAxis()
-  return labelled(taxonomy.axisFor(style), labels)?.labelFor ?? labelledBy(labels, style, value => taxonomy.styleOf(value).label)
+  const style = taxonomy.axis(taxonomy.styleAxis())!
+  return value => style.value(value, labels).label
 }
 
 /** The identity bucketing of the taxonomy's style axis: one bucket per declared value, named by `styleLabelFor`. */
@@ -190,13 +179,13 @@ export function styleIdentityMapping(taxonomy: Taxonomy, labels?: AxisLabels): A
 export function resolvePhysics(params: ChargeParams & GravityParams & LinkParams, taxonomy: Taxonomy, labels?: AxisLabels): ResolvedPhysics {
   // Declared physics belong to the style axis's values. A band on any other
   // axis — a file, a kind — is not a style key, so it starts from the host's
-  // TYPICAL declared band (the same fold, over every declared value) rather
-  // than from a lookup that would miss to the catch-all style, once per bucket,
-  // with a warning about placeholder styling that is not even true.
+  // TYPICAL declared band (`declaredExtent`) rather than from a lookup that
+  // would miss to the catch-all style, once per bucket, with a warning about
+  // placeholder styling that is not even true.
   const style = taxonomy.styleAxis()
   const bandOn = (m: AxisMapping, axis: 'x' | 'y') => m.axis === style
-    ? (values: readonly AxisValue[]) => declaredBand(taxonomy, values, axis)
-    : () => declaredBand(taxonomy, taxonomy.styleValues(), axis)
+    ? (value: AxisValue) => ({ ...taxonomy.styleOf(value).physics.band[axis] })
+    : () => declaredExtent(taxonomy, axis)
   const layout = (t: BandAxisTuning, axis: 'x' | 'y'): ResolvedBandAxis => {
     if (!isScalarTuning(t)) return resolveAxis(t.mapping, t.overrides, bandOn(t.mapping, axis))
     const scalar = engineOf(taxonomy).scalars.find(sc => sc.id === t.scalar)
@@ -208,7 +197,7 @@ export function resolvePhysics(params: ChargeParams & GravityParams & LinkParams
     return { scalar, span: t.span ?? defaultSpan(taxonomy, axis) }
   }
   return {
-    push: resolveAxis(styleIdentityMapping(taxonomy, labels), params.pair.push, values => declaredPush(taxonomy, values)),
+    push: resolveAxis(styleIdentityMapping(taxonomy, labels), params.pair.push, value => declaredPush(taxonomy, value)),
     bandX: layout(params.bandX, 'x'),
     bandY: layout(params.bandY, 'y'),
     spring: resolveSprings(params.pair, taxonomy, labels),

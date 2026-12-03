@@ -113,7 +113,6 @@ spreading the built object.
   | `physics.band.x` | 0 to 380 (`BAND_FRAME.x`) |
   | `whenHidden` | `'ascend'`: a dependency edge touching a hidden node re-points to its nearest visible ancestor; `'splice'` follows the node's own edges through |
   | `summaryKind` | `'degree'` (`→3 ←2` in the hover box); `'children'` counts what the node contains, above the degree; `'none'` shows neither |
-  | `ladder` | none: the value is a rung of no ladder |
 
   Its `other` draws a value it does not declare and a node with none
   (default a grey disc with a question mark); its `label` names it in the
@@ -145,20 +144,12 @@ spreading the built object.
   narrowing axis, how a focus widens it (`widens`: `'always'`, or
   `'whenActive'` — only while a value is chosen), whether a change keeps the
   camera (`keepCamera`: a narrowing axis does, an allow-list refits) — and
-  may be overridden. `chipsFor(values)` groups values into chips, the
-  declared values first, in order, the rest in first-encounter order
-  (default one per value, named, adorned and titled by it; a chip none of
-  whose values the data presents is not offered; a chip's `tint` names a key
-  of the view's fill, and absent, a one-value chip on the axis the fill
-  follows wears its value's key), `initialChosen(values)` is what the first
-  open chooses (default every value on an allow-list, none on a narrowing
-  axis), `presentation` is `'chip'` or `'tag'`.
-- **Pair mappings.** `pairMappings` folds an axis's values into fewer
-  buckets push and pull may key on — seven node types into "control" and
-  "work", say. Each `AxisMappingSpec` has an `id`, a `label`, the `axis` it
-  maps and its `buckets`, each a `MappingBucket`: an `id`, a `label`, a one-
-  or two-character `abbreviation` and the `values` it groups. A value in two
-  buckets, an empty bucket, and an id declared twice are refused.
+  may be overridden. The bar offers one chip per value the data presents,
+  the declared values first, in tree order, the rest in first-encounter
+  order, each named, adorned and titled by its value; a chip on the axis the
+  fill follows wears its value's key. `initialChosen(values)` is what the
+  first open chooses (default every value on an allow-list, none on a
+  narrowing axis), `presentation` is `'chip'` or `'tag'`.
 - **Scalars and hooks.** `scalars` adds computed scalars (`id`, `label` and
   `tooltip` — defaults the id and the label — and `compute(graph)` answering a
   number per node; `normalize` maps
@@ -258,9 +249,7 @@ one.
   view runs it, lists the diagnostics under the bar, hands them to
   `onDiagnostics` and draws what remains — adding warnings of its own:
   `'coloring-axis-unknown'`, once per colouring tier on an axis the taxonomy
-  does not declare, which draws as though absent; `'tint-undeclared'`, once
-  per chip whose tint names no key of the fill, which draws neutral;
-  `'scalar-answer-refused'`, once per node a layout scalar answers not
+  does not declare, which draws as though absent; `'scalar-answer-refused'`, once per node a layout scalar answers not
   finite or outside [0, 1] once normalized, which rests at the axis's
   centre; `'scalar-compute-threw'`, once per layout scalar
   whose `compute` throws, which rests every node there;
@@ -288,11 +277,9 @@ the console. Everything else is optional.
   `defaultTheme`, `defaultSelectedIds`, `defaultTuning`, `defaultPlayhead`),
   read once. A controlled value is the host's: the view never rewrites it,
   and warns once if the prop flips between defined and undefined.
-  `initialFilter(taxonomy, graph)` is the filter the view starts from — an
-  `initialChosen` that splits a chip is snapped to the whole chip, with a
-  warning. `reseedFilter(filter, taxonomy, graph, touched)` is what the view
-  does to its own filter when the graph
-  changes — every axis the user has not touched takes the new graph's
+  `initialFilter(taxonomy, graph)` is the filter the view starts from.
+  `reseedFilter(filter, taxonomy, graph, touched)` is what the view does to
+  its own filter when the graph changes — every axis the user has not touched takes the new graph's
   opening choice — for a host that controls the filter to call from its
   own data effect; `onFilterChange(next, touched, focus?)` names the axes the
   user changed in each write, so the host can keep that set, and a focus's
@@ -389,9 +376,8 @@ the console. Everything else is optional.
   the colour panel (#177) lands. A colouring is plain data: `JSON.stringify`
   writes it and `coloringFromJSON` reads it back, undefined for any other
   shape. A tier on an axis the taxonomy does not declare
-  (`coloring-axis-unknown`) and a chip `tint` naming no key
-  (`tint-undeclared`) are diagnostics; the tier draws as though absent, the
-  chip neutral. A node's `ring: 'dashed'` dashes its ring, in its fill when
+  (`coloring-axis-unknown`) is a diagnostic, and draws as though absent. A
+  node's `ring: 'dashed'` dashes its ring, in its fill when
   it has none. A node's rings stack outward in one order, an absent one
   leaving no gap: the ring, the copy halo, the selection, the focus.
 
@@ -583,8 +569,7 @@ the badges (without the third argument, unfaceted),
 `hiddenMatchesOf({ nodes, filter, taxonomy, axes, visibleIds, matches })` the
 search's hidden-match badges. `reconcileFilter({ destination, source, locks,
 transition, taxonomy, axes, graph })` is the switch the hook makes; `axes`
-are ids, and with the `graph` a focus widens to the whole chip holding its
-target's value. `chosenOn`, `withChosen`, `withLock`, `toggleGroup` and
+are ids. `chosenOn`, `withChosen`, `withLock`, `toggleGroup` and
 `filterStatesEqual` are the filter operations the bar itself uses;
 `toggleValue` flips one value for a host's own control. A focus into the graph
 is `focusNode(id)` or the `focus` prop.
