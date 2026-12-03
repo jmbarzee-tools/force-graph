@@ -1,18 +1,23 @@
 import { describe, expect, it } from 'vitest'
 import { glowOf } from '../../src/graph/coloring'
 import { activeGlowsOf } from '../../src/graph/glow'
+import { COLORING } from './App'
 import { catalog } from './data'
 import { buildGraph } from './graph'
 import { CAMPUS, PROGRAMME, taxonomy } from './taxonomy'
 
 const graph = buildGraph(catalog)
-const sources = glowOf({ axis: PROGRAMME }, graph, taxonomy)
+const sources = glowOf(COLORING.glow, graph, taxonomy)
 const colours = (visible: ReadonlySet<string>) => new Map(activeGlowsOf(sources, visible).map(g => [g.id, g.color]))
 
 describe('glow by programme', () => {
-  it('glows every programme, in the catalog’s order, each with members', () => {
-    expect(sources.map(s => s.id)).toEqual(catalog.programmes.map(p => p.id))
+  it('opens glowing every programme, faculty by faculty in the catalog’s order, each with members', () => {
+    expect(sources.map(s => s.id)).toEqual(catalog.faculties.flatMap(f => catalog.programmes.filter(p => p.faculty === f.id).map(p => p.id)))
     for (const s of sources) expect(s.nodeIds.size).toBeGreaterThan(0)
+  })
+
+  it('glows each faculty as one set when none is split', () => {
+    expect(glowOf({ axis: PROGRAMME }, graph, taxonomy).map(s => s.id)).toEqual(catalog.faculties.map(f => f.id))
   })
 
   it('glows a course two programmes list in the first', () => {

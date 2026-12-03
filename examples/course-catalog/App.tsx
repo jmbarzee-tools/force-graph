@@ -26,8 +26,11 @@ const nodeById = nodesById(graph.nodes)
 const nodeByCode = new Map(graph.nodes.map(n => [payloadString(n, 'code') ?? n.id, n]))
 const copies = copyGroups(graph)
 const labels = { [CAMPUS]: CAMPUS_LABEL }
-/** Glowing by programme, and each course and lab ringed by its term, the semesters split. */
-const COLORING: Coloring = { glow: { axis: PROGRAMME }, ring: { axis: TERM, values: { semester: 'split' } } }
+/** Glowing by programme, each faculty split into the programmes it awards, and ringed by term. */
+export const COLORING: Coloring = {
+  glow: { axis: PROGRAMME, values: Object.fromEntries(catalog.faculties.map(f => [f.id, 'split'])) },
+  ring: { axis: TERM },
+}
 /** Opens selected: ringed by term, dashed (no department owns IDST) and a copy of PHIL 300. */
 const OPENING = [nodeByCode.get('IDST 300')!]
 

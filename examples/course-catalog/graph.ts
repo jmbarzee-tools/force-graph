@@ -1,16 +1,17 @@
 // The translation step: a catalog in, a `Graph` out. One node per faculty,
 // department, course listing and lab; a cross-listed course becomes one node
-// per listing, sharing a `copyKey`. A course and its labs sit on the first
-// programme, in the catalog's order, that lists any of their codes.
+// per listing, sharing a `copyKey` and joined by `cross-listed` edges. A course
+// and its labs have one home programme: the first, in the catalog's order, that
+// lists any of their codes.
 
 import type { Graph, GraphEdge, GraphNode, TimeWindow } from '@jmbarzee/force-graph'
 import type { Catalog, Requirement } from './data'
-import { CAMPUS, ENTITY, PROGRAMME, REQUIREMENT, TERM as TERM_AXIS } from './taxonomy'
+import { CAMPUS, ENTITY, LINK, PROGRAMME, TERM as TERM_AXIS } from './taxonomy'
 
 const subjectOf = (code: string) => code.split(' ')[0]
 /** "MATH 210" → 2; "CHEM 101L" → 1. */
 const levelOf = (code: string) => Number(code.split(' ')[1]?.[0] ?? 0)
-/** The first programme that lists any of `codes`, as a node's values; none when none does. */
+/** The home programme, the first that lists any of `codes`, as a node's values; none when none does. */
 const programmeOf = (catalog: Catalog, codes: readonly string[]): Record<string, string> => {
   const programme = catalog.programmes.find(p => p.courses.some(code => codes.includes(code)))
   return programme ? { [PROGRAMME]: programme.id } : {}
@@ -45,7 +46,7 @@ export function buildGraph(catalog: Catalog): Graph {
       id: `${req.kind}:${from}->${to}`,
       sourceId: from,
       targetId: to,
-      values: { [REQUIREMENT]: req.kind },
+      values: { [LINK]: req.kind },
       weight: weighs / heaviest,
       series: lookups(levelOf(req.code), weighs),
     })
@@ -111,9 +112,12 @@ export function buildGraph(catalog: Catalog): Graph {
       })
     }
   }
-  // Requirements last, once every code has a node. Each listing carries its course's.
+  // Links last, once every code has a node. A cross-listed course's first
+  // listing joins each other, and each listing carries its course's requirements.
   const heaviest = Math.max(...credits.values())
   for (const c of catalog.courses) {
+    const [first, ...others] = c.listings.map(code => `course:${code}`)
+    for (const to of others) edges.push({ id: `cross-listed:${first}->${to}`, sourceId: first!, targetId: to, values: { [LINK]: 'cross-listed' } })
     for (const code of c.listings) for (const req of c.requires ?? []) depends(`course:${code}`, req)
     for (const lab of c.labs ?? []) for (const req of lab.requires ?? []) depends(`lab:${lab.code}`, req)
   }

@@ -14,10 +14,10 @@ export const ENTITY = 'entity'
 export const CAMPUS = 'campus'
 /** The term a course or lab is taught in: what the ring follows. */
 export const TERM = 'term'
-/** The degree programme a course or lab counts towards: what the glow follows. */
+/** The degree programme a course or lab counts towards, under its faculty: what the glow follows. */
 export const PROGRAMME = 'programme'
-/** This host's edge axis: which kind of requirement a dependency edge is. */
-export const REQUIREMENT = 'requirement'
+/** This host's edge axis: which kind of link a dependency edge is. */
+export const LINK = 'link'
 
 export type Entity = 'faculty' | 'department' | 'course' | 'lab'
 
@@ -108,13 +108,13 @@ export const EDGE_TYPES: readonly EdgeType[] = [
     },
   },
   {
-    // Same endpoints as a prerequisite; only the edge's own `requirement` tells them apart.
+    // Same endpoints as a prerequisite; only the edge's own `link` tells them apart.
     id: 'corequisite',
     label: 'Co-req',
     sources: ['course', 'lab'],
     targets: ['course', 'lab'],
     relation: 'dependency',
-    match: { [REQUIREMENT]: 'corequisite' },
+    match: { [LINK]: 'corequisite' },
     direction: 'undirected',
     physics: { strength: 1.2, distance: 120 },
     tooltip: 'Taken in the same term',
@@ -131,7 +131,7 @@ export const EDGE_TYPES: readonly EdgeType[] = [
     sources: ['course', 'lab'],
     targets: ['course', 'lab'],
     relation: 'dependency',
-    match: { [REQUIREMENT]: 'recommended' },
+    match: { [LINK]: 'recommended' },
     physics: { strength: 0.2, distance: 420 },
     tooltip: 'Recommended background',
     stroke: {
@@ -139,6 +139,23 @@ export const EDGE_TYPES: readonly EdgeType[] = [
       alpha: 0.5,
       dash: [1, 4],
       width: 1.2,
+    },
+  },
+  {
+    id: 'cross-listed',
+    label: 'X-list',
+    sources: 'course',
+    targets: 'course',
+    relation: 'dependency',
+    match: { [LINK]: 'cross-listed' },
+    direction: 'undirected',
+    physics: { strength: 0.1, distance: 400 },
+    tooltip: 'The same course, listed under another code',
+    stroke: {
+      color: { light: '#0369A1', dark: '#38BDF8' },
+      alpha: 0.7,
+      dash: [10, 4, 2, 4],
+      width: 1.4,
     },
   },
 ]
@@ -165,9 +182,17 @@ const AXES: readonly Axis[] = [
     other: { label: 'No campus' },
     filter: { emptyMeans: 'all' },
   },
-  { id: TERM, label: 'Term', values: [{ id: 'semester', label: 'Semesters' }, { id: 'Autumn', parent: 'semester' }, { id: 'Spring', parent: 'semester' }, { id: 'Summer' }] },
-  // Declared, so the glow's hues follow the catalog's order.
-  { id: PROGRAMME, label: 'Programme', values: catalog.programmes.map(p => ({ id: p.id, label: p.name })) },
+  { id: TERM, label: 'Term', values: [{ id: 'Autumn' }, { id: 'Spring' }, { id: 'Summer' }] },
+  // Declared, so the glow's hues follow the catalog's order: each faculty a
+  // sub-group, the programmes it awards under it.
+  {
+    id: PROGRAMME,
+    label: 'Programme',
+    values: [
+      ...catalog.faculties.map(f => ({ id: f.id, label: f.name })),
+      ...catalog.programmes.map(p => ({ id: p.id, label: p.name, parent: p.faculty })),
+    ],
+  },
 ]
 
 // ── Scalars, hover line, highlight ──────────────────────────────────────────

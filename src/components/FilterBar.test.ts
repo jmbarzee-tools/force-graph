@@ -13,18 +13,18 @@ import type { Graph } from '../graph/model'
 import { withLock } from '../filter/types'
 
 describe('firstLine', () => {
-  it('counts the items that wrap past the first line, and measures to its lowest', () => {
+  it('measures to the lowest item on the first line', () => {
     // A centred label, then chips 25 high on lines 31 apart.
     const items = [{ top: 4, bottom: 21 }, { top: 0, bottom: 25 }, { top: 0, bottom: 25 }, { top: 31, bottom: 56 }, { top: 62, bottom: 87 }]
-    expect(firstLine(items)).toEqual({ height: 25, rest: 2 })
+    expect(firstLine(items)).toBe(25)
   })
 
-  it('has nothing to collapse in an empty row', () => {
-    expect(firstLine([])).toEqual({ height: 0, rest: 0 })
+  it('has no height in an empty row', () => {
+    expect(firstLine([])).toBe(0)
   })
 
-  it('has nothing to collapse in a hidden row, whose items have no height', () => {
-    expect(firstLine([{ top: 0, bottom: 0 }, { top: 0, bottom: 0 }])).toEqual({ height: 0, rest: 0 })
+  it('has no height in a hidden row, whose items have none', () => {
+    expect(firstLine([{ top: 0, bottom: 0 }, { top: 0, bottom: 0 }])).toBe(0)
   })
 })
 
