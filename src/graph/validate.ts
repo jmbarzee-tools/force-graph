@@ -24,10 +24,8 @@ import { engineOf } from './taxonomy'
  * does not declare, containment edges that contradict `parentId`,
  * containment edges derived from `parentId` that no type claims
  * (`containment-untyped`). The view adds its own, through
- * `onDiagnostics`: a key the groups do not declare (`key-undeclared`), a
- * colouring tier on an axis the taxonomy does not declare
- * (`coloring-axis-unknown`), a key or group colour outside the scheme's forms
- * (`key-color-invalid`), a layout scalar's answer not finite or outside
+ * `onDiagnostics`: a colouring tier on an axis the taxonomy does not declare
+ * (`coloring-axis-unknown`), a layout scalar's answer not finite or outside
  * [0, 1] (`scalar-answer-refused`), a layout scalar that threw
  * (`scalar-compute-threw`), a selected id the graph does not hold
  * (`selected-node-missing`), and a push axis or mapping a tuning or preset
@@ -49,9 +47,7 @@ export type GraphDiagnosticCode =
   | 'node-value-undeclared'
   | 'node-id-duplicate'
   | 'containment-untyped'
-  | 'key-undeclared'
   | 'coloring-axis-unknown'
-  | 'key-color-invalid'
   | 'scalar-answer-refused'
   | 'scalar-compute-threw'
   | 'selected-node-missing'

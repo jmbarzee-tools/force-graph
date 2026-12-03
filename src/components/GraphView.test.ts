@@ -13,9 +13,9 @@ import type { Tuning } from '../graph/tuning'
 import type { Graph, GraphNode } from '../graph/model'
 import type { GraphDiagnostic } from '../graph/validate'
 import type { FilterState } from '../filter/types'
-import { GROUPS, initialFilter, chosenOn, withChosen } from '../filter/types'
-import { ColorLegend } from './ColorLegend'
-import type { GlowGroup, NodeGroup } from '../graph/groups'
+import { chosenOn, withChosen } from '../filter/types'
+import { NODE_FOCUS_STRENGTH } from '../graph/glow'
+import type { Glow } from '../graph/glow'
 import { PALETTE } from '../graph/scheme'
 import type { EdgeStroke } from '../graph/scheme'
 
@@ -24,7 +24,7 @@ const drawn = vi.hoisted(() => ({
   strokes: new Map<{ id: string }, EdgeStroke>(), simulations: [] as object[],
   hover: (_id: string | null) => {}, hoverEdge: (_hover: { id: string; x: number; y: number } | null) => {}, hoveredEdgeId: null as string | null,
   select: (_id: string | null, _additive: boolean) => {}, lasso: (_ids: string[]) => {}, selected: new Set<string>() as ReadonlySet<string>,
-  ring: null as ResolvedColoring | null, glows: [] as readonly GlowGroup[], fill: undefined as Fill | undefined,
+  ring: null as ResolvedColoring | null, glows: [] as readonly Glow[], fill: undefined as Fill | undefined,
 }))
 vi.mock('./GraphCanvas', async () => {
   const { useContext } = await import('react')
@@ -32,10 +32,10 @@ vi.mock('./GraphCanvas', async () => {
   return { GraphCanvas: (props: {
     edgeStrokes: typeof drawn.strokes; onHoverNode: typeof drawn.hover; onHoverEdge: typeof drawn.hoverEdge; hoveredEdgeId: string | null
     onSelectNode: typeof drawn.select; onLassoSelect: typeof drawn.lasso; selectedNodeIds: ReadonlySet<string>; ring: ResolvedColoring | null
-    groupGlows: readonly GlowGroup[]
+    glows: readonly Glow[]
   }) => {
     drawn.strokes = props.edgeStrokes; drawn.hover = props.onHoverNode; drawn.hoverEdge = props.onHoverEdge; drawn.hoveredEdgeId = props.hoveredEdgeId
-    drawn.select = props.onSelectNode; drawn.lasso = props.onLassoSelect; drawn.selected = props.selectedNodeIds; drawn.ring = props.ring; drawn.glows = props.groupGlows; drawn.fill = useContext(FillContext)!
+    drawn.select = props.onSelectNode; drawn.lasso = props.onLassoSelect; drawn.selected = props.selectedNodeIds; drawn.ring = props.ring; drawn.glows = props.glows; drawn.fill = useContext(FillContext)!
     return null
   } }
 })
@@ -122,47 +122,27 @@ it("renders a host's strings over the defaults, in the pane and in its bar", asy
   expect(view.el.querySelector('.gv-header-search-toggle')!.getAttribute('title')).toBe('Suchen (/)')
 })
 
-// `red` holds n0 alone and shares n1 with `blue`.
-const groups: NodeGroup[] = [{ id: 'red', nodeIds: new Set(['n0', 'n1']) }, { id: 'blue', nodeIds: new Set(['n1']) }]
+// `a` holds n0 and n1, joined by `e`; `b` holds n2, which `f` joins to n1.
+const glowing: Graph = { ...graphOf(['a', 'x'], ['a', 'x'], ['b', 'y']), edges: [{ id: 'e', sourceId: 'n0', targetId: 'n1' }, { id: 'f', sourceId: 'n1', targetId: 'n2' }] }
 
-/** Mount a view with a legend over `groups`, and what it reported. */
-async function mountGroups(props: Partial<React.ComponentProps<typeof GraphView>>) {
-  const writes: [FilterState, readonly string[]][] = []
-  const view = await mount({
-    groups,
-    legend: (channels, control) => React.createElement(ColorLegend, { channels, control }),
-    onFilterChange: (next, touched) => writes.push([next, touched]),
-    ...props,
-  })
-  return { ...view, lastWrite: () => writes[writes.length - 1]! }
-}
-
-it("hides a group's glow and only-members from its legend row, and a focus turns it back on", async () => {
-  const view = await mountGroups({})
-  await act(async () => view.el.querySelector<HTMLInputElement>('.gv-color-legend input')!.click())
-  const [hidden, touched] = view.lastWrite()
-  expect(chosenOn(hidden, GROUPS)).toEqual({ except: new Set(['red']) })
-  expect(touched).toEqual([GROUPS])
-  expect(drawn.glows.map(g => [g.id, [...g.nodeIds]])).toEqual([['blue', ['n1']]])
-  let shown = false
-  await act(async () => { shown = view.ref.current!.focusNode('n0') })
-  expect(shown).toBe(true)
-  expect(view.lastWrite()).toEqual([withChosen(hidden, GROUPS, { except: new Set() }), []])
+it("draws one glow per worn value, and lifts the hovered node's to NODE_FOCUS_STRENGTH", async () => {
+  await mount({ coloring: { glow: { axis: 'team' } } }, glowing)
+  expect(drawn.glows.map(g => [g.id, [...g.nodeIds], g.strength])).toEqual([['a', ['n0', 'n1'], 1], ['b', ['n2'], 1]])
+  await act(async () => drawn.hover('n2'))
+  expect(drawn.glows.map(g => g.strength)).toEqual([1, NODE_FOCUS_STRENGTH])
 })
 
-it('asks the host to widen a controlled group filter for a focus, and writes nothing of its own', async () => {
-  const filter = withChosen(initialFilter(taxonomy, first), GROUPS, { except: new Set(['red']) })
-  const view = await mountGroups({ filter })
-  await act(async () => { view.ref.current!.focusNode('n0') })
-  expect(chosenOn(view.lastWrite()[0], GROUPS)).toEqual({ except: new Set() })
-  expect(drawn.glows.map(g => g.id)).toEqual(['blue'])
+it('stiffens by glowCohesion only an edge within one glow value', async () => {
+  await mount({ coloring: { glow: { axis: 'team' } }, glowCohesion: 3 }, glowing)
+  const sim = drawn.simulations[drawn.simulations.length - 1] as { cohesion?: ReadonlyMap<string, number> }
+  expect([...sim.cohesion!]).toEqual([['e', 3]])
 })
 
-it('reports a group colour it cannot read once, and draws the group from the palette', async () => {
-  let reported: readonly GraphDiagnostic[] = []
-  await mountGroups({ groups: [{ ...groups[0]!, color: 'nope' }], onDiagnostics: d => { reported = d } })
-  expect(reported.filter(d => d.code === 'key-color-invalid')).toHaveLength(1)
-  expect(drawn.glows[0]!.color).toBe(PALETTE[0].light)
+it('holds a kept layout still under glowCohesion', async () => {
+  const defaultPositions = new Map(glowing.nodes.map((n, i) => [n.id, { x: i * 50, y: 0 }]))
+  await mount({ coloring: { glow: { axis: 'team' } }, glowCohesion: 3, defaultPositions }, glowing)
+  const sim = drawn.simulations[drawn.simulations.length - 1] as { alpha: number; params: { alphaMin: number } }
+  expect(sim.alpha).toBe(sim.params.alphaMin)
 })
 
 it("runs a layout scalar's compute once per edit, for the panel, the overlay and the simulation alike", async () => {
@@ -348,14 +328,14 @@ describe('coloring.ring', () => {
   })
 })
 
-/** Mount a view over `groups`, re-rendered with each colouring, and what its legend and filter were last handed. */
+/** Mount a view, re-rendered with each colouring, and what its legend and filter were last handed. */
 async function mountLegend(coloring?: GraphViewProps['coloring'], props: Partial<GraphViewProps> = {}) {
   let last: [ColorChannels, GroupsHandle] | undefined
   const writes: [FilterState, readonly string[]][] = []
   const root = newRoot(document.createElement('div'))
   const render = (next?: GraphViewProps['coloring']) => act(async () => {
     root.render(React.createElement(GraphView, {
-      graph: first, taxonomy, groups, coloring: next, legend: (...args) => { last = args; return null },
+      graph: first, taxonomy, coloring: next, legend: (...args) => { last = args; return null },
       onFilterChange: (f, touched) => writes.push([f, touched]), ...props,
     }))
   })
@@ -364,14 +344,22 @@ async function mountLegend(coloring?: GraphViewProps['coloring'], props: Partial
 }
 
 describe('coloring.glow', () => {
-  it('follows the groups when absent, and repaints a new glow without rebuilding the simulation', async () => {
+  it('draws no glow when absent, and repaints a new glow without rebuilding the simulation', async () => {
     const view = await mountLegend()
-    expect(view.last()[0].glow!.map(k => k.id)).toEqual(['red', 'blue'])
-    expect(view.last()[1].toggle).toBeDefined()
+    expect(drawn.glows).toEqual([])
     const built = drawn.simulations.length
     await view.render({ glow: { axis: 'team' } })
     expect(drawn.glows.map(g => [g.id, [...g.nodeIds]])).toEqual([['a', ['n0']], ['b', ['n1']]])
     expect(drawn.simulations.length).toBe(built)
+  })
+
+  it('warms the layout when a new glow retunes glowCohesion, and not without it', async () => {
+    for (const [glowCohesion, warms] of [[3, true], [1, false]] as const) {
+      const view = await mountLegend({ glow: { axis: 'team' } }, { graph: glowing, glowCohesion })
+      const nudge = vi.spyOn(drawn.simulations[drawn.simulations.length - 1] as { nudge(by: number): void }, 'nudge')
+      await view.render({ glow: { axis: 'site' } })
+      expect(nudge.mock.calls.length > 0).toBe(warms)
+    }
   })
 
   it("toggles a filter axis's value from its glow row, and the key it hid is no longer visible", async () => {
@@ -403,7 +391,7 @@ describe('coloring.glow', () => {
 describe('legend', () => {
   it('hands the fill always, the glow and the ring when they colour, each key in the theme and named by labels', async () => {
     const byTeam = { axis: 'team' }
-    const view = await mountLegend({}, { groups: undefined })
+    const view = await mountLegend({})
     expect([view.last()[0].glow, view.last()[0].ring]).toEqual([undefined, undefined])
     const named = await mountLegend({ fill: byTeam, glow: byTeam, ring: byTeam }, { labels: { team: { a: 'Alpha' } } })
     const [channels] = named.last()

@@ -1,18 +1,20 @@
 // The translation step: a catalog in, a `Graph` out. One node per faculty,
 // department, course listing and lab; a cross-listed course becomes one node
-// per listing, sharing a `copyKey`. A course and its labs carry the programmes
-// that list any of their codes, which `programmeGroups` reads.
+// per listing, sharing a `copyKey`. A course and its labs sit on the first
+// programme, in the catalog's order, that lists any of their codes.
 
-import type { DerivedGroups, Graph, GraphEdge, GraphNode, TimeWindow } from '@jmbarzee/force-graph'
+import type { Graph, GraphEdge, GraphNode, TimeWindow } from '@jmbarzee/force-graph'
 import type { Catalog, Requirement } from './data'
-import { CAMPUS, ENTITY, REQUIREMENT, TERM as TERM_AXIS } from './taxonomy'
+import { CAMPUS, ENTITY, PROGRAMME, REQUIREMENT, TERM as TERM_AXIS } from './taxonomy'
 
 const subjectOf = (code: string) => code.split(' ')[0]
 /** "MATH 210" → 2; "CHEM 101L" → 1. */
 const levelOf = (code: string) => Number(code.split(' ')[1]?.[0] ?? 0)
-/** The ids of the programmes that list any of `codes`. */
-const programmesOf = (catalog: Catalog, codes: readonly string[]) =>
-  catalog.programmes.filter(p => p.courses.some(code => codes.includes(code))).map(p => p.id)
+/** The first programme that lists any of `codes`, as a node's values; none when none does. */
+const programmeOf = (catalog: Catalog, codes: readonly string[]): Record<string, string> => {
+  const programme = catalog.programmes.find(p => p.courses.some(code => codes.includes(code)))
+  return programme ? { [PROGRAMME]: programme.id } : {}
+}
 
 /** A twelve-week term, a bucket a week. */
 const TERM: TimeWindow = { since: Date.UTC(2026, 0, 5), until: Date.UTC(2026, 2, 30), buckets: 12 }
@@ -69,7 +71,6 @@ export function buildGraph(catalog: Catalog): Graph {
     })
   }
   for (const c of catalog.courses) {
-    const programmes = programmesOf(catalog, c.listings)
     for (const code of c.listings) {
       const dept = ids.has(`dept:${subjectOf(code)}`) ? `dept:${subjectOf(code)}` : undefined
       byCode.set(code, `course:${code}`)
@@ -79,13 +80,12 @@ export function buildGraph(catalog: Catalog): Graph {
         name: c.title,
         copyKey: `course:${c.id}`,
         parentId: dept,
-        values: { [ENTITY]: 'course', [CAMPUS]: c.campus, [TERM_AXIS]: c.term },
+        values: { [ENTITY]: 'course', [CAMPUS]: c.campus, [TERM_AXIS]: c.term, ...programmeOf(catalog, c.listings) },
         payload: {
           code,
           credits: c.credits,
           level: levelOf(code),
           courseId: c.id,
-          programmes,
         },
         // A listing under a subject no department owns is set apart: the ring.
         ring: dept === undefined ? 'dashed' : undefined,
@@ -101,12 +101,11 @@ export function buildGraph(catalog: Catalog): Graph {
         name: lab.title,
         copyKey: `lab:${lab.code}`,
         parentId: `course:${c.listings[0]}`,
-        values: { [ENTITY]: 'lab', [CAMPUS]: c.campus, [TERM_AXIS]: c.term },
+        values: { [ENTITY]: 'lab', [CAMPUS]: c.campus, [TERM_AXIS]: c.term, ...programmeOf(catalog, [...c.listings, lab.code]) },
         payload: {
           code: lab.code,
           credits: lab.credits,
           level: levelOf(lab.code),
-          programmes: [...new Set([...programmes, ...programmesOf(catalog, [lab.code])])],
         },
         stack: (lab.sections ?? 1) > 1,
       })
@@ -120,12 +119,4 @@ export function buildGraph(catalog: Catalog): Graph {
   }
 
   return { nodes, edges, window: TERM }
-}
-
-/** Every programme as a group, in the catalog's order; a node belongs to the ones its `programmes` name. */
-export function programmeGroups(catalog: Catalog): DerivedGroups {
-  return {
-    keys: catalog.programmes.map(p => ({ id: p.id, label: p.name })),
-    of: node => (node.payload?.programmes ?? []) as string[],
-  }
 }

@@ -22,7 +22,7 @@ export function useVisibleGraph(
   /** The axes the view shows — the only ones that filter. */
   axes: readonly ResolvedAxisDescriptor[],
   taxonomy: Taxonomy,
-  /** Each node's group ids, by `groupsByNode`. */
+  /** Each node's group ids; the view passes none until issue 176. */
   groupsOf: ReadonlyMap<string, readonly string[]>,
 ): VisibleGraph {
   return React.useMemo<VisibleGraph>(() => {

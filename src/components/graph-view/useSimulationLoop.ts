@@ -28,7 +28,7 @@ export interface SimulationLoopParams {
   filter: FilterState
   /** The axes the view filters on — its chain; a change elsewhere in the filter moves nothing here. */
   axes: readonly ResolvedAxisDescriptor[]
-  /** Each node's group ids, by `groupsByNode`. */
+  /** Each node's group ids; the view passes none until issue 176. */
   groupsOf: ReadonlyMap<string, readonly string[]>
   hoveredNodeId: string | null
   requestFrame: (request: FrameRequest) => void

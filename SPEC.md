@@ -17,7 +17,7 @@ the energy (alpha) cools, and ticking pauses below a threshold.
 | Force | Acts on | Behaviour |
 |---|---|---|
 | Push | every pair of visible nodes | `F = charge / (d² + r²)^exp`, a charge and a core radius `r` per value of the style axis |
-| Pull | every sprung edge | `F = α × stiffness × Δ^exp / d`, `Δ = d − length` (signed), a stiffness and a rest length per spring category; `groupCohesion` multiplies the stiffness of an edge whose ends share a visible group |
+| Pull | every sprung edge | `F = α × stiffness × Δ^exp / d`, `Δ = d − length` (signed), a stiffness and a rest length per spring category; `glowCohesion` multiplies the stiffness of an edge whose ends share a glow value |
 | Band | every node, on X and on Y | none inside its rest band; outside it, `strength × dᵉˣᵖ` back toward it |
 | Topological | every node | an inward pull scaled by reach, the depth of its dependency chain, propagated up containment so no node is pulled above its container |
 | Center | every node | a pull to the origin, only while no band axis and no topological pull acts |
@@ -45,9 +45,9 @@ the energy (alpha) cools, and ticking pauses below a threshold.
   node's position given starts cool, at the threshold: a reload of what
   `onSettled` kept holds still.
 - **Reheat.** A changed graph, a filter change, a force edit, a changed
-  `groupCohesion` and a dragged node each re-energise the layout, whatever
-  positions it kept; there is no Reheat button. A node scaling edit only
-  redraws.
+  `glowCohesion`, a new glow while `glowCohesion` is not 1, and a dragged
+  node each re-energise the layout, whatever positions it kept; there is no
+  Reheat button. A node scaling edit only redraws.
 
 ## Which nodes are visible
 
@@ -276,7 +276,7 @@ The active nodes — the hovered one, else every selected one — highlight the
 union of their transitive chains over visible dependency edges, graduated ones included:
 downstream by default, upstream while Shift is held. Containment is never
 walked. The chain stays at full opacity, its edges and arrowheads reinforced;
-everything else dims to 20% (50% while groups glow). `highlight` may widen or
+everything else dims to 20% (50% while anything glows). `highlight` may widen or
 replace the walk — a catalog department highlights the courses and labs it
 contains and what they require.
 
@@ -315,27 +315,24 @@ marks it.
 Hovering one listing of a cross-listed course (Biochemistry, CHEM 310 and
 BIOL 310) halos every listing.
 
-## Group glow
+## Glow
 
-`groups` glow behind everything else on the canvas: derived, as keys the host
-declares and a function answering each node's keys, or listed, as node ids per
-group. Membership is settled once per graph and groups; a key the function
-answers that the keys do not declare is ignored and reported, and so is a
-`color` that is not hex, `rgb()` or `hsl()`, which falls back to the palette.
-Which groups are shown is the filter's `GROUPS` entry, saved and controlled
-with the axes: a hidden group draws no glow and hides every node no shown
-group holds, a node in no group always passing. Each visible
-member gets a radial halo in its group's colour that fuses with its
-neighbors' into one blob; an edge glows when both ends are in one group. A
-group without a `color` takes a small cycling palette's slot, settled in list
-or key order over the whole graph: its own place, or the next slot no earlier
-group joined to it by an edge holds — so touching groups differ in hue while
-the palette has a slot free, and hiding one group recolours no other. A
-group's `weight` (0..1) swells its halo and corridor, up to double; hue and
-brightness stay. A focused group — the one `emphasize` names, or the one
-holding a hovered or selected node — brightens and swells. In the catalog
-each degree programme is a group, and its legend's glow checkboxes write the
-group filter; glowing by campus, they write the campus axis.
+The glow tier's axis glows behind everything else on the canvas, one glow per
+value a node wears. Its members are the nodes whose walk down the tier stops
+at it: an on sub-group holds its whole subtree, and a split one hands each
+node to a child. An off value glows nothing, nor does an uncoloured
+catch-all; with no glow tier, nothing glows. Each visible member gets a radial
+halo in its value's colour that fuses with its neighbors' into one blob; an
+edge glows when both ends wear one value. A value without a `color` takes a
+small cycling palette's slot, settled in the axis's value order over the whole
+graph: its own place, or the next slot no earlier undeclared value whose nodes
+neighbour its own holds — so touching values differ in hue while the palette
+has a slot free, and a filter recolours none. A value's `weight` (0..1) swells
+its halo and corridor, up to double; hue and brightness stay. A focused value
+— the one `emphasize` names, or the one holding a hovered or selected node —
+brightens and swells. While the glow reads a filter axis with no sub-groups,
+its legend's glow checkboxes write that axis. In the catalog the glow reads
+the programme axis, which does not filter, or the campus axis, which does.
 
 ## Appearance
 

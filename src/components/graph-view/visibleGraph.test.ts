@@ -3,7 +3,6 @@ import { computeVisibleGraph, neighborhoodOf } from './visibleGraph'
 import { createTaxonomy } from '../../graph/taxonomy'
 import { GROUPS, initialFilter, withChosen } from '../../filter/types'
 import { toggleValue } from '../../filter/toggle'
-import { groupsByNode } from '../../graph/groups'
 import type { ValueSpec } from '../../graph/shapes'
 import type { Graph, GraphEdge, GraphNode } from '../../graph/model'
 import type { SimNode } from '../../graph/simulation'
@@ -88,7 +87,7 @@ describe('neighborhoodOf', () => {
 
 describe('computeVisibleGraph over groups', () => {
   it("hides a group's only-members and keeps a node a shown group shares, and one in no group", () => {
-    const groupsOf = groupsByNode([{ id: 'x', nodeIds: new Set(['c1', 'c2']) }, { id: 'y', nodeIds: new Set(['c2']) }])
+    const groupsOf = new Map([['c1', ['x']], ['c2', ['x', 'y']]])
     const vg = computeVisibleGraph(sim, toggleValue(initialFilter(taxonomy, graph), GROUPS, 'x'), taxonomy, taxonomy.filterAxes(), groupsOf)
     expect([...vg.visibleIds].sort()).toEqual(['c2', 'p1', 'p2'])
   })

@@ -73,7 +73,7 @@ export const copyKeyOf = (node: Pick<GraphNode, 'id' | 'copyKey'>): string => no
 
 /**
  * Every node id by the key it shares with its copies, over a whole graph —
- * the index the view and a host's group overlay read. Derived here from the
+ * the index the view and a host's listings read. Derived here from the
  * nodes, once per graph, rather than supplied beside them.
  */
 export function copyGroups(graph: Pick<Graph, 'nodes'>): Map<string, Set<string>> {
