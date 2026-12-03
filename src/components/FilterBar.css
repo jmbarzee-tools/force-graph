@@ -221,9 +221,9 @@
 }
 
 /* A first sub-group too wide to sit whole beside the axis name wraps within
-   its ground on the name's line. */
+   its ground on the name's line, its basis the room the bar measured there. */
 .gv-chip-subgroup[data-breaks] {
-  flex: 1 1 0;
+  box-sizing: border-box;
   min-width: min-content;
 }
 
