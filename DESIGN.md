@@ -60,7 +60,7 @@ library holds and why.
   allow-list's default) seeds revealed nodes at their ancestors; one that
   keeps the camera reheats in place.
 - **A focus request is a value** (`{ id, key }`): it waits for its node, lands
-  on the commit after the graph that brought it, and widens by whole chips.
+  on the commit after the graph that brought it, and widens by its values.
 - **The colour scheme is the taxonomy's, both themes at once.** One resolver
   decides the theme ([README § Theming](README.md#theming)), and the scheme
   rides inline as custom properties, so a host's chrome reads the same tints

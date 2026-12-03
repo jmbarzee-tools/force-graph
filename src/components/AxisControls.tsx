@@ -148,6 +148,7 @@ export function AxisControls({ axis, params, resolved, axes, present, onParamCha
         />
       ) : (
         <AxisPlot
+          key={mappedTuning(tuning).mapping.axis}
           axis={axis}
           radial={params.radial}
           tuning={mappedTuning(tuning)}

@@ -174,7 +174,8 @@ filter.
 column count beside its name; an axis past the ceiling is listed disabled
 with the count that disqualifies it. Switching axes starts from the declared
 or typical physics on the new buckets. The layout axis dropdowns list the
-style axis, then each axis bucketed by its observed values. When the graph
+style axis, then every declared axis, then the rest, each bucketed by the
+leaves its nodes carry, declared leaves first in tree order. When the graph
 changes, an axis bucketed by observed values is rebuilt and keeps the tuning
 of the values that survive; an axis that vanishes or outgrows the ceiling
 returns to the style axis, said once on the console. Push and pull keep the
@@ -221,11 +222,12 @@ own. The Radial switch never changes which body shows.
   (normalised to the stronger axis) and the `exp` slider shared by both axes.
   On a scalar axis the plot is a gradient whose two ends are the handles, and
   dragging them past each other flips the axis; until the user drags, the
-  span follows the taxonomy. 1 sits at the top of both plots. On any declared axis, two or more shown leaves of one sub-group stand
-  side by side on a faint backdrop under its label; its toggle under the plot
-  collapses them to one column of their stripes, whose handles shift every
-  min, or every max, alike, as far as none leaves the plot or inverts its
-  band, and which links no hover. Each plot collapses on its own, and a
+  span follows the taxonomy. 1 sits at the top of both plots. On any
+  declared axis, two or more shown leaves of one sub-group stand side by side
+  on a faint backdrop under its label; its toggle under the plot collapses
+  them to one column of their stripes, whose handles shift every min, or
+  every max, alike, as far as none leaves the plot or inverts its band, and
+  which links no hover. Each plot collapses on its own, and a
   collapse is never saved.
 - **Topological** — `F = strength × depthᵉˣᵖ × d`, a depth-to-pull curve, and
   its strength and `exp` sliders.
@@ -370,8 +372,7 @@ A host with a second view links them through `useLinkedViews`
 - **A switch reconciles.** A manual switch adopts the source view's chosen
   values on every axis the destination shows, except where the destination is locked;
   its group filter stays its own. A focus widens the destination only as far
-  as its target needs, by each axis's `widens` and by whole chips, turns on
-  every group of a target the group filter hides, and overrides a lock for
+  as its target needs, by each axis's `widens`, turns on every group of a target the group filter hides, and overrides a lock for
   that switch alone; the bar flashes the overridden lock and the chips that
   turned on.
   There is no switch that copies one view's filter onto another past its

@@ -152,7 +152,6 @@ const AXES: readonly Axis[] = [
     values: VALUES,
     // An allow-list, the default: nothing chosen shows nothing.
     filter: {
-      // Opens on everything but labs.
       initialChosen: () => ['faculty', 'department', 'course'],
     },
   },

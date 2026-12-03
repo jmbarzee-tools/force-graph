@@ -940,7 +940,6 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     if (!node) { settle(id, request, false); return false }
     // A waiting widening is not the host's filter until the host passes it back.
     const base = waiting?.from ?? filterRef.current
-    // Widened by whole chips: the graph says which values each chip holds.
     const result = reconcileFilter({ destination: base, source: base, locks, transition: { kind: 'focus', target: { values: node.values } }, taxonomy, axes, graph })
     const applied = filterWritable ? result.filter : base
     // A widening that cannot show the node is not written.

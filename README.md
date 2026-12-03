@@ -277,11 +277,9 @@ the console. Everything else is optional.
   `defaultTheme`, `defaultSelectedIds`, `defaultTuning`, `defaultPlayhead`),
   read once. A controlled value is the host's: the view never rewrites it,
   and warns once if the prop flips between defined and undefined.
-  `initialFilter(taxonomy, graph)` is the filter the view starts from — an
-  `initialChosen` that splits a chip is snapped to the whole chip, with a
-  warning. `reseedFilter(filter, taxonomy, graph, touched)` is what the view
-  does to its own filter when the graph
-  changes — every axis the user has not touched takes the new graph's
+  `initialFilter(taxonomy, graph)` is the filter the view starts from.
+  `reseedFilter(filter, taxonomy, graph, touched)` is what the view does to
+  its own filter when the graph changes — every axis the user has not touched takes the new graph's
   opening choice — for a host that controls the filter to call from its
   own data effect; `onFilterChange(next, touched, focus?)` names the axes the
   user changed in each write, so the host can keep that set, and a focus's
@@ -571,8 +569,7 @@ the badges (without the third argument, unfaceted),
 `hiddenMatchesOf({ nodes, filter, taxonomy, axes, visibleIds, matches })` the
 search's hidden-match badges. `reconcileFilter({ destination, source, locks,
 transition, taxonomy, axes, graph })` is the switch the hook makes; `axes`
-are ids, and with the `graph` a focus widens to the whole chip holding its
-target's value. `chosenOn`, `withChosen`, `withLock`, `toggleGroup` and
+are ids. `chosenOn`, `withChosen`, `withLock`, `toggleGroup` and
 `filterStatesEqual` are the filter operations the bar itself uses;
 `toggleValue` flips one value for a host's own control. A focus into the graph
 is `focusNode(id)` or the `focus` prop.

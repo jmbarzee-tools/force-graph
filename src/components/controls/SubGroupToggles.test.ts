@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
+import type { Root } from 'react-dom/client'
 import { PushPullControls } from '../PushPullControls'
 import { GravityControls } from '../GravityControls'
 import { TaxonomyContext } from '../graph-view/useTaxonomy'
@@ -25,15 +26,19 @@ const style = (id: string, parent?: string): ValueSpec => ({
 })
 const graph: Graph = { nodes: ['a', 'b', 'c'].map(kind => ({ id: kind, name: kind, values: { kind, team: `t${kind}` } })), edges: [] }
 
+const roots = new WeakMap<HTMLElement, Root>()
+
 /**
- * Both force tabs over every node, mounted, with `a` and `c` under the style
- * sub-group "Pair" and `ta` and `tc` under the team sub-group "Crew" when
- * `grouped`, and X on the team axis when `onTeam`.
+ * Both force tabs over every node, mounted (into `el` again when given),
+ * with `a` and `c` under the style sub-group "Pair" and `ta` and `tc` under
+ * the team sub-group "Crew" when `grouped`, and X on the team axis when
+ * `onTeam`.
  */
-async function forceTabs({ grouped = false, onTeam = false, onParamChange = () => {} }: {
+async function forceTabs({ grouped = false, onTeam = false, onParamChange = () => {}, el = document.createElement('div') }: {
   grouped?: boolean
   onTeam?: boolean
   onParamChange?: (patch: Partial<ForceParams>) => void
+  el?: HTMLElement
 } = {}): Promise<HTMLElement> {
   const under = (id: string) => (grouped ? id : undefined)
   const taxonomy = createTaxonomy({ styleAxis: 'kind', axes: [
@@ -49,8 +54,9 @@ async function forceTabs({ grouped = false, onTeam = false, onParamChange = () =
   const { visibleNodes, visibleIds } = computeVisibleGraph({ nodes, edges: graph.edges, getNode }, initialFilter(taxonomy, graph), taxonomy)
   const present = presentSetsOf(visibleNodes, sprungEdges(graph.edges, visibleIds), resolved, getNode)
   const noop = () => {}
-  const el = document.createElement('div')
-  await act(async () => createRoot(el).render(React.createElement(TaxonomyContext.Provider, { value: taxonomy },
+  const root = roots.get(el) ?? createRoot(el)
+  roots.set(el, root)
+  await act(async () => root.render(React.createElement(TaxonomyContext.Provider, { value: taxonomy },
     React.createElement(PushPullControls, {
       params, resolved, present, onParamChange, onActiveSection: noop,
       hoveredPushBucket: null, onHoverPushBucket: noop, hoveredEdge: null, onHoverEdge: noop,
@@ -121,5 +127,13 @@ describe('a sub-group on the force tabs', () => {
     await act(async () => { toggles[1]!.click() })
     expect(x.querySelectorAll('.gv-gravity-band-col')).toHaveLength(2)
     expect(x.querySelectorAll('.gv-gravity-band-stripe')).toHaveLength(3)
+  })
+
+  it('opens a plot expanded again once its axis changes', async () => {
+    const el = await forceTabs({ grouped: true, onTeam: true })
+    await act(async () => { [...el.querySelectorAll<HTMLButtonElement>('.gv-ctl-subgroup-toggle')][1]!.click() })
+    await forceTabs({ grouped: true, el })
+    await forceTabs({ grouped: true, onTeam: true, el })
+    expect(el.querySelectorAll('.gv-ctl-subgroup-toggle[aria-pressed="true"]')).toHaveLength(0)
   })
 })
