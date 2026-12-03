@@ -221,6 +221,13 @@ function ChipRow({ className, open, onOpenChange, children }: {
   // change widths, and again whenever the pane's width moves the wrap.
   const measure = React.useCallback(() => {
     const row = ref.current!
+    // The first sub-group breaks on the name's line only when it cannot sit there whole.
+    const ground = row.querySelector<HTMLElement>(':scope > .gv-header-axis-label + .gv-chip-subgroup')
+    if (ground) {
+      delete ground.dataset.breaks
+      const label = ground.previousElementSibling as HTMLElement
+      if (ground.offsetTop > label.offsetTop + label.offsetHeight) ground.dataset.breaks = ''
+    }
     const at = (items: Iterable<Element>) => [...items].map(item => {
       const { offsetTop, offsetHeight } = item as HTMLElement
       return { top: offsetTop - row.offsetTop, bottom: offsetTop - row.offsetTop + offsetHeight }

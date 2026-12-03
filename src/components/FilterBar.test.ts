@@ -42,6 +42,11 @@ describe('rowLine', () => {
     const chips = [label, { top: 2, bottom: 27 }, { top: 33, bottom: 58 }, { top: 66, bottom: 91 }]
     expect(rowLine([label, wrapped, { top: 66, bottom: 91 }], chips)).toEqual({ height: 27, rest: 2 })
   })
+
+  it('keeps whole a ground beside one that wraps', () => {
+    const chips = [label, { top: 2, bottom: 27 }, { top: 33, bottom: 58 }, { top: 2, bottom: 27 }]
+    expect(rowLine([label, { top: 0, bottom: 60 }, { top: 0, bottom: 29 }], chips)).toEqual({ height: 29, rest: 1 })
+  })
 })
 
 describe('chipsOf', () => {

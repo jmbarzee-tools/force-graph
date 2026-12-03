@@ -220,12 +220,11 @@
   background: color-mix(in srgb, var(--gv-color-border) 45%, transparent);
 }
 
-/* The first sub-group shares the axis name's line, wrapping within its ground
-   when it is wider than the rest of the line. */
-.gv-header-axis-label + .gv-chip-subgroup {
+/* A first sub-group too wide to sit whole beside the axis name wraps within
+   its ground on the name's line. */
+.gv-chip-subgroup[data-breaks] {
   flex: 1 1 0;
   min-width: min-content;
-  max-width: max-content;
 }
 
 .gv-chip {
