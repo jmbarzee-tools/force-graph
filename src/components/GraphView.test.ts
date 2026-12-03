@@ -138,6 +138,13 @@ it('stiffens by glowCohesion only an edge within one glow value', async () => {
   expect([...sim.cohesion!]).toEqual([['e', 3]])
 })
 
+it('holds a kept layout still under glowCohesion', async () => {
+  const defaultPositions = new Map(glowing.nodes.map((n, i) => [n.id, { x: i * 50, y: 0 }]))
+  await mount({ coloring: { glow: { axis: 'team' } }, glowCohesion: 3, defaultPositions }, glowing)
+  const sim = drawn.simulations[drawn.simulations.length - 1] as { alpha: number; params: { alphaMin: number } }
+  expect(sim.alpha).toBe(sim.params.alphaMin)
+})
+
 it("runs a layout scalar's compute once per edit, for the panel, the overlay and the simulation alike", async () => {
   let computed = 0
   const counted = createTaxonomy({
@@ -357,7 +364,7 @@ describe('coloring.glow', () => {
     for (const [glowCohesion, warms] of [[3, true], [1, false]] as const) {
       const view = await mountLegend({ glow: { axis: 'team' } }, { graph: glowing, glowCohesion })
       const nudge = vi.spyOn(drawn.simulations[drawn.simulations.length - 1] as { nudge(by: number): void }, 'nudge')
-      await view.render({})
+      await view.render({ glow: { axis: 'site' } })
       expect(nudge.mock.calls.length > 0).toBe(warms)
     }
   })
