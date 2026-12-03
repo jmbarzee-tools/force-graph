@@ -5,7 +5,7 @@
 
 import type { DerivedGroups, Graph, GraphEdge, GraphNode, TimeWindow } from '@jmbarzee/force-graph'
 import type { Catalog, Requirement } from './data'
-import { CAMPUS, ENTITY, REQUIREMENT } from './taxonomy'
+import { CAMPUS, ENTITY, REQUIREMENT, TERM as TERM_AXIS } from './taxonomy'
 
 const subjectOf = (code: string) => code.split(' ')[0]
 /** "MATH 210" → 2; "CHEM 101L" → 1. */
@@ -79,11 +79,10 @@ export function buildGraph(catalog: Catalog): Graph {
         name: c.title,
         copyKey: `course:${c.id}`,
         parentId: dept,
-        values: { [ENTITY]: 'course', [CAMPUS]: c.campus },
+        values: { [ENTITY]: 'course', [CAMPUS]: c.campus, [TERM_AXIS]: c.term },
         payload: {
           code,
           credits: c.credits,
-          term: c.term,
           level: levelOf(code),
           courseId: c.id,
           programmes,
@@ -102,11 +101,10 @@ export function buildGraph(catalog: Catalog): Graph {
         name: lab.title,
         copyKey: `lab:${lab.code}`,
         parentId: `course:${c.listings[0]}`,
-        values: { [ENTITY]: 'lab', [CAMPUS]: c.campus },
+        values: { [ENTITY]: 'lab', [CAMPUS]: c.campus, [TERM_AXIS]: c.term },
         payload: {
           code: lab.code,
           credits: lab.credits,
-          term: c.term,
           level: levelOf(lab.code),
           programmes: [...new Set([...programmes, ...programmesOf(catalog, [lab.code])])],
         },

@@ -256,7 +256,8 @@ one.
   view runs it, lists the diagnostics under the bar, hands them to
   `onDiagnostics` and draws what remains — adding warnings of its own:
   `'key-undeclared'`, once per key a derived group's `of` answers that its
-  `keys` do not declare;
+  `keys` do not declare; `'coloring-axis-unknown'`, once per colouring tier
+  on an axis the taxonomy does not declare, which draws as though absent;
   `'key-color-invalid'`, once per group or key whose `color` is not hex,
   `rgb()` or `hsl()`, which takes a palette colour instead;
   `'tint-undeclared'`, once per chip whose tint names no key of the fill,
@@ -366,27 +367,32 @@ the console. Everything else is optional.
   `{ label, tuning }` with `tuning` a `TuningJSON`: `TUNING_PRESETS` by
   default, `[...TUNING_PRESETS, mine]` beside them, `[mine]` in place of
   them, `[]` for no row.
-- **Colouring.** `coloring={{ fill }}` colours each node's body by a
-  `Coloring`: `{ by: 'axis', axis, keys? }`, a node's value on an axis, or
-  `{ by: 'node', keys, of }`, the key a host function answers; keys are
-  `LegendKey`s, and an axis without them takes its values, each in a palette
-  slot. Absent, or the style axis without keys, the fill is each value's own.
-  The chips, the control rows that bucket the fill's axis, the band overlay
-  and the hover box (the node's key beside its swatch) follow the canvas;
-  icon, size and physics stay on the style axis, and a new colouring
-  repaints without relaying the layout. A key no colouring declares
-  (`key-undeclared`) and a chip `tint` naming no key (`tint-undeclared`)
-  are diagnostics, and draw neutral. `coloring={{ glow }}` glows each key's
-  nodes as one group by a `SetColoring`: a `Coloring`, or `{ by: 'groups' }`,
-  the default, the view's `groups`. A key's `weight` swells its glow as a
-  group's does; `groups` still drive the `GROUPS` filter and cohesion.
-  `coloring={{ ring }}` rings each keyed node in its key's colour by a
-  `Coloring`; a node's `ring: 'dashed'` dashes that ring, in its fill when
-  it has no key. A node's rings stack outward in one order, an absent one
+- **Colouring.** `coloring` is a `Coloring`, `{ fill?, ring?, glow? }`,
+  each tier a `TierColoring`, `{ axis, values? }`: the axis whose values
+  colour it, and each value's `TierState`, `'on'` (its nodes take its
+  colour), `'off'` (they draw neutral and stay visible) or `'split'` (on a
+  sub-group, each child decides by its own state); a value it does not list
+  is on. A value's colour is the `color` its `Value` declares, else a palette
+  slot over the whole graph, so neither a filter nor a state recolours
+  another; the glow sets values whose nodes neighbour apart. The catch-all
+  wears `other.color`, else draws neutral. No fill: the style colours. No
+  ring or glow: none, the glow following the view's `groups`. The chips, the
+  control rows that bucket the fill's axis, the band overlay and the hover
+  box (the node's value beside its swatch) follow the canvas; icon, size and
+  physics stay on the style axis, and a new colouring repaints without
+  relaying the layout. `coloring` is controlled while defined, else the view
+  keeps `defaultColoring`, as the filter does; nothing in the view changes
+  it, so `onColoringChange` is not called, until the colour panel (#177)
+  lands. A colouring is plain data: `JSON.stringify` writes it and
+  `coloringFromJSON` reads it back, undefined for any other shape. A tier on an axis the taxonomy does not
+  declare (`coloring-axis-unknown`) and a chip `tint` naming no key
+  (`tint-undeclared`) are diagnostics; the tier draws as though absent, the
+  chip neutral. A node's `ring: 'dashed'` dashes its ring, in its fill when
+  it has none. A node's rings stack outward in one order, an absent one
   leaving no gap: the ring, the copy halo, the selection, the focus.
 
   ```tsx
-  <GraphView graph={graph} taxonomy={taxonomy} coloring={{ fill: { by: 'axis', axis: 'team' }, glow: { by: 'axis', axis: 'site' }, ring: { by: 'axis', axis: 'tier' } }} />
+  <GraphView graph={graph} taxonomy={taxonomy} coloring={{ fill: { axis: 'team', values: { infra: 'off' } }, glow: { axis: 'site' }, ring: { axis: 'tier' } }} />
   ```
 - **Inputs.** `counts` (chip badges; the graph's entity counts unless given,
   the copies of one `copyKey` once; `'faceted'` counts each axis under the

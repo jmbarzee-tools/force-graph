@@ -12,13 +12,13 @@ import {
   ColorLegend, GraphView, TUNING_PRESETS, TaxonomyContext, copyGroups, copyKeyOf, initialFilter, nodesById, payloadNumber, payloadString, useFocusRequest, useScheme, withChosen,
 } from '@jmbarzee/force-graph'
 import type {
-  Coloring, FilterState, GraphNode, SetColoring, ThemeChoice, TuningPreset,
+  FilterState, GraphNode, ThemeChoice, TierColoring, TuningPreset,
 } from '@jmbarzee/force-graph'
 import { CAMPUS_LABEL, catalog } from './data'
-import type { Campus, Catalog, Term } from './data'
+import type { Campus, Catalog } from './data'
 import { buildGraph, programmeGroups } from './graph'
 import { loadPositions, savePositions } from './positions'
-import { CAMPUS, ENTITY, taxonomy } from './taxonomy'
+import { CAMPUS, ENTITY, TERM, taxonomy } from './taxonomy'
 import type { Entity } from './taxonomy'
 import './app.css'
 
@@ -28,12 +28,11 @@ const nodeByCode = new Map(graph.nodes.map(n => [payloadString(n, 'code') ?? n.i
 const copies = copyGroups(graph)
 const groups = programmeGroups(catalog)
 const labels = { [CAMPUS]: CAMPUS_LABEL }
-/** What the glow can follow: the programmes, or the campus axis while the programmes stay declared. */
-const GLOW = { programmes: { by: 'groups' }, campus: { by: 'axis', axis: CAMPUS } } satisfies Record<string, SetColoring>
+/** What the glow can follow: the programmes (no glow tier), or the campus axis while the programmes stay declared. */
+const GLOW = { programmes: undefined, campus: { axis: CAMPUS } } satisfies Record<string, TierColoring | undefined>
 type GlowBy = keyof typeof GLOW
-const TERMS: readonly Term[] = ['Autumn', 'Spring', 'Summer']
 /** Each course and lab ringed by its term. */
-const RING: Coloring = { by: 'node', keys: TERMS.map(t => ({ id: t, label: t })), of: n => payloadString(n, 'term') }
+const RING: TierColoring = { axis: TERM }
 /** Opens selected: ringed by term, dashed (no department owns IDST) and a copy of PHIL 300. */
 const OPENING = [nodeByCode.get('IDST 300')!]
 
@@ -170,7 +169,7 @@ function Details({ node, themeChoice, onReveal, onOnlyCampus, onClose }: {
       <dl>
         {listings.length > 0 && <><dt>Listed as</dt><dd>{listings.map(n => payloadString(n, 'code')).filter(Boolean).join(', ') || '—'}</dd></>}
         {credits !== undefined && <><dt>Credits</dt><dd>{credits}</dd></>}
-        {first && payloadString(first, 'term') && <><dt>Term</dt><dd>{payloadString(first, 'term')}</dd></>}
+        {first?.values[TERM] && <><dt>Term</dt><dd>{first.values[TERM]}</dd></>}
         {first && payloadString(first, 'dean') && <><dt>Dean</dt><dd>{payloadString(first, 'dean')}</dd></>}
         {campus && <><dt>Campus</dt><dd>{CAMPUS_LABEL[campus]}</dd></>}
       </dl>

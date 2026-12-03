@@ -11,11 +11,11 @@ import { FilterBar } from '../components/FilterBar'
 import { GraphView } from '../components/GraphView'
 import { useScheme } from '../components/graph-view/useScheme'
 import { fillOf } from '../graph/coloring'
-import type { Coloring } from '../graph/coloring'
+import type { TierColoring } from '../graph/coloring'
 import type { GraphNode } from '../graph/model'
 import { createTaxonomy } from '../graph/taxonomy'
 
-const taxonomy = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind' }] })
+const taxonomy = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind' }, { id: 'note', label: 'note' }] })
 
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -85,7 +85,7 @@ it("resolves a host's chrome in a layout effect, so it never paints light under 
 })
 
 const notes = { nodes: ['C', 'C#'].map((note): GraphNode => ({ id: note, name: note, values: { note } })), edges: [] }
-const byNote: Coloring = { by: 'axis', axis: 'note' }
+const byNote: TierColoring = { axis: 'note' }
 
 it("pins a host's stylesheet without a view to the style values' alone", () => {
   const styled = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind', values: [
@@ -111,20 +111,21 @@ it("carries the fill's keys in a host's stylesheet, in both themes, under the pa
 
 it("carries the fill's keys on a host's chrome, resolving an equal colouring once", async () => {
   const host = mount()
-  let asked = 0
-  const of = (node: GraphNode) => (asked++, node.values.note)
-  const keys = [{ id: 'C', label: 'C' }, { id: 'C#', label: 'C#' }]
+  const styles: unknown[] = []
   function Chrome() {
-    const view = { coloring: { fill: { by: 'node', keys: [...keys], of } as const }, graph: notes }
-    return React.createElement('aside', useScheme(taxonomy, { view }).scopeProps)
+    const view = { coloring: { fill: { axis: 'note' } }, graph: notes }
+    const { scopeProps } = useScheme(taxonomy, { view })
+    styles.push(scopeProps.style)
+    return React.createElement('aside', scopeProps)
   }
   const root = createRoot(host)
   await act(async () => root.render(React.createElement(Chrome)))
+  const settled = styles[styles.length - 1]
   await act(async () => root.render(React.createElement(Chrome)))
-  expect(asked).toBe(notes.nodes.length)
+  expect(styles[styles.length - 1]).toBe(settled)
   const aside = host.querySelector('aside')!
   expect(aside.getAttribute('data-gv-theme')).toBe('dark')
-  for (const { cssVar, color } of fillOf({ by: 'node', keys, of }, notes, taxonomy).keys.values()) {
+  for (const { cssVar, color } of fillOf(byNote, notes, taxonomy).keys.values()) {
     expect(aside.style.getPropertyValue(cssVar)).toBe(color.dark.fill)
     expect(aside.style.getPropertyValue(`${cssVar}-border`)).toBe(color.dark.border)
   }
