@@ -1,4 +1,4 @@
-/* Control primitives: Slider, Plot and the tabs. */
+/* Control primitives: Slider, Plot, the tabs and the axis menu. */
 @layer gv {
 /* ── Control primitives: Slider + Plot ──────────────────────────────────────
    Slider — the one uniform range input (horizontal rows/exp/x-gutter, vertical
@@ -160,5 +160,18 @@
 .gv-graph-control-section-slot.active {
   visibility: visible;
   pointer-events: auto;
+}
+
+/* An axis menu: a native select beside its label, centred. */
+.gv-axis-row { display: flex; justify-content: center; align-items: center; gap: 6px; }
+.gv-axis-label { font-size: 12px; color: var(--gv-color-text-muted); font-family: var(--gv-font-sans); }
+.gv-axis-select {
+  font-size: 12px;
+  font-family: var(--gv-font-sans);
+  color: var(--gv-color-text);
+  background: transparent;
+  border: 1px solid var(--gv-color-border);
+  border-radius: var(--gv-radius);
+  padding: 3px 8px;
 }
 }

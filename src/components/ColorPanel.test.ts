@@ -88,6 +88,12 @@ describe('ColorPanel', () => {
     await view.tab('Ring')
     await act(async () => view.box('SUMMER').click())
     expect(view.writes).toEqual([{ ring: { axis: 'term', values: { semester: 'split', summer: 'off' } } }])
+    const off = await mount({ coloring: { ring: { axis: 'term', values: { semester: 'split', spring: 'off' } } } })
+    await off.tab('Ring')
+    await act(async () => off.caret().click())
+    expect(off.box('SPRING').checked).toBe(false)
+    await act(async () => off.box('SPRING').click())
+    expect(off.writes).toEqual([{ ring: { axis: 'term', values: { semester: 'split' } } }])
   })
 
   it("rests a value's box while the sub-group above it is on or off", async () => {

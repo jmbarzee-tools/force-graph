@@ -14,7 +14,7 @@ import type { ForceParams, SimNode, Simulation } from '../graph/simulation'
 import { bandOverlay, resolvePhysics } from '../graph/forces'
 import { countsOn, valuesOn } from '../graph/axis'
 import type { AxisId, AxisLabels, AxisValue } from '../graph/axis'
-import { fillOf, glowOf, ringOf, tierTree, tiersEqual } from '../graph/coloring'
+import { fillOf, glowOf, ringOf, styleTier, tierTree, tiersEqual } from '../graph/coloring'
 import type { Coloring, TierColoring } from '../graph/coloring'
 import { ColorPanel } from './ColorPanel'
 import type { ColorPanelProps } from './ColorPanel'
@@ -793,7 +793,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     return {
       coloring,
       onColoringChange: coloringWritable ? setColoring : undefined,
-      trees: { fill: tree('fill', fillTier) ?? tree('fill', { axis: taxonomy.styleAxis() })!, ring: tree('ring', ringTier), glow: tree('glow', glowTier) },
+      trees: { fill: tree('fill', fillTier) ?? tree('fill', styleTier(taxonomy))!, ring: tree('ring', ringTier), glow: tree('glow', glowTier) },
       emphasize: setEmphasizedGlow,
     }
   }, [showsPanel, coloring, coloringWritable, setColoring, fillTier, ringTier, glowTier, graph, taxonomy, labels, visibleIds, theme])

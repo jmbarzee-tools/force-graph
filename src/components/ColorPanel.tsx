@@ -1,7 +1,7 @@
 import React from 'react'
 import './ColorPanel.css'
 import { nextState, withState } from '../graph/coloring'
-import type { Coloring, TierRow, TierTree } from '../graph/coloring'
+import type { Coloring, TierRow, TierState, TierTree } from '../graph/coloring'
 import type { AxisValue } from '../graph/axis'
 import { TabSlot, Tabs } from './controls/Tabs'
 import { useStrings } from './graph-view/strings'
@@ -9,7 +9,7 @@ import { useTaxonomy } from './graph-view/useTaxonomy'
 
 /** What the colour panel reads and writes: what the view hands `legend`. */
 export interface ColorPanelProps {
-  /** The colouring as the view holds it. */
+  /** As the view holds it. */
   coloring: Coloring
   /** Writes the next colouring; absent while the host holds it read-only, which disables the panel. */
   onColoringChange?: (next: Coloring) => void
@@ -53,19 +53,22 @@ export function ColorPanel(props: ColorPanelProps) {
   )
 }
 
-/** One tier's picker and value tree. */
+/** Each row's state that is not `on`, at any depth. */
+const statesOf = (rows: readonly TierRow[]): Record<AxisValue, TierState> =>
+  Object.fromEntries(rows.flatMap(r => [...(r.state === 'on' ? [] : [[r.id, r.state]]), ...Object.entries(statesOf(r.children))]))
+
 function TierTab({ name, coloring, onColoringChange: write, trees, emphasize }: ColorPanelProps & { name: TierName }) {
   const s = useStrings()
   const taxonomy = useTaxonomy()
   const id = React.useId()
   const tree = trees[name]
   const pick = (axis: string) => {
-    const next = { ...coloring, [name]: { axis } }
-    if (!axis) delete next[name]
-    write!(next)
+    const { [name]: _, ...rest } = coloring
+    write!(axis ? { ...rest, [name]: { axis } } : rest)
   }
   const toggle = (row: TierRow) => {
-    const held = coloring[name] ? coloring : { ...coloring, [name]: { axis: tree!.axis } }
+    // A tree the view fell back to (no fill, or one on an undeclared axis) is written as the tier it shows.
+    const held = coloring[name]?.axis === tree!.axis ? coloring : { ...coloring, [name]: { axis: tree!.axis, values: statesOf(tree!.rows) } }
     write!(withState(held, name, row.id, nextState(row.state, row.children.length > 0)))
   }
   const glow = name === 'glow'

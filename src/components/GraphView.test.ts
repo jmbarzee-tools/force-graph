@@ -372,6 +372,27 @@ describe('the colour panel', () => {
   const box = (el: HTMLElement, label: string) => [...el.querySelectorAll('.gv-graph-control-section-slot.active .gv-color-item')]
     .find(item => item.querySelector('.gv-color-label')!.textContent === label)!.querySelector('input')!
 
+  it('shows no fill as the style colours, sub-groups split, and an unticked leaf leaves its siblings their own', async () => {
+    const color = (c: string) => ({ light: { fill: c, border: c }, dark: { fill: c, border: c } })
+    const nested = createTaxonomy({
+      styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind', values: [
+        { id: 'org', label: 'org' }, { id: 'fac', label: 'fac', parent: 'org', color: color('#111111') }, { id: 'dep', label: 'dep', parent: 'org', color: color('#222222') },
+      ] }],
+    })
+    const graph: Graph = { nodes: ['fac', 'dep'].map(kind => ({ id: kind, name: kind, values: { kind } })), edges: [] }
+    for (const coloring of [undefined, { fill: { axis: 'nowhere' } }]) {
+      const heard: Coloring[] = []
+      const el = document.createElement('div')
+      await act(async () => newRoot(el).render(React.createElement(GraphView, { graph, taxonomy: nested, coloring, onColoringChange: next => heard.push(next) })))
+      expect(box(el, 'org').indeterminate).toBe(true)
+      await act(async () => el.querySelector<HTMLButtonElement>('.gv-graph-control-section-slot.active button.gv-color-caret')!.click())
+      await act(async () => box(el, 'fac').click())
+      expect(heard).toEqual([{ fill: { axis: 'kind', values: { org: 'split', fac: 'off' } } }])
+      if (coloring) continue
+      expect(['fac', 'dep'].map(id => pairFor(drawn.fill!, id, NEUTRAL_FILL))).toEqual([NEUTRAL_FILL, nested.styleOf('dep').color])
+    }
+  })
+
   it('draws by default, and not under chrome.coloring false', async () => {
     expect((await mountGlowing({})).el.querySelector('section.gv-color-panel')?.getAttribute('aria-label')).toBe('Colours')
     expect((await mountGlowing({ chrome: { coloring: false } })).el.querySelector('.gv-color-panel')).toBeNull()

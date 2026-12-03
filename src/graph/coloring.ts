@@ -59,7 +59,7 @@ export function tiersEqual(a: TierColoring | undefined, b: TierColoring | undefi
 
 /** A ring over one graph. */
 export interface ResolvedColoring {
-  /** Every key, in slot order, with its legend label, hue and glow weight. */
+  /** Every key, in slot order, with its label, hue and glow weight. */
   keys: ReadonlyMap<string, { label: string; hue: ThemedHue; weight?: number }>
   /** Each ringed node's key, by node id. */
   of: ReadonlyMap<string, string>
@@ -145,7 +145,7 @@ export function ringOf(tier: TierColoring | undefined, graph: Graph, taxonomy: T
 export interface Fill {
   /** The axis the fill follows. */
   axis: AxisId
-  /** Every key, in slot order, with its legend label, colour, and the custom property its fill is published under (`-border` for its border). */
+  /** Every key, in slot order, with its label, colour, and the custom property its fill is published under (`-border` for its border). */
   keys: ReadonlyMap<string, { label: string; color: ThemedColor; cssVar: string }>
   /** Each keyed node's key, by node id. */
   of: ReadonlyMap<string, string>
@@ -220,7 +220,7 @@ export function glowOf(tier: TierColoring | undefined, graph: Graph, taxonomy: T
 
 /** One value as a tier draws it. */
 export interface TierRow {
-  /** The value. */
+  /** On the tree's axis. */
   id: AxisValue
   /** Its name, through `labels`. */
   label: string
@@ -236,9 +236,9 @@ export interface TierRow {
 
 /** A tier's axis and its values, roots first in `valuesOver` order. */
 export interface TierTree {
-  /** The axis the tier reads. */
+  /** Picked in the tab. */
   axis: AxisId
-  /** Its root values, each holding its children. */
+  /** The roots. */
   rows: readonly TierRow[]
 }
 
@@ -271,6 +271,12 @@ export function tierTree(name: keyof Coloring, tier: TierColoring | undefined, g
     }
   }
   return { axis: resolved.axis, rows: resolved.order.filter(v => axis.ancestors(v).length === 0).map(rowOf) }
+}
+
+/** The tier an absent fill draws: the style axis, every sub-group split, so each leaf wears its own style colour. */
+export function styleTier(taxonomy: Taxonomy): TierColoring {
+  const axis = taxonomy.axis(taxonomy.styleAxis())!
+  return { axis: axis.id, values: Object.fromEntries(axis.valuesOver([]).filter(v => axis.children(v).length > 0).map(v => [v, 'split' as const])) }
 }
 
 /** What a click on a value's box makes its state: a leaf turns off and on, a sub-group runs on, off, split. */
