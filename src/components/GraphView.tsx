@@ -180,17 +180,9 @@ export interface GraphViewProps {
   groupCohesion?: number
   /** The host's legend (`ColorLegend`, or its own), rendered inside the pane — which sets `--gv-toolbar-height` on its root so a legend can anchor under the bar, and frames clear of it — and handed each channel's keys as drawn and the view's control over the glow's. */
   legend?: (channels: ColorChannels, control: GroupsHandle) => React.ReactNode
-  /**
-   * Where each tier's colours come from. `fill` colours each node's body —
-   * the canvas, the chips, the control rows and the hover box alike; absent,
-   * the style axis's. `ring` rings each node; `glow` glows each value's nodes
-   * as one group, and absent follows `groups`. Icon, size and physics stay on
-   * the style axis, and a new colouring repaints without relaying the
-   * layout. Controlled while defined; absent, the view keeps
-   * `defaultColoring`, else `{}`.
-   */
+  /** Where each tier's colours come from. Controlled while defined; absent, the view keeps `defaultColoring`, else `{}`. */
   coloring?: Coloring
-  /** Every change to the colouring. */
+  /** Every change to the colouring; nothing in the view changes it until the colour panel lands (issue 177). */
   onColoringChange?: (next: Coloring) => void
   /** Where the view's own colouring starts when the host does not control it. Read once. */
   defaultColoring?: Coloring
@@ -502,8 +494,6 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     () => new Map(taxonomy.filterAxes().map(d => [d.id, valuesOn(graph.nodes, d.id)])),
     [graph, taxonomy],
   )
-  // The tiers, resolved apart from the simulation: a new colouring repaints,
-  // and one rebuilt with the same content repaints nothing.
   const [coloring] = useControllable(coloringProp, onColoringChange, () => defaultColoring ?? {}, 'coloring')
   const fillTier = useStable(coloring.fill, tiersEqual)
   const fill = React.useMemo(() => fillOf(fillTier, graph, taxonomy, labels), [fillTier, graph, taxonomy, labels])

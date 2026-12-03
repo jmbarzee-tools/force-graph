@@ -111,6 +111,13 @@ describe('fillOf', () => {
     expect(fill.keys.get('blue')).toEqual({ label: 'BLUE', color: pairOf(PALETTE[0]), cssVar: '--gv-node-blue' })
     expect(fill.neutral).toBe(NEUTRAL_FILL)
   })
+
+  it('keeps each key’s custom property when another that kebab-cases alike is off', () => {
+    const langs = { nodes: ['C', 'C++', 'Ψ'].map(site => node(site, { site })), edges: [] }
+    const vars = (tier: TierColoring) => Object.fromEntries([...fillOf(tier, langs, taxonomy).keys].map(([id, k]) => [id, k.cssVar]))
+    expect(vars({ axis: 'site' })).toEqual({ C: '--gv-node-c', 'C++': '--gv-node-c-2', Ψ: '--gv-node-k3' })
+    expect(vars({ axis: 'site', values: { C: 'off' } })).toEqual({ 'C++': '--gv-node-c-2', Ψ: '--gv-node-k3' })
+  })
 })
 
 describe('ringOf', () => {
@@ -148,13 +155,14 @@ describe('glowOf', () => {
     expect(sources.map(s => [s.id, [...s.nodeIds], s.weight])).toEqual([['cool', ['c'], 0.5], [OTHER, ['w', 'n'], undefined]])
   })
 
-  it('sets two undeclared neighbouring values apart, and a declared colour wins', () => {
-    const edges: GraphEdge[] = [{ id: 'e', sourceId: 'a', targetId: 'b' }]
+  it('sets two undeclared neighbouring values apart, a declared colour wins, and an uncoloured catch-all holds no slot', () => {
     const twins = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind' }, { id: 'team', label: 'team', values: [{ id: 'x' }, { id: 'y' }, { id: 'z', color: '#123456' }] }] })
-    const sources = glowOf({ axis: 'team' }, { nodes: [node('a', { team: 'x' }), node('b', { team: 'y' }), node('c', { team: 'z' })], edges }, twins, [])
-    const [x, y, z] = sources.map(s => s.color)
+    const glow = (edges: GraphEdge[]) => glowOf({ axis: 'team' }, { nodes: [node('a', { team: 'x' }), node('b', { team: 'y' }), node('c', { team: 'z' }), node('d', {})], edges }, twins, [])
+    const [x, y, z] = glow([{ id: 'e', sourceId: 'a', targetId: 'b' }]).map(s => s.color)
     expect(x).not.toEqual(y)
     expect(z).toEqual({ light: '#123456', dark: '#123456' })
+    const beside = glow([{ id: 'e', sourceId: 'd', targetId: 'b' }])
+    expect(beside.map(s => [s.id, s.color])).toEqual([['x', PALETTE[0]], ['y', PALETTE[1]], ['z', { light: '#123456', dark: '#123456' }]])
   })
 })
 

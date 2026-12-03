@@ -380,10 +380,11 @@ the console. Everything else is optional.
   control rows that bucket the fill's axis, the band overlay and the hover
   box (the node's value beside its swatch) follow the canvas; icon, size and
   physics stay on the style axis, and a new colouring repaints without
-  relaying the layout. `coloring`, `defaultColoring` and `onColoringChange`
-  are controlled or uncontrolled as the filter is, and a colouring is plain
-  data: `JSON.stringify` writes it and `coloringFromJSON` reads it back,
-  undefined for any other shape. A tier on an axis the taxonomy does not
+  relaying the layout. `coloring` is controlled while defined, else the view
+  keeps `defaultColoring`, as the filter does; nothing in the view changes
+  it, so `onColoringChange` is not called, until the colour panel (#177)
+  lands. A colouring is plain data: `JSON.stringify` writes it and
+  `coloringFromJSON` reads it back, undefined for any other shape. A tier on an axis the taxonomy does not
   declare (`coloring-axis-unknown`) and a chip `tint` naming no key
   (`tint-undeclared`) are diagnostics; the tier draws as though absent, the
   chip neutral. A node's `ring: 'dashed'` dashes its ring, in its fill when

@@ -21,7 +21,7 @@ export interface TierColoring {
   values?: Readonly<Record<AxisValue, TierState>>
 }
 
-/** Where the nodes' colours come from. No fill: the style colours. No ring or glow: none. */
+/** Where the nodes' colours come from, tier by tier. */
 export interface Coloring {
   /** Each node's body. */
   fill?: TierColoring
@@ -61,18 +61,17 @@ export function tiersEqual(a: TierColoring | undefined, b: TierColoring | undefi
 export interface ResolvedColoring {
   /** Every key, in slot order, with its legend label, hue and glow weight. */
   keys: ReadonlyMap<string, { label: string; hue: ThemedHue; weight?: number }>
-  /** Each ringed node's keys, by node id. */
-  of: ReadonlyMap<string, readonly string[]>
+  /** Each ringed node's key, by node id. */
+  of: ReadonlyMap<string, string>
 }
-
-const NONE: readonly string[] = Object.freeze([])
 
 /** The body of a node a tier draws neutral; ringless and glowless besides. */
 export const NEUTRAL_FILL: ThemedColor = pairOf(NEUTRAL_STROKE.color)
 
-/** A tier over one graph: each value some node wears, in `valuesOver` order, and each coloured node's value. */
+/** A tier over one graph: every value in `valuesOver` order, each value some node wears, and each coloured node's value. */
 interface Tier {
   axis: AxisId
+  order: readonly AxisValue[]
   keys: ReadonlyMap<AxisValue, { label: string; color: ThemedColor; weight?: number }>
   of: ReadonlyMap<string, AxisValue>
 }
@@ -83,23 +82,22 @@ type Slots = (order: readonly AxisValue[], axis: ResolvedAxis, graph: Graph) => 
 /** Its place among the values. */
 const inOrder: Slots = order => order.map((_, i) => i)
 
-/** Its `groupSlotsOf` slot, each value's members its subtree's nodes: values whose nodes neighbour each other stand apart. */
+/** Its `groupSlotsOf` slot, each value's members its subtree's nodes: values whose nodes neighbour each other stand apart. The catch-all, last, takes none. */
 const apart: Slots = (order, axis, graph) => {
-  const members = new Map(order.map(v => [v, new Set<string>()]))
+  const values = order.filter(v => v !== OTHER)
+  const members = new Map(values.map(v => [v, new Set<string>()]))
   for (const node of graph.nodes) {
     const leaf = axis.leafOf(node)
     for (const v of [leaf, ...axis.ancestors(leaf)]) members.get(v)?.add(node.id)
   }
-  return groupSlotsOf(order.map(v => ({ id: v, nodeIds: members.get(v)!, color: axis.value(v).color?.light.fill })), graph.edges)
+  return groupSlotsOf(values.map(v => ({ id: v, nodeIds: members.get(v)!, color: axis.value(v).color?.light.fill })), graph.edges)
 }
 
 /**
  * The tier over `graph`, or undefined when absent or its axis is not the
  * taxonomy's. Each node walks its leaf's sub-groups root first: an off value
  * draws it neutral, an on one or a leaf colours it, a split one hands it to
- * the next. A value's colour is its own, else a palette slot over the whole
- * graph, so neither a filter nor a state recolours another; the catch-all
- * takes no slot and, uncoloured, draws neutral.
+ * the next.
  */
 function tierOf(tier: TierColoring | undefined, graph: Graph, taxonomy: Taxonomy, labels: AxisLabels | undefined, slots: Slots): Tier | undefined {
   const axis = tier && taxonomy.axis(tier.axis)
@@ -126,7 +124,7 @@ function tierOf(tier: TierColoring | undefined, graph: Graph, taxonomy: Taxonomy
     const { label, color, weight } = named.get(v)!
     return worn.has(v) ? [[v, { label, color: color!, weight }] as const] : []
   }))
-  return { axis: axis.id, keys, of }
+  return { axis: axis.id, order, keys, of }
 }
 
 const hueOfFill = (color: ThemedColor): ThemedHue => ({ light: color.light.fill, dark: color.dark.fill })
@@ -135,10 +133,9 @@ const hueOfFill = (color: ThemedColor): ThemedHue => ({ light: color.light.fill,
 export function ringOf(tier: TierColoring | undefined, graph: Graph, taxonomy: Taxonomy, labels?: AxisLabels): ResolvedColoring | null {
   const resolved = tierOf(tier, graph, taxonomy, labels, inOrder)
   if (!resolved) return null
-  const single = new Map([...resolved.keys.keys()].map(k => [k, Object.freeze([k])]))
   return {
     keys: new Map([...resolved.keys].map(([id, { label, color, weight }]) => [id, { label, hue: hueOfFill(color), weight }])),
-    of: new Map([...resolved.of].map(([id, v]) => [id, single.get(v)!])),
+    of: resolved.of,
   }
 }
 
@@ -163,7 +160,7 @@ export interface Fill {
 export function fillOf(tier: TierColoring | undefined, graph: Graph, taxonomy: Taxonomy, labels?: AxisLabels): Fill {
   const resolved = tierOf(tier, graph, taxonomy, labels, inOrder)
   if (resolved) {
-    const cssVar = cssVarsFor([...resolved.keys.keys()])
+    const cssVar = cssVarsFor(resolved.order)
     const keys = new Map([...resolved.keys].map(([id, { label, color }]) => [id, { label, color, cssVar: cssVar.get(id)! }]))
     return { axis: resolved.axis, keys, of: resolved.of, neutral: NEUTRAL_FILL }
   }
@@ -200,9 +197,9 @@ export function pairFor(fill: Fill, id: string, fallback: ThemedColor): ThemedCo
   return (key !== undefined && fill.keys.get(key)?.color) || fill.neutral || fallback
 }
 
-/** A node's hue: its first key's, else undefined. Allocates nothing, for the draw loop. */
+/** A node's hue: its key's, else undefined. Allocates nothing, for the draw loop. */
 export function hueFor(coloring: ResolvedColoring, id: string): ThemedHue | undefined {
-  const key = coloring.of.get(id)?.[0]
+  const key = coloring.of.get(id)
   return key === undefined ? undefined : coloring.keys.get(key)?.hue
 }
 
@@ -259,16 +256,11 @@ export interface ColorChannels {
  * when given.
  */
 export function colorChannels(fill: Fill, glow: readonly GlowSource[] | undefined, ring: ResolvedColoring | null, visibleIds: ReadonlySet<string>, theme: Theme): ColorChannels {
-  const worn = (keysOf: (id: string) => readonly string[] | undefined) => {
-    const out = new Set<string>()
-    for (const id of visibleIds) for (const key of keysOf(id) ?? NONE) out.add(key)
-    return out
-  }
-  const fillWorn = worn(id => { const key = fill.of.get(id); return key === undefined ? undefined : [key] })
-  const ringWorn = ring && worn(id => ring.of.get(id))
+  const fillWorn = new Set([...visibleIds].flatMap(id => fill.of.get(id) ?? []))
+  const ringWorn = new Set([...visibleIds].flatMap(id => ring?.of.get(id) ?? []))
   return {
     fill: [...fill.keys].map(([id, { label, color }]) => ({ id, label, color: color[theme].fill, visible: fillWorn.has(id) })),
     glow: glow?.map(({ id, label, color, nodeIds }) => ({ id, label, color: color[theme], visible: [...nodeIds].some(n => visibleIds.has(n)) })),
-    ring: ring ? [...ring.keys].map(([id, { label, hue }]) => ({ id, label, color: hue[theme], visible: ringWorn!.has(id) })) : undefined,
+    ring: ring ? [...ring.keys].map(([id, { label, hue }]) => ({ id, label, color: hue[theme], visible: ringWorn.has(id) })) : undefined,
   }
 }
