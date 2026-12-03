@@ -37,10 +37,10 @@ describe('rowLine', () => {
     expect(rowLine([label, ground, { top: 35, bottom: 60 }], [label, { top: 2, bottom: 27 }, { top: 35, bottom: 60 }])).toEqual({ height: 29, rest: 1 })
   })
 
-  it('leaves out of "+N" the chips a ground wrapped within its own height', () => {
+  it('breaks a ground that wraps at the first line, and counts its chips below it', () => {
     const wrapped = { top: 0, bottom: 60 }
     const chips = [label, { top: 2, bottom: 27 }, { top: 33, bottom: 58 }, { top: 66, bottom: 91 }]
-    expect(rowLine([label, wrapped, { top: 66, bottom: 91 }], chips)).toEqual({ height: 60, rest: 1 })
+    expect(rowLine([label, wrapped, { top: 66, bottom: 91 }], chips)).toEqual({ height: 27, rest: 2 })
   })
 })
 
