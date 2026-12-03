@@ -1,6 +1,6 @@
 import React from 'react'
 import { createRoot } from 'react-dom/client'
-import { ColorLegend, FilterBar, GraphView, createTaxonomy, initialFilter } from '@jmbarzee/force-graph'
+import { FilterBar, GraphView, createTaxonomy, initialFilter } from '@jmbarzee/force-graph'
 import type { Graph } from '@jmbarzee/force-graph'
 
 const AXES = ['Region', 'Team', 'Product', 'Language', 'Week']
@@ -46,7 +46,6 @@ const graph: Graph = {
 function App() {
   const [shown, setShown] = React.useState(false)
   const [filter, setFilter] = React.useState(() => initialFilter(taxonomy, graph))
-  const [axis, setAxis] = React.useState(AXES[0]!)
   return (
     <>
       <button onClick={() => setShown(!shown)}>{shown ? 'Hide' : 'Show'} the second bar</button>
@@ -56,15 +55,8 @@ function App() {
       <GraphView
         graph={graph}
         taxonomy={taxonomy}
-        coloring={{ fill: { axis: 'Team', values: { 'Team 1': 'off' } }, ring: { axis: 'Product' }, glow: { axis } }}
+        defaultColoring={{ fill: { axis: 'Team', values: { 'Team 1': 'off' } }, ring: { axis: 'Product' }, glow: { axis: 'Region' } }}
         strings={{ counts: (nodes, edges) => `${nodes} Knoten, ${edges} Kanten` }}
-        legend={(channels, control) => (
-          <ColorLegend channels={channels} control={control} titles={{ fill: 'Team', ring: 'Product', glow: axis }}>
-            <select value={axis} onChange={e => setAxis(e.target.value)}>
-              {AXES.map(a => <option key={a}>{a}</option>)}
-            </select>
-          </ColorLegend>
-        )}
       />
     </>
   )

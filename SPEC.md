@@ -110,10 +110,16 @@ it: translucent, blurred and capped in height, its controls alone taking the
 pointer, so zoomed content bleeds visibly under it. The bar is one row of chips
 per axis shown, each with its lock and a `×` on hover that removes it; a `+`
 adds a declared axis not shown; then the search. The host's `findings` fill a
-slot at its bottom, and the bar can flash on a host's refresh. A host's
-`legend` anchors under it, at `--gv-toolbar-height`; a `ColorLegend`
-ends above the pane's foot, its sections — fill, glow, ring — scrolling under
-the host's controls.
+slot at its bottom, and the bar can flash on a host's refresh. The colour
+panel, or a host's `legend` in its place, anchors under it at
+`--gv-toolbar-height`, at the left. The panel ends above the pane's foot: a
+tab per tier, Fill, Ring and Glow, styled as the control panel's, each an axis
+picker over a value tree that scrolls. A row is a caret on a sub-group, which
+only shows or hides its children, collapsed at first, and an empty space on
+a leaf; then a box, the value's swatch in its colour on the tier, its label,
+and its count of visible nodes, muted at 0. A leaf's box is on or off; a
+sub-group's runs on, off, split (mixed), and under a sub-group on or off a
+child's box rests. Off draws a value's nodes neutral and keeps them shown.
 
 An axis whose chips overflow its row shows the row and a count of the rest;
 the count opens it and **Less** closes it. Every axis starts closed, and which
@@ -331,10 +337,9 @@ graph: its own place, or the next slot no earlier undeclared value whose nodes
 neighbour its own holds — so touching values differ in hue while the palette
 has a slot free, and a filter recolours none. A value's `weight` (0..1) swells
 its halo and corridor, up to double; hue and brightness stay. A focused value
-— the one `emphasize` names, or the one holding a hovered or selected node —
-brightens and swells. While the glow reads a filter axis with no sub-groups,
-its legend's glow checkboxes write that axis. In the catalog the glow reads
-the programme axis, which does not filter, or the campus axis, which does.
+— the one a hovered Glow row names, or the one holding a hovered or selected
+node — brightens and swells. In the catalog the glow opens on the programme
+axis.
 
 ## Appearance
 

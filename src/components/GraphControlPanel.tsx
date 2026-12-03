@@ -11,6 +11,7 @@ import { PushPullControls } from './PushPullControls'
 import { GravityControls } from './GravityControls'
 import type { GravityHover } from './GravityControls'
 import { Slider } from './controls/Slider'
+import { TabSlot, Tabs } from './controls/Tabs'
 import { EquationSection } from './controls/EquationSection'
 import { PopProvider, FormulaValue } from './controls/PopContext'
 import { HiddenByContext } from './controls/NothingVisible'
@@ -212,27 +213,11 @@ export function GraphControlPanel({
           <PresetRow menu={presets} onPreset={onPreset} />
 
           {/* Control tabs — only one section is shown at a time. */}
-          <div className="gv-graph-control-tabs" role="tablist">
-            {CONTROL_TABS.map(t => (
-              <button
-                key={t.id}
-                role="tab"
-                aria-selected={activeTab === t.id}
-                className={`gv-graph-control-tab${activeTab === t.id ? ' active' : ''}`}
-                onClick={() => setActiveTab(t.id)}
-              >
-                {s[t.label]}
-              </button>
-            ))}
-          </div>
+          <Tabs tabs={CONTROL_TABS.map(t => ({ id: t.id, label: s[t.label] }))} active={activeTab} onSelect={setActiveTab} />
 
-          {/* All four sections are always mounted and stacked in the same grid
-              cell; only the active one is visible. The grid auto-sizes to the
-              tallest/widest tab, so the panel never resizes when switching
-              tabs — the browser computes the "max required space" for us. */}
           <div className="gv-graph-control-sections">
             {/* PUSH/PULL section */}
-            <SectionSlot active={activeTab === 'forces'}>
+            <TabSlot active={activeTab === 'forces'}>
               <PushPullControls
                 params={params}
                 resolved={resolved}
@@ -244,10 +229,10 @@ export function GraphControlPanel({
                 hoveredEdge={hoveredPullEdge}
                 onHoverEdge={handleHoverPullEdge}
               />
-            </SectionSlot>
+            </TabSlot>
 
             {/* GRAVITY section */}
-            <SectionSlot active={activeTab === 'gravity'}>
+            <TabSlot active={activeTab === 'gravity'}>
               <EquationSection
                 subtitle=""
                 equation=""
@@ -264,9 +249,9 @@ export function GraphControlPanel({
                   onHover={handleHoverGravityBucket}
                 />
               </EquationSection>
-            </SectionSlot>
+            </TabSlot>
 
-            <SectionSlot active={activeTab === 'misc'}>
+            <TabSlot active={activeTab === 'misc'}>
               <MiscControls
                 params={params}
                 nodeScale={nodeScale}
@@ -274,7 +259,7 @@ export function GraphControlPanel({
                 onNodeScaleChange={onNodeScaleChange}
                 onActiveSection={onActiveSection}
               />
-            </SectionSlot>
+            </TabSlot>
           </div>
         </div>
         </HiddenByContext.Provider>
@@ -304,19 +289,6 @@ export function PresetRow({ menu, onPreset }: { menu: PresetMenu; onPreset: (ind
           ? <option key={i} value={i} disabled title={c.reason}>{`${c.label} — ${c.reason}`}</option>
           : <option key={i} value={i}>{c.label}</option>)}
       </select>
-    </div>
-  )
-}
-
-// A stacking slot for one force section. All slots share a single grid cell
-// (see .gv-graph-control-sections), so the panel sizes to the tallest section and
-// never changes size when switching tabs. Inactive slots stay mounted but
-// hidden (visibility + pointer-events) so they still contribute to the grid's
-// max size and keep their input state.
-function SectionSlot({ active, children }: { active: boolean; children: React.ReactNode }) {
-  return (
-    <div className={`gv-graph-control-section-slot${active ? ' active' : ''}`} aria-hidden={!active}>
-      {children}
     </div>
   )
 }

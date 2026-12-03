@@ -163,7 +163,7 @@ const AXES: readonly Axis[] = [
     // campus are the defaults.
     filter: { emptyMeans: 'all' },
   },
-  { id: TERM, label: 'Term', values: [{ id: 'Autumn' }, { id: 'Spring' }, { id: 'Summer' }] },
+  { id: TERM, label: 'Term', values: [{ id: 'semester', label: 'Semesters' }, { id: 'Autumn', parent: 'semester' }, { id: 'Spring', parent: 'semester' }, { id: 'Summer' }] },
   // Declared, so the glow's hues follow the catalog's order.
   { id: PROGRAMME, label: 'Programme', values: catalog.programmes.map(p => ({ id: p.id, label: p.name })) },
 ]

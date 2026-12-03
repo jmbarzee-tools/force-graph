@@ -1,6 +1,5 @@
-/* Control primitives: Slider + Plot. */
 @layer gv {
-/* ── Control primitives: Slider + Plot ──────────────────────────────────────
+/* ── Control primitives: Slider, Plot, the tabs and the axis menu ───────────
    Slider — the one uniform range input (horizontal rows/exp/x-gutter, vertical
    y-gutter). Plot — the shared layout shell for the node plot and band plot: a
    y-axis label + vertical slider on the left gutter, the caller's <svg>, and a
@@ -111,5 +110,67 @@
   color: var(--gv-accent);
   background: color-mix(in srgb, var(--gv-accent) var(--gv-accent-tint-active), transparent);
   border-color: color-mix(in srgb, var(--gv-accent) var(--gv-accent-tint-ring), transparent);
+}
+
+/* A panel's tabs, one slot visible at a time. */
+.gv-graph-control-tabs {
+  display: flex;
+  gap: 2px;
+  margin-top: 8px;
+  border-bottom: 1px solid var(--gv-color-border);
+}
+
+.gv-graph-control-tab {
+  flex: 1;
+  padding: 5px 4px;
+  border: none;
+  background: transparent;
+  color: var(--gv-color-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: var(--gv-font-sans);
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+
+.gv-graph-control-tab:hover {
+  color: var(--gv-color-text);
+}
+
+.gv-graph-control-tab.active {
+  color: var(--gv-color-text);
+  border-bottom-color: var(--gv-color-text);
+}
+
+/* Every slot shares the grid's one cell (1 / 1), so the panel sizes to the
+   largest and never resizes on a switch; only the active one is visible. */
+.gv-graph-control-sections {
+  display: grid;
+}
+
+.gv-graph-control-section-slot {
+  grid-area: 1 / 1;
+  visibility: hidden;
+  pointer-events: none;
+  min-width: 0;
+}
+
+.gv-graph-control-section-slot.active {
+  visibility: visible;
+  pointer-events: auto;
+}
+
+/* An axis menu: a native select beside its label, centred. */
+.gv-axis-row { display: flex; justify-content: center; align-items: center; gap: 6px; }
+.gv-axis-label { font-size: 12px; color: var(--gv-color-text-muted); font-family: var(--gv-font-sans); }
+.gv-axis-select {
+  font-size: 12px;
+  font-family: var(--gv-font-sans);
+  color: var(--gv-color-text);
+  background: transparent;
+  border: 1px solid var(--gv-color-border);
+  border-radius: var(--gv-radius);
+  padding: 3px 8px;
 }
 }

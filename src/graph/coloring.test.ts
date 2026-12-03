@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { NEUTRAL_FILL, colorChannels, coloringFromJSON, fillOf, glowOf, hueFor, pairFor, ringOf, tiersEqual } from './coloring'
-import type { Coloring, TierColoring } from './coloring'
+import { NEUTRAL_FILL, coloringFromJSON, fillOf, glowOf, hueFor, nextState, pairFor, ringOf, tierTree, tiersEqual, withState } from './coloring'
+import type { Coloring, TierColoring, TierRow } from './coloring'
 import { OTHER } from './axis'
 import type { GraphEdge, GraphNode } from './model'
 import { PALETTE, pairOf } from './scheme'
@@ -179,28 +179,65 @@ describe('coloringFromJSON', () => {
   })
 })
 
-describe('colorChannels', () => {
-  const fill = fillOf({ axis: 'team' }, graph, taxonomy)
-  const sources = glowOf({ axis: 'kind' }, graph, taxonomy)
-  const ring = ringOf({ axis: 'team', values: { blue: 'off', green: 'off' } }, graph, taxonomy)
+describe('tierTree', () => {
+  /** Each row, depth first: its id, its count, its state, and its children's ids. */
+  const flat = (rows: readonly TierRow[]): unknown[] => rows.flatMap(r => [[r.id, r.count, r.state, r.children.map(c => c.id)], ...flat(r.children)])
+  const colors = (rows: readonly TierRow[]): Record<string, string> => Object.fromEntries(rows.flatMap(r => [[r.id, r.color], ...Object.entries(colors(r.children))]))
 
-  it('gives each key its label and its colour in the theme, visible while a visible node wears it', () => {
-    const channels = colorChannels(fill, sources, ring, new Set(['b', 'c']), 'dark')
-    expect(channels.fill).toEqual([
-      { id: 'blue', label: 'BLUE', color: PALETTE[0].dark, visible: true },
-      { id: 'green', label: 'GREEN', color: PALETTE[1].dark, visible: true },
-      { id: 'red', label: 'RED', color: PALETTE[2].dark, visible: false },
+  it('nests the values, counting the visible nodes on or under each, a split leaf reading as on', () => {
+    const tree = tierTree('fill', { axis: 'hue', values: { warm: 'split', red: 'split' } }, hueGraph, taxonomy, { hue: { cool: 'Cold' } }, new Set(['r', 'o', 'c', 'n']), 'dark')!
+    expect(tree.axis).toBe('hue')
+    expect(flat(tree.rows)).toEqual([
+      ['warm', 2, 'split', ['hot', 'yellow']], ['hot', 2, 'on', ['red', 'orange']], ['red', 1, 'on', []], ['orange', 1, 'on', []], ['yellow', 0, 'on', []],
+      ['cool', 1, 'on', []], [OTHER, 1, 'on', []],
     ])
-    expect(channels.glow).toEqual([
-      { id: 'service', label: 'Service', color: '#eeeeee', visible: true },
-      { id: 'queue', label: 'Queue', color: '#dddddd', visible: false },
-      { id: OTHER, label: 'Other', color: taxonomy.styleOf(OTHER).color.dark.fill, visible: false },
-    ])
-    expect(channels.ring).toEqual([{ id: 'red', label: 'RED', color: PALETTE[2].dark, visible: false }])
+    expect(tree.rows[1]!.label).toBe('Cold')
   })
 
-  it('leaves out a glow and a ring not given', () => {
-    const channels = colorChannels(fill, undefined, null, new Set(), 'light')
-    expect([channels.fill!.length, channels.glow, channels.ring]).toEqual([3, undefined, undefined])
+  it('colours each value as the canvas does in the theme, whatever its state', () => {
+    for (const theme of ['light', 'dark'] as const) {
+      const tree = tierTree('fill', { axis: 'team', values: { blue: 'off' } }, graph, taxonomy, undefined, new Set(), theme)!
+      expect(colors(tree.rows)).toEqual({ blue: PALETTE[0][theme], green: PALETTE[1][theme], red: PALETTE[2][theme], [OTHER]: NEUTRAL_FILL[theme].fill })
+    }
+    expect(colors(tierTree('fill', { axis: 'hue' }, hueGraph, taxonomy, undefined, new Set(), 'dark')!.rows)[OTHER]).toBe('#999999')
+  })
+
+  it('colours the glow by its own slots', () => {
+    const twins = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind' }, { id: 'team', label: 'team', values: [{ id: 'x' }, { id: 'y' }] }] })
+    const linked = { nodes: [node('a', { team: 'x' }), node('b', { team: 'y' })], edges: [{ id: 'e', sourceId: 'a', targetId: 'b' }] }
+    const tree = tierTree('glow', { axis: 'team' }, linked, twins, undefined, new Set(), 'dark')!
+    expect(tree.rows.map(r => r.color)).toEqual(glowOf({ axis: 'team' }, linked, twins).map(s => s.color.dark))
+  })
+
+  it('lists the catch-all only when a node lands in it', () => {
+    const tree = tierTree('ring', { axis: 'team' }, { nodes: nodes.slice(0, 3), edges: [] }, taxonomy, undefined, new Set(), 'dark')!
+    expect(tree.rows.map(r => r.id)).toEqual(['blue', 'green', 'red'])
+  })
+
+  it('is undefined when absent or on an undeclared axis', () => {
+    expect(tierTree('ring', undefined, graph, taxonomy, undefined, new Set(), 'dark')).toBeUndefined()
+    expect(tierTree('fill', { axis: 'nowhere' }, graph, taxonomy, undefined, new Set(), 'dark')).toBeUndefined()
+  })
+})
+
+describe('nextState', () => {
+  it('turns a leaf off and on, and runs a sub-group on, off, split', () => {
+    const cases = [['on', false, 'off'], ['off', false, 'on'], ['split', false, 'off'], ['on', true, 'off'], ['off', true, 'split'], ['split', true, 'on']] as const
+    for (const [state, isGroup, next] of cases) expect([state, isGroup, nextState(state, isGroup)]).toEqual([state, isGroup, next])
+  })
+})
+
+describe('withState', () => {
+  const coloring: Coloring = { fill: { axis: 'team' }, ring: { axis: 'hue', values: { warm: 'split' } } }
+
+  it('lists a value off or split, and unlists one turned on, leaving the other tiers', () => {
+    const off = withState(coloring, 'fill', 'red', 'off')
+    expect(off).toEqual({ fill: { axis: 'team', values: { red: 'off' } }, ring: coloring.ring })
+    expect(withState(off, 'fill', 'red', 'on')).toEqual(coloring)
+    expect(withState(coloring, 'ring', 'hot', 'split').ring).toEqual({ axis: 'hue', values: { warm: 'split', hot: 'split' } })
+  })
+
+  it('drops values with the last key', () => {
+    expect(withState(coloring, 'ring', 'warm', 'on').ring).toEqual({ axis: 'hue' })
   })
 })

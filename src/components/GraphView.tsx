@@ -5,18 +5,19 @@ import React from 'react'
 import './GraphView.css'
 import { intensityAt, nodesById, isContainment, peakOf, seriesOf, unitWeight, windowOf, withContainmentEdges } from '../graph/model'
 import type { Graph, GraphEdge, GraphNode } from '../graph/model'
-import type { AxisChosen, FilterState, AxisLocks } from '../filter/types'
-import { changedAxes, initialFilter, filterStatesEqual, hiddenMatchesOf, isEmptyChosen, listEqual, locksEqual, reseedFilter, chosenOn, selects, setsEqual, withChosen } from '../filter/types'
+import type { FilterState, AxisLocks } from '../filter/types'
+import { changedAxes, initialFilter, filterStatesEqual, hiddenMatchesOf, listEqual, locksEqual, reseedFilter, setsEqual } from '../filter/types'
 import { reconcileFilter } from '../filter/reconcile'
-import { toggleValue } from '../filter/toggle'
 import { NO_OVERRIDES } from '../filter/linked'
 import type { LinkedViewState } from '../filter/linked'
 import type { ForceParams, SimNode, Simulation } from '../graph/simulation'
 import { bandOverlay, resolvePhysics } from '../graph/forces'
 import { countsOn, valuesOn } from '../graph/axis'
 import type { AxisId, AxisLabels, AxisValue } from '../graph/axis'
-import { colorChannels, fillOf, glowOf, ringOf, tiersEqual } from '../graph/coloring'
-import type { ColorChannels, Coloring } from '../graph/coloring'
+import { fillOf, glowOf, ringOf, styleTier, tierTree, tiersEqual } from '../graph/coloring'
+import type { Coloring, TierColoring } from '../graph/coloring'
+import { ColorPanel } from './ColorPanel'
+import type { ColorPanelProps } from './ColorPanel'
 import { FillContext, useFill } from './graph-view/useFill'
 import type { PresentSets } from './graph-view/present'
 import { presentSetsOf } from './graph-view/present'
@@ -86,19 +87,6 @@ export interface NodeAction {
   onSelect: (node: GraphNode) => void
 }
 
-/**
- * What `legend` may ask of the view about the glow's keys, through the filter
- * axis they are values of when this view shows it.
- */
-export interface GroupsHandle {
-  /** Whether the filter shows this key; always, with no entry. */
-  shown(id: string): boolean
-  /** Show or hide this key, as the bar writes an axis: `onFilterChange` names the entry touched. Absent when the filter is read-only, or with no entry. */
-  toggle?(id: string): void
-  /** Emphasise one key (a legend row under the pointer), or none; the view glows it stronger. */
-  emphasize(id: string | null): void
-}
-
 /** Which parts of the pane's own chrome are offered; every part is on by default. */
 export interface GraphViewChrome {
   /** The search control in the bar. */
@@ -113,6 +101,8 @@ export interface GraphViewChrome {
   shortcuts?: boolean
   /** The control panel (the forces, the node scale). */
   controls?: boolean
+  /** The colour panel. */
+  coloring?: boolean
   /** The Auto / Light / Dark button, whatever `transport` says. */
   themeToggle?: boolean
   /** The "dependencies / dependents" line in the hover box. */
@@ -174,11 +164,11 @@ export interface GraphViewProps {
   findings?: React.ReactNode
   /** A multiplier on the stiffness of every edge whose two ends share a glow value, so its nodes drift together. Default 1, off. */
   glowCohesion?: number
-  /** The host's legend (`ColorLegend`, or its own), rendered inside the pane — which sets `--gv-toolbar-height` on its root so a legend can anchor under the bar, and frames clear of it — and handed each channel's keys as drawn and the view's control over the glow's. */
-  legend?: (channels: ColorChannels, control: GroupsHandle) => React.ReactNode
+  /** The host's colour panel in place of the view's, rendered inside the pane — which sets `--gv-toolbar-height` on its root so a panel can anchor under the bar, and frames clear of it — and handed what the view's takes. */
+  legend?: (panel: ColorPanelProps) => React.ReactNode
   /** Where each tier's colours come from. Controlled while defined; absent, the view keeps `defaultColoring`, else `{}`. */
   coloring?: Coloring
-  /** Every change to the colouring; nothing in the view changes it until the colour panel lands (issue 177). */
+  /** Every change to the colouring. */
   onColoringChange?: (next: Coloring) => void
   /** Where the view's own colouring starts when the host does not control it. Read once. */
   defaultColoring?: Coloring
@@ -471,6 +461,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     directionLine: chrome?.directionLine ?? true,
     activateZoom: chrome?.activateZoom ?? true,
     controls: chrome?.controls ?? true,
+    coloring: chrome?.coloring ?? true,
     themeToggle: chrome?.themeToggle ?? true,
     scrubber: chrome?.scrubber ?? true,
   }
@@ -488,7 +479,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     () => new Map(taxonomy.filterAxes().map(d => [d.id, valuesOn(graph.nodes, d.id)])),
     [graph, taxonomy],
   )
-  const [coloring] = useControllable(coloringProp, onColoringChange, () => defaultColoring ?? {}, 'coloring')
+  const [coloring, setColoring] = useControllable(coloringProp, onColoringChange, () => defaultColoring ?? {}, 'coloring')
   const fillTier = useStable(coloring.fill, tiersEqual)
   const fill = React.useMemo(() => fillOf(fillTier, graph, taxonomy, labels), [fillTier, graph, taxonomy, labels])
   const glowTier = useStable(coloring.glow, tiersEqual)
@@ -787,36 +778,26 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
 
   const hiddenBy = React.useMemo(() => hiddenByOf(graph.nodes, filter, NO_GROUPS), [graph, filter])
 
-  // The glow as drawn: each source the filter shows, restricted to the visible
-  // set, the one its control emphasises glowing stronger. Drives the canvas
-  // glow and the host's legend.
+  // The glow as drawn: each source restricted to the visible set, the one the
+  // colour panel emphasises glowing stronger.
   const [emphasizedGlow, setEmphasizedGlow] = React.useState<string | null>(null)
-  const glowAxis = glowTier && taxonomy.axis(glowTier.axis)
-  const glowEntry = glowAxis && filterAxes.some(d => d.id === glowAxis.id) && !glowAxis.valuesOver([]).some(v => glowAxis.children(v).length > 0) ? glowAxis.id : undefined
-  const groupsHandle = React.useMemo<GroupsHandle>(() => {
-    if (glowEntry === undefined) return { shown: () => true, emphasize: setEmphasizedGlow }
-    const chosen = chosenOn(filter, glowEntry)
-    // An `emptyMeans: 'all'` axis with nothing chosen shows every value.
-    const showsEvery = (s: AxisChosen) => isEmptyChosen(s) && taxonomy.axisFor(glowEntry)?.emptyMeans === 'all'
+  const activeGlows = React.useMemo(() => activeGlowsOf(glow, visibleIds, theme, emphasizedGlow), [glow, visibleIds, theme, emphasizedGlow])
+
+  // What the colour panel, the view's or the host's, is handed: each tier's
+  // value tree while one is shown; a fill absent or on an undeclared axis
+  // shows `styleTier`.
+  const coloringWritable = coloringProp === undefined || onColoringChange !== undefined
+  const showsPanel = legend !== undefined || show.coloring
+  const panel = React.useMemo<ColorPanelProps | undefined>(() => {
+    if (!showsPanel) return undefined
+    const tree = (name: keyof Coloring, tier: TierColoring | undefined) => tierTree(name, tier, graph, taxonomy, labels, visibleIds, theme)
     return {
-      shown: id => showsEvery(chosen) || selects(chosen, id),
-      toggle: filterWritable ? id => {
-        const f = filterRef.current
-        const next = showsEvery(chosenOn(f, glowEntry)) ? withChosen(f, glowEntry, { except: new Set([id]) }) : toggleValue(f, glowEntry, id)
-        userWriteFilter(next, [glowEntry])
-      } : undefined,
+      coloring,
+      onColoringChange: coloringWritable ? setColoring : undefined,
+      trees: { fill: tree('fill', fillTier) ?? tree('fill', styleTier(taxonomy))!, ring: tree('ring', ringTier), glow: tree('glow', glowTier) },
       emphasize: setEmphasizedGlow,
     }
-  }, [glowEntry, filter, taxonomy, filterWritable, userWriteFilter, filterRef])
-  const activeGlows = React.useMemo(() => activeGlowsOf(glow, visibleIds, groupsHandle.shown, theme, emphasizedGlow), [glow, visibleIds, groupsHandle, theme, emphasizedGlow])
-
-  // Each channel's keys as drawn, for the host's legend: the glow's while it follows a tier.
-  const hasLegend = legend !== undefined
-  const glowing = glowAxis !== undefined
-  const channels = React.useMemo(
-    () => (hasLegend ? colorChannels(fill, glowing ? glow : undefined, ring, visibleIds, theme) : undefined),
-    [hasLegend, fill, glowing, glow, ring, visibleIds, theme],
-  )
+  }, [showsPanel, coloring, coloringWritable, setColoring, fillTier, ringTier, glowTier, graph, taxonomy, labels, visibleIds, theme])
 
   // Canvas glow set: the active glows with the one under the hovered/selected
   // node strengthened, so one surfaces from many faint ones as the pointer
@@ -1343,8 +1324,8 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
         onPreset={choosePreset}
       />}
 
-      {/* The host's legend (top-left), handed each channel's keys as drawn. */}
-      {channels && legend?.(channels, groupsHandle)}
+      {/* The colour panel (top-left): the host's in place of the view's. */}
+      {panel && (legend ? legend(panel) : <ColorPanel {...panel} />)}
 
       {/* Shortcuts panel */}
       {show.shortcuts && shortcutsOpen && (
