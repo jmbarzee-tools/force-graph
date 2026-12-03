@@ -461,6 +461,14 @@
   color: var(--gv-accent);
 }
 
+/* A sub-group with all its leaves chosen: filled, so it reads on against its
+   ground even with no tint. */
+.gv-chip-subgroup > .gv-chip.active:first-child[aria-pressed='true'] {
+  border-color: var(--gv-chip-tint, var(--gv-color-text-muted));
+  color: var(--gv-chip-tint, var(--gv-color-text));
+  background: color-mix(in srgb, var(--gv-chip-tint, var(--gv-color-text-muted)) 28%, var(--gv-color-surface));
+}
+
 /* A sub-group with some of its leaves shown, not all. */
 .gv-chip[aria-pressed='mixed'],
 .gv-tag[aria-pressed='mixed'] {

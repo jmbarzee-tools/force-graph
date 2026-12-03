@@ -214,11 +214,15 @@ function ChipRow({ className, open, onOpenChange, children }: {
   // change widths, and again whenever the pane's width moves the wrap.
   const measure = React.useCallback(() => {
     const row = ref.current!
-    // The chips themselves, not a sub-group's wrapper, so "+N" counts chips.
-    const next = firstLine([...row.querySelectorAll(':scope > :not(.gv-chip-subgroup), .gv-chip-subgroup > :not(.gv-chip-subgroup)')].map(item => {
+    const at = (items: Iterable<Element>) => [...items].map(item => {
       const { offsetTop, offsetHeight } = item as HTMLElement
       return { top: offsetTop - row.offsetTop, bottom: offsetTop - row.offsetTop + offsetHeight }
-    }))
+    })
+    // The line's height takes a sub-group's whole ground; "+N" counts the chips themselves.
+    const next = {
+      height: firstLine(at(row.children)).height,
+      rest: firstLine(at(row.querySelectorAll(':scope > :not(.gv-chip-subgroup), .gv-chip-subgroup > :not(.gv-chip-subgroup)'))).rest,
+    }
     setLine(prev => (prev.height === next.height && prev.rest === next.rest ? prev : next))
   }, [])
   React.useLayoutEffect(measure)
