@@ -21,7 +21,7 @@ describe('keyVars', () => {
     ],
   })
   const graph = { nodes: [{ id: 'a', name: 'a', values: { kind: 'red', team: 'red' } }, { id: 'b', name: 'b', values: { kind: 'red', team: 'blueTeam' } }], edges: [] }
-  const fill = fillOf({ by: 'axis', axis: 'team' }, graph, taxonomy)
+  const fill = fillOf({ axis: 'team' }, graph, taxonomy)
 
   it('publishes each key’s fill and border under its name, in either theme', () => {
     expect(keyVars(fill, 'dark')).toEqual({
@@ -33,7 +33,7 @@ describe('keyVars', () => {
 
   it('numbers keys that kebab-case alike, and one that kebab-cases to nothing', () => {
     const langs = { nodes: ['C', 'C++', 'C#', 'Ψ'].map(lang => ({ id: lang, name: lang, values: { kind: 'red', team: lang } })), edges: [] }
-    const named = fillOf({ by: 'axis', axis: 'team' }, langs, taxonomy)
+    const named = fillOf({ axis: 'team' }, langs, taxonomy)
     expect([...named.keys.values()].map(k => k.cssVar)).toEqual(['--gv-node-c', '--gv-node-c-2', '--gv-node-c-3', '--gv-node-k4'])
     expect(keyVars(named, 'light')).toMatchObject({ '--gv-node-c': PALETTE[0].light, '--gv-node-c-2': PALETTE[1].light, '--gv-node-c-3': PALETTE[2].light, '--gv-node-k4': PALETTE[3].light })
   })

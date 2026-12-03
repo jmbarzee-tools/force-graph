@@ -28,7 +28,7 @@ describe('firstLine', () => {
 
 describe('tintOf', () => {
   const taxonomy = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind', values: [{ id: 'svc', label: 'Service' }] }, { id: 'team', label: 'team', filter: { emptyMeans: 'all' } }, { id: 'site', label: 'site', filter: { emptyMeans: 'all' } }] })
-  const fill = fillOf({ by: 'axis', axis: 'team' }, { nodes: [{ id: 'a', name: 'a', values: { team: 'red', site: 'x' } }], edges: [] }, taxonomy)
+  const fill = fillOf({ axis: 'team' }, { nodes: [{ id: 'a', name: 'a', values: { team: 'red', site: 'x' } }], edges: [] }, taxonomy)
   const chip = (values: string[], tint?: string) => ({ id: values.join(), label: values.join(), values, tint })
 
   it('wears a named key, else the one value of a chip on the fill’s axis, else nothing', () => {
@@ -102,7 +102,7 @@ describe('FilterBar', () => {
   const slash = () => act(async () => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true })) })
 
   it('tints each chip with its own key where two keys kebab-case alike', async () => {
-    const langs = fillOf({ by: 'axis', axis: 'team' }, { nodes: ['C', 'C++'].map(team => ({ id: team, name: team, values: { team } })), edges: [] }, taxonomy)
+    const langs = fillOf({ axis: 'team' }, { nodes: ['C', 'C++'].map(team => ({ id: team, name: team, values: { team } })), edges: [] }, taxonomy)
     const host = document.createElement('div')
     await act(async () => {
       createRoot(host).render(React.createElement(FillContext.Provider, { value: langs },

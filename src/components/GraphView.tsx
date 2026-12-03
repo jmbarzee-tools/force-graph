@@ -15,8 +15,8 @@ import type { ForceParams, SimNode, Simulation } from '../graph/simulation'
 import { bandOverlay, resolvePhysics } from '../graph/forces'
 import { countsOn, mappingKey, valuesOn } from '../graph/axis'
 import type { AxisId, AxisLabels, AxisMapping, AxisValue } from '../graph/axis'
-import { colorChannels, coloringsEqual, fillOf, glowOf, resolveColoring } from '../graph/coloring'
-import type { ColorChannels, Coloring, SetColoring } from '../graph/coloring'
+import { colorChannels, fillOf, glowOf, ringOf, tiersEqual } from '../graph/coloring'
+import type { ColorChannels, Coloring } from '../graph/coloring'
 import { FillContext, useFill } from './graph-view/useFill'
 import { bucketsFill } from './controls/bucketColor'
 import type { PresentSets } from './graph-view/present'
@@ -68,7 +68,7 @@ import type { FocusRequest } from './graph-view/focus'
 export type { FocusRequest } from './graph-view/focus'
 import { useIsomorphicLayoutEffect } from './graph-view/useIsomorphicLayoutEffect'
 import { useHoverGrace } from './graph-view/useHoverGrace'
-import { validateGraph, dropInvalid, tintDiagnostics } from '../graph/validate'
+import { coloringDiagnostics, validateGraph, dropInvalid, tintDiagnostics } from '../graph/validate'
 import type { GraphDiagnostic } from '../graph/validate'
 
 /** A node's position in the layout, in world units. */
@@ -174,21 +174,26 @@ export interface GraphViewProps {
   counts?: ReadonlyMap<AxisId, ReadonlyMap<AxisValue, number>> | 'faceted'
   /** The host's findings bars, rendered under the filter chips. */
   findings?: React.ReactNode
-  /** Groups over the whole graph, derived from the data or listed: what the `GROUPS` filter and cohesion read, and the glow unless `coloring.glow` says otherwise. The view settles membership once per graph and groups, then restricts each to the visible set and colours it. */
+  /** Groups over the whole graph, derived from the data or listed: what the `GROUPS` filter and cohesion read, and the glow while the colouring has none. The view settles membership once per graph and groups, then restricts each to the visible set and colours it. */
   groups?: Groups
   /** A multiplier on the stiffness of every edge whose two ends share a visible group, so members drift together. Default 1, off. */
   groupCohesion?: number
   /** The host's legend (`ColorLegend`, or its own), rendered inside the pane — which sets `--gv-toolbar-height` on its root so a legend can anchor under the bar, and frames clear of it — and handed each channel's keys as drawn and the view's control over the glow's. */
   legend?: (channels: ColorChannels, control: GroupsHandle) => React.ReactNode
   /**
-   * Where the nodes' colours come from. `fill` colours each node's body by
-   * its key — the canvas, the chips, the control rows and the hover box
-   * alike; absent, the style axis's. Icon, size and physics stay on the style
-   * axis, and a new colouring repaints without relaying the layout. `glow`
-   * glows each key's nodes as one group; absent, it follows `groups`.
-   * `ring` rings each keyed node in its key's colour.
+   * Where each tier's colours come from. `fill` colours each node's body —
+   * the canvas, the chips, the control rows and the hover box alike; absent,
+   * the style axis's. `ring` rings each node; `glow` glows each value's nodes
+   * as one group, and absent follows `groups`. Icon, size and physics stay on
+   * the style axis, and a new colouring repaints without relaying the
+   * layout. Controlled while defined; absent, the view keeps
+   * `defaultColoring`, else `{}`.
    */
-  coloring?: { fill?: Coloring; glow?: SetColoring; ring?: Coloring }
+  coloring?: Coloring
+  /** Every change to the colouring. */
+  onColoringChange?: (next: Coloring) => void
+  /** Where the view's own colouring starts when the host does not control it. Read once. */
+  defaultColoring?: Coloring
   /** Edges to mark, by id, with a dashed band behind their stroke; a graduated edge is marked when the edge it stands for is. */
   markedEdges?: ReadonlySet<string>
   /** The host's action for a node, offered in the hover box: one for every node, or the host's answer per node (null for none). */
@@ -378,7 +383,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   groups,
   groupCohesion = 1,
   legend,
-  coloring,
+  coloring: coloringProp, onColoringChange, defaultColoring,
   markedEdges,
   nodeAction,
   chrome,
@@ -497,13 +502,15 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     () => new Map(taxonomy.filterAxes().map(d => [d.id, valuesOn(graph.nodes, d.id)])),
     [graph, taxonomy],
   )
-  // The fill, resolved apart from the simulation: a new colouring repaints.
-  const fillColoring = useStable(coloring?.fill, coloringsEqual)
-  const fill = React.useMemo(() => fillOf(fillColoring, graph, taxonomy, labels), [fillColoring, graph, taxonomy, labels])
-  const glowColoring = useStable(coloring?.glow, coloringsEqual)
-  const glow = React.useMemo(() => glowOf(glowColoring, graph, taxonomy, groups ?? NO_GROUPS, labels), [glowColoring, graph, taxonomy, groups, labels])
-  const ringColoring = useStable(coloring?.ring, coloringsEqual)
-  const ring = React.useMemo(() => (ringColoring ? resolveColoring(ringColoring, graph, taxonomy, NO_GROUPS, labels) : null), [ringColoring, graph, taxonomy, labels])
+  // The tiers, resolved apart from the simulation: a new colouring repaints,
+  // and one rebuilt with the same content repaints nothing.
+  const [coloring] = useControllable(coloringProp, onColoringChange, () => defaultColoring ?? {}, 'coloring')
+  const fillTier = useStable(coloring.fill, tiersEqual)
+  const fill = React.useMemo(() => fillOf(fillTier, graph, taxonomy, labels), [fillTier, graph, taxonomy, labels])
+  const glowTier = useStable(coloring.glow, tiersEqual)
+  const glow = React.useMemo(() => glowOf(glowTier, graph, taxonomy, groups ?? NO_GROUPS, labels), [glowTier, graph, taxonomy, groups, labels])
+  const ringTier = useStable(coloring.ring, tiersEqual)
+  const ring = React.useMemo(() => ringOf(ringTier, graph, taxonomy, labels), [ringTier, graph, taxonomy, labels])
   const graphIndex = React.useMemo(() => nodesById(graph.nodes), [graph])
   // Every edge by id: the host's own, and the containment edges derived from `parentId`.
   const edgeIndex = React.useMemo(() => new Map(graph.edges.map(e => [e.id, e])), [graph])
@@ -747,9 +754,10 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   const [defaultUnheld] = React.useState(() => unheldBy(defaultSelectedIds, hostIndex))
   const unheld = useStable(controlledSelection ? unheldBy(rawSelected, hostIndex) : defaultUnheld, setsEqual)
   const diagnostics = React.useMemo(() => {
-    const added = [...groupDiagnostics, ...fill.diagnostics, ...glow.diagnostics, ...(ring?.diagnostics ?? []), ...tintDiagnostics(taxonomy, valuesByAxis, fill), ...frame.diagnostics, ...[...unheld].map(selectedMissing)]
+    const tiers = coloringDiagnostics({ fill: fillTier, ring: ringTier, glow: glowTier }, taxonomy)
+    const added = [...groupDiagnostics, ...tiers, ...tintDiagnostics(taxonomy, valuesByAxis, fill), ...frame.diagnostics, ...[...unheld].map(selectedMissing)]
     return added.length ? [...graphDiagnostics, ...added] : graphDiagnostics
-  }, [graphDiagnostics, groupDiagnostics, fill, glow, ring, taxonomy, valuesByAxis, frame, unheld])
+  }, [graphDiagnostics, groupDiagnostics, fillTier, ringTier, glowTier, fill, taxonomy, valuesByAxis, frame, unheld])
   const selectedRef = useLatest(selected)
   const onSelectionChangeRef = useLatest(onSelectionChange)
   // Read through refs so the callback never goes stale: the physics loop
@@ -799,8 +807,9 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   // set, the one its control emphasises glowing stronger. Drives the canvas
   // glow and the host's legend.
   const [emphasizedGroup, setEmphasizedGroup] = React.useState<string | null>(null)
-  const glowEntry = !glowColoring || glowColoring.by === 'groups' ? GROUPS
-    : glowColoring.by === 'axis' && filterAxes.some(d => d.id === glowColoring.axis) ? glowColoring.axis : undefined
+  const glowAxis = glowTier && taxonomy.axis(glowTier.axis)
+  const glowEntry = !glowAxis ? GROUPS
+    : filterAxes.some(d => d.id === glowAxis.id) && !glowAxis.valuesOver([]).some(v => glowAxis.children(v).length > 0) ? glowAxis.id : undefined
   const groupsHandle = React.useMemo<GroupsHandle>(() => {
     if (glowEntry === undefined) return { shown: () => true, emphasize: setEmphasizedGroup }
     const chosen = chosenOn(filter, glowEntry)
@@ -816,13 +825,14 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
       emphasize: setEmphasizedGroup,
     }
   }, [glowEntry, filter, taxonomy, filterWritable, userWriteFilter, filterRef])
-  const activeGroups = React.useMemo(() => activeGroupsOf(glow.sources, visibleIds, groupsHandle.shown, theme, emphasizedGroup), [glow, visibleIds, groupsHandle, theme, emphasizedGroup])
+  const activeGroups = React.useMemo(() => activeGroupsOf(glow, visibleIds, groupsHandle.shown, theme, emphasizedGroup), [glow, visibleIds, groupsHandle, theme, emphasizedGroup])
 
-  // Each channel's keys as drawn, for the host's legend: the glow's while it follows a colouring or groups.
+  // Each channel's keys as drawn, for the host's legend: the glow's while it follows a tier or groups.
   const hasLegend = legend !== undefined
+  const glowing = glowAxis !== undefined || groups !== undefined
   const channels = React.useMemo(
-    () => (hasLegend ? colorChannels(fill, glowColoring || groups ? glow.sources : undefined, ring, visibleIds, theme) : undefined),
-    [hasLegend, fill, glowColoring, groups, glow, ring, visibleIds, theme],
+    () => (hasLegend ? colorChannels(fill, glowing ? glow : undefined, ring, visibleIds, theme) : undefined),
+    [hasLegend, fill, glowing, glow, ring, visibleIds, theme],
   )
 
   // Canvas glow set: the active groups with the group under the hovered/selected
