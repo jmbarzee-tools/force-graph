@@ -41,6 +41,7 @@
   flex: 1 1 auto;
   display: flex;
   flex-wrap: wrap;
+  align-items: baseline;
   gap: 6px;
   min-width: 0;
 }
@@ -202,6 +203,7 @@
   flex: 1 1 auto;
   display: flex;
   flex-wrap: wrap;
+  align-items: baseline;
   gap: 6px;
   min-width: 0;
 }
@@ -216,6 +218,13 @@
   padding: 2px;
   border-radius: calc(var(--gv-radius) + 2px);
   background: color-mix(in srgb, var(--gv-color-border) 45%, transparent);
+}
+
+/* A first sub-group too wide to sit whole beside the axis name wraps within
+   its ground on the name's line, its basis the room the bar measured there. */
+.gv-chip-subgroup[data-breaks] {
+  box-sizing: border-box;
+  min-width: min-content;
 }
 
 .gv-chip {
@@ -444,7 +453,6 @@
   letter-spacing: 0.04em;
   text-transform: uppercase;
   padding: 3px 4px 3px 2px;
-  align-self: center;
   user-select: none;
 }
 

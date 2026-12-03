@@ -186,9 +186,11 @@ export function firstLine(items: readonly { top: number; bottom: number }[]): nu
   return onIt.length ? Math.max(...onIt.map(i => i.bottom)) : 0
 }
 
-/** A row's first line, by its top-level items (a sub-group's whole ground), and how many of its chips lie below it. */
-export function rowLine(items: readonly { top: number; bottom: number }[], chips: readonly { top: number }[]): { height: number; rest: number } {
-  const height = firstLine(items)
+/** A row's first line of chips, down to the foot of any ground that ends before the next line starts, and how many of its chips lie below it. */
+export function rowLine(items: readonly { top: number; bottom: number }[], chips: readonly { top: number; bottom: number }[]): { height: number; rest: number } {
+  const line = firstLine(chips)
+  const next = Math.min(...chips.filter(c => c.top >= line).map(c => c.top))
+  const height = Math.max(line, ...items.filter(i => i.bottom <= next).map(i => i.bottom))
   return { height, rest: chips.filter(c => c.top >= height).length }
 }
 
@@ -219,6 +221,16 @@ function ChipRow({ className, open, onOpenChange, children }: {
   // change widths, and again whenever the pane's width moves the wrap.
   const measure = React.useCallback(() => {
     const row = ref.current!
+    const ground = row.querySelector<HTMLElement>(':scope > .gv-header-axis-label + .gv-chip-subgroup')
+    if (ground) {
+      delete ground.dataset.breaks
+      ground.style.flexBasis = ''
+      const label = ground.previousElementSibling as HTMLElement
+      if (ground.offsetTop > label.offsetTop + label.offsetHeight) {
+        ground.dataset.breaks = ''
+        ground.style.flexBasis = `${row.offsetLeft + row.offsetWidth - label.offsetLeft - label.offsetWidth - parseFloat(getComputedStyle(row).columnGap)}px`
+      }
+    }
     const at = (items: Iterable<Element>) => [...items].map(item => {
       const { offsetTop, offsetHeight } = item as HTMLElement
       return { top: offsetTop - row.offsetTop, bottom: offsetTop - row.offsetTop + offsetHeight }

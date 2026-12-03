@@ -58,7 +58,7 @@ function App() {
       <GraphView
         graph={graph}
         taxonomy={taxonomy}
-        defaultColoring={{ fill: { axis: 'Team', values: { 'Team 1': 'off' } }, ring: { axis: 'Product' }, glow: { axis: 'Region' } }}
+        defaultColoring={{ fill: { axis: 'Team' }, ring: { axis: 'Product' }, glow: { axis: 'Region' } }}
         strings={{ counts: (nodes, edges) => `${nodes} Knoten, ${edges} Kanten` }}
       />
     </>

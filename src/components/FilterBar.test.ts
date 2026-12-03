@@ -37,10 +37,15 @@ describe('rowLine', () => {
     expect(rowLine([label, ground, { top: 35, bottom: 60 }], [label, { top: 2, bottom: 27 }, { top: 35, bottom: 60 }])).toEqual({ height: 29, rest: 1 })
   })
 
-  it('leaves out of "+N" the chips a ground wrapped within its own height', () => {
+  it('breaks a ground that wraps at the first line, and counts its chips below it', () => {
     const wrapped = { top: 0, bottom: 60 }
     const chips = [label, { top: 2, bottom: 27 }, { top: 33, bottom: 58 }, { top: 66, bottom: 91 }]
-    expect(rowLine([label, wrapped, { top: 66, bottom: 91 }], chips)).toEqual({ height: 60, rest: 1 })
+    expect(rowLine([label, wrapped, { top: 66, bottom: 91 }], chips)).toEqual({ height: 27, rest: 2 })
+  })
+
+  it('keeps whole a ground beside one that wraps', () => {
+    const chips = [label, { top: 2, bottom: 27 }, { top: 33, bottom: 58 }, { top: 2, bottom: 27 }]
+    expect(rowLine([label, { top: 0, bottom: 60 }, { top: 0, bottom: 29 }], chips)).toEqual({ height: 29, rest: 1 })
   })
 })
 
@@ -248,6 +253,36 @@ describe('FilterBar', () => {
       const none = await bar(new Map([['team', { except: new Set(['amber', 'red']) }]]))
       await act(async () => { none.chip('Warm').click() })
       expect(none.changes[0]!.get('team')).toEqual({ except: new Set() })
+    })
+
+    it('breaks on the name\'s line, across the room left there, only while it would wrap below the name', async () => {
+      // A 400 px row with a 6 px gap and a 50 px name; the ground drops to the second line while it wraps.
+      let wraps = true
+      const box = (e: HTMLElement) => e.classList.contains('gv-chip-row') ? { left: 0, width: 400, top: 0, height: 60 }
+        : e.classList.contains('gv-header-axis-label') ? { left: 0, width: 50, top: 4, height: 17 }
+        : e.classList.contains('gv-chip-subgroup') ? { left: 0, width: 300, top: wraps && !('breaks' in e.dataset) ? 31 : 0, height: 29 }
+        : { left: 0, width: 0, top: 0, height: 0 }
+      const keys = { offsetLeft: 'left', offsetWidth: 'width', offsetTop: 'top', offsetHeight: 'height' } as const
+      const saved = Object.keys(keys).map(k => [k, Object.getOwnPropertyDescriptor(HTMLElement.prototype, k)!] as const)
+      for (const [k, at] of Object.entries(keys)) Object.defineProperty(HTMLElement.prototype, k, { configurable: true, get() { return box(this)[at] } })
+      const style = document.head.appendChild(document.createElement('style'))
+      style.textContent = '.gv-chip-row { column-gap: 6px }'
+      try {
+        const host = document.body.appendChild(document.createElement('div'))
+        const root = createRoot(host)
+        const render = () => act(async () => {
+          root.render(React.createElement(FilterBar, { taxonomy: nested, axes: ['team'], available: leaves, filter: new Map(), onFilterChange: () => {} }))
+        })
+        await render()
+        const ground = host.querySelector<HTMLElement>('.gv-chip-subgroup')!
+        expect([ground.dataset.breaks, ground.style.flexBasis]).toEqual(['', '344px'])
+        wraps = false
+        await render()
+        expect([ground.dataset.breaks, ground.style.flexBasis]).toEqual([undefined, ''])
+      } finally {
+        style.remove()
+        for (const [k, d] of saved) Object.defineProperty(HTMLElement.prototype, k, d)
+      }
     })
 
     it('badges the sum over its leaves', async () => {
