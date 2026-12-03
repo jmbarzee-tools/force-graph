@@ -1,6 +1,6 @@
 import React from 'react'
 import './ColorPanel.css'
-import { nextState, withState } from '../graph/coloring'
+import { nextState, styleTier, withState } from '../graph/coloring'
 import type { Coloring, TierRow, TierState, TierTree } from '../graph/coloring'
 import type { AxisValue } from '../graph/axis'
 import { TabSlot, Tabs } from './controls/Tabs'
@@ -64,7 +64,7 @@ function TierTab({ name, coloring, onColoringChange: write, trees, emphasize }: 
   const tree = trees[name]
   const pick = (axis: string) => {
     const { [name]: _, ...rest } = coloring
-    write!(axis ? { ...rest, [name]: { axis } } : rest)
+    write!(axis ? { ...rest, [name]: axis === taxonomy.styleAxis() ? styleTier(taxonomy) : { axis } } : rest)
   }
   const toggle = (row: TierRow) => {
     // A tree the view fell back to (no fill, or one on an undeclared axis) is written as the tier it shows.

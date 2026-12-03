@@ -236,7 +236,7 @@ export interface TierRow {
 
 /** A tier's axis and its values, roots first in `valuesOver` order. */
 export interface TierTree {
-  /** Picked in the tab. */
+  /** The axis the tier reads; the style axis when the view fell back to it. */
   axis: AxisId
   /** The roots. */
   rows: readonly TierRow[]

@@ -376,21 +376,36 @@ describe('the colour panel', () => {
     const color = (c: string) => ({ light: { fill: c, border: c }, dark: { fill: c, border: c } })
     const nested = createTaxonomy({
       styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind', values: [
-        { id: 'org', label: 'org' }, { id: 'fac', label: 'fac', parent: 'org', color: color('#111111') }, { id: 'dep', label: 'dep', parent: 'org', color: color('#222222') },
+        { id: 'org', label: 'org' }, { id: 'inner', label: 'inner', parent: 'org' },
+        { id: 'fac', label: 'fac', parent: 'inner', color: color('#111111') }, { id: 'dep', label: 'dep', parent: 'inner', color: color('#222222') },
       ] }],
     })
     const graph: Graph = { nodes: ['fac', 'dep'].map(kind => ({ id: kind, name: kind, values: { kind } })), edges: [] }
-    for (const coloring of [undefined, { fill: { axis: 'nowhere' } }]) {
+    // The undeclared axis first, so the canvas left drawn is the view's own colouring.
+    for (const coloring of [{ fill: { axis: 'nowhere' } }, undefined]) {
       const heard: Coloring[] = []
       const el = document.createElement('div')
       await act(async () => newRoot(el).render(React.createElement(GraphView, { graph, taxonomy: nested, coloring, onColoringChange: next => heard.push(next) })))
-      expect(box(el, 'org').indeterminate).toBe(true)
-      await act(async () => el.querySelector<HTMLButtonElement>('.gv-graph-control-section-slot.active button.gv-color-caret')!.click())
+      const caret = () => el.querySelector<HTMLButtonElement>('.gv-graph-control-section-slot.active button.gv-color-caret[aria-expanded=false]')
+      for (let c = caret(); c; c = caret()) await act(async () => c.click())
+      expect([box(el, 'org').indeterminate, box(el, 'inner').indeterminate]).toEqual([true, true])
       await act(async () => box(el, 'fac').click())
-      expect(heard).toEqual([{ fill: { axis: 'kind', values: { org: 'split', fac: 'off' } } }])
-      if (coloring) continue
-      expect(['fac', 'dep'].map(id => pairFor(drawn.fill!, id, NEUTRAL_FILL))).toEqual([NEUTRAL_FILL, nested.styleOf('dep').color])
+      expect(heard).toEqual([{ fill: { axis: 'kind', values: { org: 'split', inner: 'split', fac: 'off' } } }])
     }
+    expect(['fac', 'dep'].map(id => pairFor(drawn.fill!, id, NEUTRAL_FILL))).toEqual([NEUTRAL_FILL, nested.styleOf('dep').color])
+  })
+
+  it('returns to the style colours, sub-groups split, when the Fill picker picks the style axis', async () => {
+    const heard: Coloring[] = []
+    const nested = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind', values: [{ id: 'org' }, { id: 'fac', parent: 'org' }] }, { id: 'team', label: 'team' }] })
+    const el = document.createElement('div')
+    await act(async () => newRoot(el).render(React.createElement(GraphView, { graph: first, taxonomy: nested, coloring: { fill: { axis: 'team' } }, onColoringChange: next => heard.push(next) })))
+    await act(async () => {
+      const select = el.querySelector<HTMLSelectElement>('.gv-graph-control-section-slot.active select')!
+      select.value = 'kind'
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(heard).toEqual([{ fill: { axis: 'kind', values: { org: 'split' } } }])
   })
 
   it('draws by default, and not under chrome.coloring false', async () => {
