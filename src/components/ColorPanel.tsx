@@ -62,6 +62,7 @@ function TierTab({ name, coloring, onColoringChange: write, trees, emphasize }: 
   const taxonomy = useTaxonomy()
   const id = React.useId()
   const tree = trees[name]
+  // Only Fill takes `styleTier`, as it is what an absent fill draws; Ring and Glow have no such default.
   const pick = (axis: string) => {
     const { [name]: _, ...rest } = coloring
     write!(axis ? { ...rest, [name]: name === 'fill' && axis === taxonomy.styleAxis() ? styleTier(taxonomy) : { axis } } : rest)

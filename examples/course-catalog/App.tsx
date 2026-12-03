@@ -11,13 +11,13 @@ import {
   GraphView, TUNING_PRESETS, TaxonomyContext, copyGroups, copyKeyOf, initialFilter, nodesById, payloadNumber, payloadString, useFocusRequest, useScheme, withChosen,
 } from '@jmbarzee/force-graph'
 import type {
-  Coloring, FilterState, GraphNode, ThemeChoice, TuningPreset,
+  FilterState, GraphNode, ThemeChoice, TuningPreset,
 } from '@jmbarzee/force-graph'
 import { CAMPUS_LABEL, catalog } from './data'
 import type { Campus, Catalog } from './data'
 import { buildGraph } from './graph'
 import { loadPositions, savePositions } from './positions'
-import { CAMPUS, ENTITY, PROGRAMME, TERM, taxonomy } from './taxonomy'
+import { CAMPUS, DEFAULT_COLORING, ENTITY, TERM, taxonomy } from './taxonomy'
 import type { Entity } from './taxonomy'
 import './app.css'
 
@@ -26,8 +26,6 @@ const nodeById = nodesById(graph.nodes)
 const nodeByCode = new Map(graph.nodes.map(n => [payloadString(n, 'code') ?? n.id, n]))
 const copies = copyGroups(graph)
 const labels = { [CAMPUS]: CAMPUS_LABEL }
-/** Glowing by programme, and each course and lab ringed by its term, the semesters split. */
-const COLORING: Coloring = { glow: { axis: PROGRAMME }, ring: { axis: TERM, values: { semester: 'split' } } }
 /** Opens selected: ringed by term, dashed (no department owns IDST) and a copy of PHIL 300. */
 const OPENING = [nodeByCode.get('IDST 300')!]
 
@@ -79,7 +77,7 @@ export function App({ initialTheme = 'system', initialFocus }: { initialTheme?: 
             labels={labels}
             counts="faceted"
             findings={FINDINGS.length > 0 && <Findings messages={FINDINGS} />}
-            defaultColoring={COLORING}
+            defaultColoring={DEFAULT_COLORING}
             presets={PRESETS}
             nodeAction={{ label: 'Open details', onSelect: setDetails }}
             onNodeActivate={setDetails}

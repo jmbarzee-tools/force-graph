@@ -4,7 +4,7 @@
 
 import { createTaxonomy, isContainment, payloadNumber, payloadString } from '@jmbarzee/force-graph'
 import type {
-  Axis, EdgeType, GraphNode, Highlight, HighlightGraph,
+  Axis, Coloring, EdgeType, GraphNode, Highlight, HighlightGraph,
   ValueSpec, TaxonomySpec, ReadableGraph, Scalar,
 } from '@jmbarzee/force-graph'
 import { catalog } from './data'
@@ -14,10 +14,10 @@ export const ENTITY = 'entity'
 export const CAMPUS = 'campus'
 /** The term a course or lab is taught in: what the ring follows. */
 export const TERM = 'term'
-/** The degree programme a course or lab counts towards: what the glow follows. */
+/** The degree programme a course or lab counts towards, under its faculty: what the glow follows. */
 export const PROGRAMME = 'programme'
-/** This host's edge axis: which kind of requirement a dependency edge is. */
-export const REQUIREMENT = 'requirement'
+/** This host's edge axis: which kind of link a dependency edge is. */
+export const LINK = 'link'
 
 export type Entity = 'faculty' | 'department' | 'course' | 'lab'
 
@@ -108,13 +108,13 @@ export const EDGE_TYPES: readonly EdgeType[] = [
     },
   },
   {
-    // Same endpoints as a prerequisite; only the edge's own `requirement` tells them apart.
+    // Same endpoints as a prerequisite; only the edge's own `link` tells them apart.
     id: 'corequisite',
     label: 'Co-req',
     sources: ['course', 'lab'],
     targets: ['course', 'lab'],
     relation: 'dependency',
-    match: { [REQUIREMENT]: 'corequisite' },
+    match: { [LINK]: 'corequisite' },
     direction: 'undirected',
     physics: { strength: 1.2, distance: 120 },
     tooltip: 'Taken in the same term',
@@ -131,7 +131,7 @@ export const EDGE_TYPES: readonly EdgeType[] = [
     sources: ['course', 'lab'],
     targets: ['course', 'lab'],
     relation: 'dependency',
-    match: { [REQUIREMENT]: 'recommended' },
+    match: { [LINK]: 'recommended' },
     physics: { strength: 0.2, distance: 420 },
     tooltip: 'Recommended background',
     stroke: {
@@ -141,9 +141,40 @@ export const EDGE_TYPES: readonly EdgeType[] = [
       width: 1.2,
     },
   },
+  {
+    id: 'cross-listed',
+    label: 'X-list',
+    sources: 'course',
+    targets: 'course',
+    relation: 'dependency',
+    match: { [LINK]: 'cross-listed' },
+    direction: 'undirected',
+    // Both listings carry the same requirements, which pull them together.
+    // This stiff spring holds them apart, and is shorter than two prerequisites
+    // end to end, so what they share sits off the line between them.
+    physics: { strength: 1.2, distance: 420 },
+    tooltip: 'The same course, listed under another code',
+    stroke: {
+      color: { light: '#0369A1', dark: '#38BDF8' },
+      alpha: 0.95,
+      dash: [10, 4, 2, 4],
+      width: 3,
+    },
+  },
 ]
 
 // ── Axes ────────────────────────────────────────────────────────────────────
+
+/** A faculty's or programme's hue, by id: apart from each other. */
+const PROGRAMME_HUES: Record<string, { light: string; dark: string }> = {
+  sci: { light: '#A21CAF', dark: '#E879F9' },
+  arts: { light: '#0891B2', dark: '#22D3EE' },
+  eng: { light: '#A16207', dark: '#FACC15' },
+  'bsc-cs': { light: '#1D4ED8', dark: '#60A5FA' },
+  'ba-ling': { light: '#6D28D9', dark: '#A78BFA' },
+  'bsc-biochem': { light: '#15803D', dark: '#4ADE80' },
+  'ba-phil': { light: '#B91C1C', dark: '#F87171' },
+}
 
 const AXES: readonly Axis[] = [
   {
@@ -165,9 +196,17 @@ const AXES: readonly Axis[] = [
     other: { label: 'No campus' },
     filter: { emptyMeans: 'all' },
   },
-  { id: TERM, label: 'Term', values: [{ id: 'semester', label: 'Semesters' }, { id: 'Autumn', parent: 'semester' }, { id: 'Spring', parent: 'semester' }, { id: 'Summer' }] },
-  // Declared, so the glow's hues follow the catalog's order.
-  { id: PROGRAMME, label: 'Programme', values: catalog.programmes.map(p => ({ id: p.id, label: p.name })) },
+  { id: TERM, label: 'Term', values: [{ id: 'Autumn' }, { id: 'Spring' }, { id: 'Summer' }] },
+  // Each faculty a sub-group, the programmes it awards under it. Each wears a
+  // hue of its own: the palette's slots may repeat across clusters no edge joins.
+  {
+    id: PROGRAMME,
+    label: 'Programme',
+    values: [
+      ...catalog.faculties.map(f => ({ id: f.id, label: f.name, color: PROGRAMME_HUES[f.id] })),
+      ...catalog.programmes.map(p => ({ id: p.id, label: p.name, parent: p.faculty, color: PROGRAMME_HUES[p.id] })),
+    ],
+  },
 ]
 
 // ── Scalars, hover line, highlight ──────────────────────────────────────────
@@ -210,8 +249,8 @@ function contextLine(node: GraphNode, parent: GraphNode | undefined): string | u
 
 /**
  * A department's highlight is its own teaching: the courses and labs it
- * contains, and whatever those depend on outside it. Everything else keeps
- * the library's walk.
+ * contains, and whatever those depend on outside it, but not a course's other
+ * listings. Everything else keeps the library's walk.
  */
 function highlight(active: GraphNode, base: Highlight, graph: HighlightGraph): Highlight {
   if (active.values[ENTITY] !== 'department') return base
@@ -222,7 +261,7 @@ function highlight(active: GraphNode, base: Highlight, graph: HighlightGraph): H
   }
   const members = new Set(nodes)
   for (const e of graph.visibleEdges) {
-    if (!isContainment(e) && members.has(e.sourceId)) nodes.add(e.targetId)
+    if (!isContainment(e) && e.values?.[LINK] !== 'cross-listed' && members.has(e.sourceId)) nodes.add(e.targetId)
   }
   return { nodes }
 }
@@ -237,3 +276,8 @@ export const spec: TaxonomySpec = {
 }
 
 export const taxonomy = createTaxonomy(spec)
+
+export const DEFAULT_COLORING: Coloring = {
+  glow: { axis: PROGRAMME, values: Object.fromEntries(catalog.faculties.map(f => [f.id, 'split'])) },
+  ring: { axis: TERM },
+}

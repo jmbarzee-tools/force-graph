@@ -180,16 +180,15 @@ function rendered(element: HTMLElement): boolean {
   return true
 }
 
-/** The first line of a row's items, laid out at these offsets from its top: its height, and how many items wrap past it. */
-export function firstLine(items: readonly { top: number; bottom: number }[]): { height: number; rest: number } {
+/** The height of the first line of a row's items, laid out at these offsets from its top. */
+export function firstLine(items: readonly { top: number; bottom: number }[]): number {
   const onIt = items.filter(i => i.top < items[0].bottom)
-  if (!onIt.length) return { height: 0, rest: 0 }
-  return { height: Math.max(...onIt.map(i => i.bottom)), rest: items.length - onIt.length }
+  return onIt.length ? Math.max(...onIt.map(i => i.bottom)) : 0
 }
 
 /** A row's first line, by its top-level items (a sub-group's whole ground), and how many of its chips lie below it. */
 export function rowLine(items: readonly { top: number; bottom: number }[], chips: readonly { top: number }[]): { height: number; rest: number } {
-  const { height } = firstLine(items)
+  const height = firstLine(items)
   return { height, rest: chips.filter(c => c.top >= height).length }
 }
 
@@ -215,7 +214,7 @@ function ChipRow({ className, open, onOpenChange, children }: {
 }) {
   const s = useStrings()
   const ref = React.useRef<HTMLDivElement>(null)
-  const [line, setLine] = React.useState(() => firstLine([]))
+  const [line, setLine] = React.useState({ height: 0, rest: 0 })
   // Measured before paint on every render, since chips, counts and badges
   // change widths, and again whenever the pane's width moves the wrap.
   const measure = React.useCallback(() => {

@@ -5,6 +5,9 @@ import type { Graph } from '@jmbarzee/force-graph'
 
 const AXES = ['Region', 'Team', 'Product', 'Language', 'Week']
 const VALUES = 30
+const valuesOf = (axis: string, parent?: (v: number) => string) =>
+  Array.from({ length: VALUES }, (_, v) => ({ id: `${axis} ${v + 1}`, parent: parent?.(v) }))
+const WEEK_GROUPS = [1, 11, 21].map(from => ({ id: `Weeks ${from}–${from + 9}` }))
 
 const taxonomy = createTaxonomy({
   styleAxis: 'kind',
@@ -23,11 +26,11 @@ const taxonomy = createTaxonomy({
     },
     // One axis wears tags, so both presentations are measured. Each declares
     // its values in order, so a value's palette slot follows its number and
-    // the tiers colour a node apart.
+    // the tiers colour a node apart. Week nests its values ten to a sub-group.
     ...AXES.map((id, k) => ({
       id,
       label: id,
-      values: Array.from({ length: VALUES }, (_, v) => ({ id: `${id} ${v + 1}` })),
+      values: id === 'Week' ? [...WEEK_GROUPS, ...valuesOf(id, v => WEEK_GROUPS[Math.floor(v / 10)]!.id)] : valuesOf(id),
       filter: { emptyMeans: 'all', presentation: k === 0 ? 'tag' : 'chip' } as const,
     })),
   ],

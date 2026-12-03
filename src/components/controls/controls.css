@@ -1,5 +1,5 @@
 @layer gv {
-/* ── Control primitives: Slider, Plot, the tabs and the axis menu ───────────
+/* ── Control primitives ─────────────────────────────────────────────────────
    Slider — the one uniform range input (horizontal rows/exp/x-gutter, vertical
    y-gutter). Plot — the shared layout shell for the node plot and band plot: a
    y-axis label + vertical slider on the left gutter, the caller's <svg>, and a
