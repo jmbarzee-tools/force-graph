@@ -249,8 +249,8 @@ function contextLine(node: GraphNode, parent: GraphNode | undefined): string | u
 
 /**
  * A department's highlight is its own teaching: the courses and labs it
- * contains, and whatever those depend on outside it. Everything else keeps
- * the library's walk.
+ * contains, and whatever those depend on outside it, but not a course's other
+ * listings. Everything else keeps the library's walk.
  */
 function highlight(active: GraphNode, base: Highlight, graph: HighlightGraph): Highlight {
   if (active.values[ENTITY] !== 'department') return base
@@ -261,7 +261,7 @@ function highlight(active: GraphNode, base: Highlight, graph: HighlightGraph): H
   }
   const members = new Set(nodes)
   for (const e of graph.visibleEdges) {
-    if (!isContainment(e) && members.has(e.sourceId)) nodes.add(e.targetId)
+    if (!isContainment(e) && e.values?.[LINK] !== 'cross-listed' && members.has(e.sourceId)) nodes.add(e.targetId)
   }
   return { nodes }
 }
@@ -277,7 +277,6 @@ export const spec: TaxonomySpec = {
 
 export const taxonomy = createTaxonomy(spec)
 
-/** Glowing by programme, each faculty split into the programmes it awards, and ringed by term. */
 export const DEFAULT_COLORING: Coloring = {
   glow: { axis: PROGRAMME, values: Object.fromEntries(catalog.faculties.map(f => [f.id, 'split'])) },
   ring: { axis: TERM },
