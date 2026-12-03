@@ -8,6 +8,8 @@
 // it to `onDiagnostics`, and draws what remains; a host that wants to refuse a
 // bad graph before mounting calls it itself.
 
+import type { AxisId } from './axis'
+import { filterAxesOf } from '../filter/types'
 import type { Coloring } from './coloring'
 import type { Graph, GraphEdge, GraphNode } from './model'
 import { nodesById, relationOf, seriesOf, unitWeight, windowOf, withContainmentEdges } from './model'
@@ -28,8 +30,9 @@ import { engineOf } from './taxonomy'
  * (`coloring-axis-unknown`), a layout scalar's answer not finite or outside
  * [0, 1] (`scalar-answer-refused`), a layout scalar that threw
  * (`scalar-compute-threw`), a selected id the graph does not hold
- * (`selected-node-missing`), and a push axis or mapping a tuning or preset
- * names, which the reader ignored (`tuning-field-ignored`).
+ * (`selected-node-missing`), a push axis or mapping a tuning or preset
+ * names, which the reader ignored (`tuning-field-ignored`), and a filter
+ * entry no axis filters on, which hides nothing (`filter-entry-ignored`).
  */
 export type GraphDiagnosticCode =
   | 'edge-id-duplicate'
@@ -52,6 +55,7 @@ export type GraphDiagnosticCode =
   | 'scalar-compute-threw'
   | 'selected-node-missing'
   | 'tuning-field-ignored'
+  | 'filter-entry-ignored'
 
 /** One defect in a host's graph, as data. */
 export interface GraphDiagnostic {
@@ -289,4 +293,14 @@ export function coloringDiagnostics(coloring: Coloring, taxonomy: Taxonomy): Gra
     code: 'coloring-axis-unknown' as const,
     message: `the ${tier} colours by ${JSON.stringify(t.axis)}, which the taxonomy does not declare; it draws as though absent`,
   }]))
+}
+
+/** Every entry of a filter (`axesOf`) that names no axis the taxonomy filters on, which hides nothing: once per entry. */
+export function filterDiagnostics(taxonomy: Taxonomy, entries: readonly AxisId[]): GraphDiagnostic[] {
+  const filtering = new Set(filterAxesOf(taxonomy).map(a => a.id))
+  return entries.filter(axis => !filtering.has(axis)).map(axis => ({
+    severity: 'warning' as const,
+    code: 'filter-entry-ignored' as const,
+    message: `the filter's ${JSON.stringify(axis)} entry is ignored: no axis the taxonomy declares filters on it`,
+  }))
 }

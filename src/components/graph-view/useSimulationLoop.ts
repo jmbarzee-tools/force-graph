@@ -5,17 +5,14 @@
 // the sim instance, the visible subgraph, and the camera's framing as
 // inputs (the explicit data links) rather than owning any of them.
 
-import type { FilterState } from '../../filter/types'
-import { GROUPS, chosenOn, chosenEqual } from '../../filter/types'
-import { foldReheatPolicy, reheatOf } from '../../graph/axis'
-import type { ResolvedAxisDescriptor } from '../../graph/axis'
+import type { FilterAxis, FilterState } from '../../filter/types'
+import { chosenOn, chosenEqual } from '../../filter/types'
+import { foldReheatPolicy } from '../../graph/axis'
 import { passesFilter } from './visibleGraph'
 import React from 'react'
 import type { Simulation } from '../../graph/simulation'
 import type { FrameRequest } from './frame'
 import type { Taxonomy } from '../../graph/taxonomy'
-
-const GROUPS_REHEAT = reheatOf({ emptyMeans: 'none', keepCamera: false })
 
 export interface SimulationLoopParams {
   simRef: React.MutableRefObject<Simulation | null>
@@ -27,9 +24,7 @@ export interface SimulationLoopParams {
   downstreamScores: Map<string, number>
   filter: FilterState
   /** The axes the view filters on — its chain; a change elsewhere in the filter moves nothing here. */
-  axes: readonly ResolvedAxisDescriptor[]
-  /** Each node's group ids; the view passes none until issue 176. */
-  groupsOf: ReadonlyMap<string, readonly string[]>
+  axes: readonly FilterAxis[]
   hoveredNodeId: string | null
   requestFrame: (request: FrameRequest) => void
   tickFrame: () => void
@@ -40,7 +35,7 @@ export interface SimulationLoopParams {
 export function useSimulationLoop({
   simRef, running, setRunning, onSettled,
   visibleIds, downstreamScores,
-  filter, axes, groupsOf,
+  filter, axes,
   hoveredNodeId,
   requestFrame, tickFrame, settleFrame, taxonomy,
 }: SimulationLoopParams): { fps: number } {
@@ -122,23 +117,20 @@ export function useSimulationLoop({
     const sim = simRef.current
     if (!sim) { prevFilter.current = filter; return }
 
-    // A group toggle reheats as an allow-list does, which no axis outdoes.
-    const { alpha, seedRevealed, refit, resume } = !chosenEqual(chosenOn(prev, GROUPS), chosenOn(filter, GROUPS))
-      ? GROUPS_REHEAT
-      : foldReheatPolicy(axes.filter(
-        dim => !chosenEqual(chosenOn(prev, dim.id), chosenOn(filter, dim.id)),
-      ))
+    const { alpha, seedRevealed, refit, resume } = foldReheatPolicy(axes.filter(
+      dim => !chosenEqual(chosenOn(prev, dim.id), chosenOn(filter, dim.id)),
+    ))
 
     if (alpha > 0) {
       if (seedRevealed) {
         for (const node of sim.nodes) {
-          if (!passesFilter(node, filter, taxonomy, axes, groupsOf)) continue
-          if (passesFilter(node, prev, taxonomy, axes, groupsOf)) continue
+          if (!passesFilter(node, filter, taxonomy, axes)) continue
+          if (passesFilter(node, prev, taxonomy, axes)) continue
           let ancestorId = node.parentId
           while (ancestorId) {
             const ancestor = sim.getNode(ancestorId)
             if (!ancestor) break
-            if (passesFilter(ancestor, filter, taxonomy, axes, groupsOf)) {
+            if (passesFilter(ancestor, filter, taxonomy, axes)) {
               sim.seedAt(node.id, ancestor.x, ancestor.y)
               break
             }

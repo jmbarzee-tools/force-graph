@@ -206,6 +206,18 @@
   min-width: 0;
 }
 
+/* A sub-group's chip and its children's, on one tinted ground. */
+.gv-chip-subgroup {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 2px;
+  border-radius: calc(var(--gv-radius) + 2px);
+  background: color-mix(in srgb, var(--gv-color-border) 45%, transparent);
+}
+
 .gv-chip {
   display: inline-flex;
   align-items: center;
@@ -447,5 +459,12 @@
   border-color: var(--gv-accent);
   background: color-mix(in srgb, var(--gv-accent) var(--gv-accent-tint-active), transparent);
   color: var(--gv-accent);
+}
+
+/* A sub-group with some of its leaves shown, not all. */
+.gv-chip[aria-pressed='mixed'],
+.gv-tag[aria-pressed='mixed'] {
+  border-style: dashed;
+  border-color: var(--gv-chip-tint, var(--gv-color-text-muted));
 }
 }

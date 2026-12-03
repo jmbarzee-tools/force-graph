@@ -52,9 +52,13 @@ the energy (alpha) cools, and ticking pauses below a threshold.
 ## Which nodes are visible
 
 A node is visible when it passes every filter axis shown, each by its own
-`emptyMeans` and `absentMeans`. In the catalog, Show is an allow-list (no chip
+`emptyMeans` and by the node's leaf there: a node with no value, or one
+naming a sub-group, sits in the catch-all, which a choice shows or hides
+like any other value. A narrowing choice of some values leaves the catch-all
+out until its chip is on too. In the catalog, Show is an allow-list (no chip
 on shows nothing) and Campus narrows (no chip on shows every campus;
-faculties and departments carry no campus and always show).
+faculties and departments carry no campus, so choosing a campus hides them
+until "No campus" is on).
 
 Edges follow the visible set ([README § Collapse rules](README.md#collapse-rules)):
 a dependency edge with a hidden end graduates, and a containment edge skips
@@ -109,11 +113,13 @@ The filter bar floats over the top of the canvas, which fills the pane behind
 it: translucent, blurred and capped in height, its controls alone taking the
 pointer, so zoomed content bleeds visibly under it. The bar is one row of chips
 per axis shown, each with its lock and a `×` on hover that removes it; a `+`
-adds a declared axis not shown; then the search. The host's `findings` fill a
-slot at its bottom, and the bar can flash on a host's refresh. A host's
-`legend` anchors under it, at `--gv-toolbar-height`; a `ColorLegend`
-ends above the pane's foot, its sections — fill, glow, ring — scrolling under
-the host's controls.
+adds a declared axis not shown; then the search. A sub-group's chip leads its
+children's on one ground and turns them together, reading mixed while only
+some are on; the catch-all's chip, "Other (n)", comes last. The host's
+`findings` fill a slot at its bottom, and the bar can flash on a host's
+refresh. A host's `legend` anchors under it, at `--gv-toolbar-height`; a
+`ColorLegend` ends above the pane's foot, its sections — fill, glow, ring —
+scrolling under the host's controls.
 
 An axis whose chips overflow its row shows the row and a count of the rest;
 the count opens it and **Less** closes it. Every axis starts closed, and which
@@ -164,9 +170,7 @@ a column per bucket on each layout axis. Hiding a chip removes its tokens and
 keeps their tuning for when they return. A push or pull map, or a layout axis's
 band plot, that the visible set leaves empty gives way to one line, "Nothing
 visible on this axis — turn a chip on.", and a push or pull map's curves to
-their `exp` slider; the equation and every slider stay. When the legend's
-groups hide every node, chips or no, the line is "Nothing visible — turn a
-group on in the legend." instead. The axis dropdowns
+their `exp` slider; the equation and every slider stay. The axis dropdowns
 alone measure the whole graph, so an axis's availability never flips with a
 filter.
 
@@ -370,11 +374,11 @@ A host with a second view links them through `useLinkedViews`
 
 - **The search query** is shared by every view.
 - **A switch reconciles.** A manual switch adopts the source view's chosen
-  values on every axis the destination shows, except where the destination is locked;
-  its group filter stays its own. A focus widens the destination only as far
-  as its target needs, by each axis's `widens`, turns on every group of a target the group filter hides, and overrides a lock for
-  that switch alone; the bar flashes the overridden lock and the chips that
-  turned on.
+  values on every axis the destination shows, except where the destination
+  is locked. A focus widens the destination only as far as its target needs,
+  by its leaf on each axis and each axis's `widens`, and overrides a lock
+  for that switch alone; the bar flashes the overridden lock and the chips
+  that turned on.
   There is no switch that copies one view's filter onto another past its
   locks.
 - **`/`** opens the search of the bar on screen, unless focus is in a field

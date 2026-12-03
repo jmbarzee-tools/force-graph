@@ -9,8 +9,8 @@
 //
 // The search query lives outside a FilterState because the views share it.
 
-import type { AxisId, AxisValues, ResolvedAxisDescriptor } from '../graph/axis'
-import { valuesOn } from '../graph/axis'
+import type { AxisId, AxisValues, ResolvedAxis, ResolvedFilter } from '../graph/axis'
+import { leavesOn } from '../graph/axis'
 import type { Graph } from '../graph/model'
 import type { Taxonomy } from '../graph/taxonomy'
 import { isPlainRecord } from '../json'
@@ -37,34 +37,29 @@ export type FilterState = ReadonlyMap<AxisId, AxisChosen>
  */
 export type AxisLocks = ReadonlyMap<AxisId, boolean>
 
+/** A declared axis that filters. */
+export type FilterAxis = ResolvedAxis & { readonly filter: ResolvedFilter }
 
-/**
- * The entry for which groups are shown: an `AxisChosen` over group ids,
- * saved and controlled with the axes but not one of them — a node belongs to
- * many groups, and no taxonomy may declare an axis by this id.
- */
-export const GROUPS: AxisId = '@groups'
+/** Every axis the taxonomy declares that filters. */
+export function filterAxesOf(taxonomy: Pick<Taxonomy, 'axes'>): FilterAxis[]
+/** Those of `ids` the taxonomy declares that filter, in their order. */
+export function filterAxesOf(taxonomy: Pick<Taxonomy, 'axis'>, ids: readonly AxisId[]): FilterAxis[]
+export function filterAxesOf(taxonomy: Partial<Pick<Taxonomy, 'axes' | 'axis'>>, ids?: readonly AxisId[]): FilterAxis[] {
+  const axes = ids === undefined ? taxonomy.axes!() : ids.flatMap(id => taxonomy.axis!(id) ?? [])
+  return axes.filter((a): a is FilterAxis => a.filter !== undefined)
+}
 
 const EMPTY: AxisChosen = new Set<string>()
-const EVERY_GROUP: AxisChosen = { except: new Set<string>() }
 
 /**
- * The choice on one axis, or, absent, an empty one — `GROUPS`'s shows
- * every group, so a filter written before a group arrived shows it.
+ * The choice on one axis, or, absent, an empty one.
  *
  * Always returns the *same* absent choice, so an absent axis does not change
  * identity between reads — a fresh `new Set()` per call would defeat exactly the
  * memoisation this module exists to protect.
  */
 export function chosenOn(state: FilterState, axis: AxisId): AxisChosen {
-  return state.get(axis) ?? (axis === GROUPS ? EVERY_GROUP : EMPTY)
-}
-
-/** Whether the group filter shows a node in `groupIds`: one in no group, or one in any group it shows. */
-export function passesGroups(filter: FilterState, groupIds: readonly string[]): boolean {
-  if (groupIds.length === 0) return true
-  const chosen = chosenOn(filter, GROUPS)
-  return groupIds.some(id => selects(chosen, id))
+  return state.get(axis) ?? EMPTY
 }
 
 /** Every axis the state carries a choice for. */
@@ -167,15 +162,13 @@ export function lockedFor(locks: AxisLocks, axis: AxisId): boolean {
 }
 
 /**
- * Where a focus transition wants to land: the target's value per axis. An
- * axis the target says nothing about is absent, which the reconciler reads
- * as "no expansion needed". A host that also needs the target's name for a
- * view of its own carries it in a type of its own.
+ * Where a focus transition wants to land: the target's value per axis. On an
+ * axis it names no value or a sub-group, its leaf is the catch-all. A host
+ * that also needs the target's name for a view of its own carries it in a
+ * type of its own.
  */
 export type FocusTarget = {
   values: Readonly<Record<AxisId, string | undefined>>
-  /** The groups the target belongs to, which a focus turns on when the group filter hides it. */
-  groups?: readonly string[]
 }
 
 /** How a view is being switched to: by the user (`manual`: adopt the source's choices) or to show a node (`focus`: widen for its values). */
@@ -193,20 +186,20 @@ export type ReconcileResult = {
 }
 
 /**
- * The filter a view starts from: on every filter axis, what its descriptor's
- * `initialChosen` chooses from the values the graph presents there —
- * every value on an allow-list, none on a narrowing axis, or the host's own
- * choice. An allow-list's is an exclusion of the values not chosen, so a
- * value the graph gains later shows.
+ * The filter a view starts from: on every filter axis, what its filter's
+ * `initialChosen` chooses from the leaves the graph presents there, the
+ * catch-all among them — every leaf on an allow-list, none on a narrowing
+ * axis, or the host's own choice. An allow-list's is an exclusion of the
+ * leaves not chosen, so a value the graph gains later shows.
  */
-export function initialFilter(taxonomy: Pick<Taxonomy, 'filterAxes'>, graph: Pick<Graph, 'nodes'>): FilterState {
-  return new Map(taxonomy.filterAxes().map(d => [d.id, seedChosen(d, valuesOn(graph.nodes, d.id))]))
+export function initialFilter(taxonomy: Pick<Taxonomy, 'axes'>, graph: Pick<Graph, 'nodes'>): FilterState {
+  return new Map(filterAxesOf(taxonomy).map(a => [a.id, seedChosen(a, leavesOn(a, graph.nodes))]))
 }
 
-/** One axis's opening choice on the values the graph presents there: `initialFilter`'s, axis by axis. */
-export function seedChosen(d: ResolvedAxisDescriptor, values: readonly string[]): AxisChosen {
-  const chosen = new Set(d.initialChosen(values))
-  return d.emptyMeans === 'none' ? { except: new Set(values.filter(v => !chosen.has(v))) } : chosen
+/** One axis's opening choice on the leaves the graph presents there: `initialFilter`'s, axis by axis. */
+export function seedChosen(axis: FilterAxis, leaves: readonly string[]): AxisChosen {
+  const chosen = new Set(axis.filter.initialChosen(leaves))
+  return axis.filter.emptyMeans === 'none' ? { except: new Set(leaves.filter(v => !chosen.has(v))) } : chosen
 }
 
 /**
@@ -220,12 +213,12 @@ export function seedChosen(d: ResolvedAxisDescriptor, values: readonly string[])
  * controls its filter keeps its own and passes it here from its data effect.
  * Absent, every axis follows the graph. The same object when nothing moves.
  */
-export function reseedFilter(filter: FilterState, taxonomy: Pick<Taxonomy, 'filterAxes'>, graph: Pick<Graph, 'nodes'>, touched: ReadonlySet<AxisId> = new Set()): FilterState {
+export function reseedFilter(filter: FilterState, taxonomy: Pick<Taxonomy, 'axes'>, graph: Pick<Graph, 'nodes'>, touched: ReadonlySet<AxisId> = new Set()): FilterState {
   const seed = initialFilter(taxonomy, graph)
   let next = filter
-  for (const d of taxonomy.filterAxes()) {
-    if (touched.has(d.id)) continue
-    next = withChosen(next, d.id, chosenOn(seed, d.id))
+  for (const [axis, chosen] of seed) {
+    if (touched.has(axis)) continue
+    next = withChosen(next, axis, chosen)
   }
   return next
 }
@@ -294,8 +287,8 @@ export function matchesFocus(node: { values: Readonly<Record<string, string>> },
 export interface PassesChosenInput<N> {
   /** The choices the record is judged against. */
   filter: FilterState
-  /** Resolves each axis's policy. */
-  taxonomy: Pick<Taxonomy, 'axisFor'>
+  /** Resolves each axis. */
+  taxonomy: Pick<Taxonomy, 'axis'>
   /** The axes the view shows — the only ones that filter. One the taxonomy does not declare filters nothing. */
   axes: readonly AxisId[]
   /** The record judged: a graph node, or any record of the host's. */
@@ -304,44 +297,39 @@ export interface PassesChosenInput<N> {
   valueOn?: (node: N, axis: AxisId) => string | undefined
 }
 
-/** Whether a record carries `values` the way a graph node does. */
-function carriesValues(record: unknown): record is { values?: AxisValues } {
-  return typeof record === 'object' && record !== null
+/** A record as the axes read it: what `valueOn` answers on each, by default its own `values`. */
+function subjectOf<N>(
+  node: N,
+  axes: readonly FilterAxis[],
+  valueOn = (n: N, axis: AxisId) => (n as { values?: AxisValues } | null)?.values?.[axis],
+): { values: AxisValues } {
+  return { values: Object.fromEntries(axes.flatMap(a => { const v = valueOn(node, a.id); return v === undefined ? [] : [[a.id, v]] })) }
 }
 
 /**
- * Does a record pass the choice on the axes a view shows? The policy —
- * what an empty choice means, what an absent value means — is read from
- * each axis's descriptor, once, here, so a host's second view and the pane
- * agree on what the filter means.
+ * Does a record pass the choice on the axes a view shows? Each axis judges
+ * the record by its leaf there, and reads what an empty choice means from
+ * its filter, once, here, so a host's second view and the pane agree on what
+ * the filter means.
  */
 export function passesChosen<N>({ filter, taxonomy, axes, node, valueOn }: PassesChosenInput<N>): boolean {
-  const read = valueOn ?? ((n: N, axis: AxisId) => (carriesValues(n) ? n.values?.[axis] : undefined))
-  for (const id of axes) {
-    const d = taxonomy.axisFor(id)
-    if (d && !passesDescriptors(filter, [d], axis => read(node, axis))) return false
-  }
-  return true
+  const filtering = filterAxesOf(taxonomy, axes)
+  return passesDescriptors(filter, filtering, subjectOf(node, filtering, valueOn))
 }
 
-/** `passesChosen` over descriptors already resolved — the view's hot path, which resolves them once per render. */
+/** `passesChosen` over axes already resolved — the view's hot path, which resolves them once per render. */
 export function passesDescriptors(
   filter: FilterState,
-  axes: readonly ResolvedAxisDescriptor[],
-  valueOn: (axis: string) => string | undefined,
+  axes: readonly FilterAxis[],
+  subject: { values: AxisValues },
 ): boolean {
   for (const axis of axes) {
     const chosen = chosenOn(filter, axis.id)
     if (isEmptyChosen(chosen)) {
-      if (axis.emptyMeans === 'none') return false
+      if (axis.filter.emptyMeans === 'none') return false
       continue
     }
-    const value = valueOn(axis.id)
-    if (value === undefined) {
-      if (axis.absentMeans === 'hidden') return false
-      continue
-    }
-    if (!selects(chosen, value)) return false
+    if (!selects(chosen, axis.leafOf(subject))) return false
   }
   return true
 }
@@ -352,7 +340,7 @@ export interface HiddenMatches {
   visible: ReadonlySet<string>
   /** How many matching nodes the filter hides. */
   hiddenCount: number
-  /** The hidden matches per axis and value — on the first of the axes shown that each node fails, under its value there. */
+  /** The hidden matches per axis and leaf — on the first of the axes shown that each node fails, under its leaf there. */
   hiddenByAxis: ReadonlyMap<AxisId, ReadonlyMap<string, number>>
 }
 
@@ -362,8 +350,8 @@ export interface HiddenMatchesInput<N extends { id: string; values?: AxisValues 
   nodes: Iterable<N>
   /** The choices that hide nodes. */
   filter: FilterState
-  /** Resolves each axis's policy. */
-  taxonomy: Pick<Taxonomy, 'axisFor'>
+  /** Resolves each axis. */
+  taxonomy: Pick<Taxonomy, 'axis'>
   /** The axes the view shows, in order: the first one a hidden match fails is the chip it is counted on. */
   axes: readonly AxisId[]
   /** The ids of the nodes the filter shows. */
@@ -378,11 +366,10 @@ export interface HiddenMatchesInput<N extends { id: string; values?: AxisValues 
  * Split a search's matches by the filter, the way the pane does under its
  * own bar: a match the filter shows lights up, a match it hides is counted
  * on the chip hiding it — the first axis in `axes` the node fails, under the
- * node's value there — so a host's second bar can wear the same badges.
+ * node's leaf there — so a host's second bar can wear the same badges.
  */
 export function hiddenMatchesOf<N extends { id: string; values?: AxisValues }>({ nodes, filter, taxonomy, axes, visibleIds, matches, valueOn }: HiddenMatchesInput<N>): HiddenMatches {
-  const read = valueOn ?? ((node: N, axis: AxisId) => node.values?.[axis])
-  const descriptors = axes.flatMap(id => { const d = taxonomy.axisFor(id); return d ? [d] : [] })
+  const filtering = filterAxesOf(taxonomy, axes)
   const visible = new Set<string>()
   let hiddenCount = 0
   const hiddenByAxis = new Map<AxisId, Map<string, number>>()
@@ -390,11 +377,12 @@ export function hiddenMatchesOf<N extends { id: string; values?: AxisValues }>({
     if (!matches(node)) continue
     if (visibleIds.has(node.id)) { visible.add(node.id); continue }
     hiddenCount++
-    const failing = descriptors.find(d => !passesDescriptors(filter, [d], axis => read(node, axis)))
-    const value = failing ? read(node, failing.id) : undefined
-    if (!failing || value === undefined) continue
+    const subject = subjectOf(node, filtering, valueOn)
+    const failing = filtering.find(a => !passesDescriptors(filter, [a], subject))
+    if (!failing) continue
+    const leaf = failing.leafOf(subject)
     const tally = hiddenByAxis.get(failing.id) ?? new Map<string, number>()
-    tally.set(value, (tally.get(value) ?? 0) + 1)
+    tally.set(leaf, (tally.get(leaf) ?? 0) + 1)
     hiddenByAxis.set(failing.id, tally)
   }
   return { visible, hiddenCount, hiddenByAxis }

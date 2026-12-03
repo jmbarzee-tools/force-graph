@@ -1,12 +1,11 @@
 // useVisibleGraph — derives the visible subgraph from the live simulation.
 //
 // A memo wrapper over `computeVisibleGraph` (./visibleGraph), which owns the
-// derivation itself. Recomputes only on filter, axis, group or sim-rebuild changes
+// derivation itself. Recomputes only on filter, axis or sim-rebuild changes
 // (keyed on simVersion, the explicit data link to useSimulation), never per
 // frame.
 
-import type { FilterState } from '../../filter/types'
-import type { ResolvedAxisDescriptor } from '../../graph/axis'
+import type { FilterAxis, FilterState } from '../../filter/types'
 import React from 'react'
 import type { Simulation } from '../../graph/simulation'
 import { computeVisibleGraph, EMPTY_VISIBLE_GRAPH } from './visibleGraph'
@@ -20,15 +19,13 @@ export function useVisibleGraph(
   simVersion: number,
   filter: FilterState,
   /** The axes the view shows — the only ones that filter. */
-  axes: readonly ResolvedAxisDescriptor[],
+  axes: readonly FilterAxis[],
   taxonomy: Taxonomy,
-  /** Each node's group ids; the view passes none until issue 176. */
-  groupsOf: ReadonlyMap<string, readonly string[]>,
 ): VisibleGraph {
   return React.useMemo<VisibleGraph>(() => {
     const sim = simRef.current
     if (!sim) return EMPTY_VISIBLE_GRAPH
-    return computeVisibleGraph(sim, filter, taxonomy, axes, groupsOf)
+    return computeVisibleGraph(sim, filter, taxonomy, axes)
     // `filter` is a strictly better signal than the Sets it replaced: every
     // operation on a FilterState is copy-on-write and returns the SAME object
     // when content is unchanged, so its identity means "some axis actually
@@ -36,5 +33,5 @@ export function useVisibleGraph(
     //
     // simVersion is the data link to useSimulation — it bumps on (re)creation so
     // this memo recomputes when the sim instance changes.
-  }, [filter, axes, simVersion, taxonomy, groupsOf]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [filter, axes, simVersion, taxonomy]) // eslint-disable-line react-hooks/exhaustive-deps
 }

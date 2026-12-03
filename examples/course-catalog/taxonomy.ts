@@ -158,9 +158,11 @@ const AXES: readonly Axis[] = [
   {
     id: CAMPUS,
     label: 'Campus',
-    // Nothing chosen shows every campus; faculties and departments have none
-    // and always show. A narrowing axis, so the policies and the one chip per
-    // campus are the defaults.
+    // Nothing chosen shows every campus. Faculties and departments have none,
+    // so they sit in the catch-all: choosing a campus hides them until "No
+    // campus" is on too. A narrowing axis, so the policies and the one chip
+    // per campus are the defaults.
+    other: { label: 'No campus' },
     filter: { emptyMeans: 'all' },
   },
   { id: TERM, label: 'Term', values: [{ id: 'Autumn' }, { id: 'Spring' }, { id: 'Summer' }] },

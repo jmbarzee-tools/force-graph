@@ -18,7 +18,7 @@ import type { EdgeCategory, LayoutFrame, LayoutSubject, ResolvedPhysics } from '
 import type { ResolvedScalar, ScalarTuning } from './scalar'
 import { isScalarTuning } from './scalar'
 import type { AxisLabels, AxisNamer, AxisId, AxisValue, AxisMapping } from './axis'
-import { identityMapping, labelledBy, valuesOn } from './axis'
+import { OTHER, identityMapping, labelledBy, leavesOn, valuesOn } from './axis'
 import type { Taxonomy } from './taxonomy'
 import { engineOf } from './taxonomy'
 
@@ -164,23 +164,19 @@ export const TOKEN_CEILING = 24
 export function axisOptions(taxonomy: Taxonomy, graph: Graph): AxisMapping[] {
   const mappings: AxisMapping[] = [styleIdentityMapping(taxonomy)]
   for (const axis of nodeAxes(taxonomy, graph)) {
-    const values = leavesOn(taxonomy, graph, axis)
+    const values = bucketsOn(taxonomy, graph, axis)
     if (values.length > 0) mappings.push(identityMapping(namerFor(taxonomy, axis), values))
   }
   return mappings
 }
 
 /**
- * The leaves the nodes carry on an axis: on a declared axis in `valuesOver`
- * order, a value naming a sub-group left out; on any other, in
- * first-encounter order.
+ * The values a layout axis buckets: on a declared axis its leaves, but for
+ * the catch-all; on any other, the values in first-encounter order.
  */
-function leavesOn(taxonomy: Taxonomy, graph: Graph, axis: AxisId): AxisValue[] {
-  const values = valuesOn(graph.nodes, axis)
+function bucketsOn(taxonomy: Taxonomy, graph: Graph, axis: AxisId): AxisValue[] {
   const declared = taxonomy.axis(axis)
-  if (declared === undefined) return values
-  const present = new Set(values)
-  return declared.valuesOver(graph.nodes).filter(v => present.has(v) && declared.children(v).length === 0)
+  return declared === undefined ? valuesOn(graph.nodes, axis) : leavesOn(declared, graph.nodes).filter(v => v !== OTHER)
 }
 
 /**
@@ -289,7 +285,7 @@ export function retunedFor(params: ForceParams, taxonomy: Taxonomy, graph: Graph
   const style = taxonomy.styleAxis()
   const refreshed = (m: AxisMapping): AxisMapping | undefined => {
     if (m.axis === style) return styleIdentityMapping(taxonomy)
-    const values = leavesOn(taxonomy, graph, m.axis)
+    const values = bucketsOn(taxonomy, graph, m.axis)
     return values.length === 0 ? undefined : identityMapping(namerFor(taxonomy, m.axis), values)
   }
   // Re-bucket; fall back to the style axis with nothing overridden when the

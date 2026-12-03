@@ -2,7 +2,6 @@
 // filters. Pure, so a host that keeps its own state can call it.
 
 import type { AxisId } from '../graph/axis'
-import type { Graph } from '../graph/model'
 import type { Taxonomy } from '../graph/taxonomy'
 import { reconcileFilter } from './reconcile'
 import type { AxisLocks, FilterState, ReconcileResult, ViewTransition } from './types'
@@ -30,11 +29,10 @@ export const NO_OVERRIDES: LinkedViewState['overriddenLocks'] = { axes: new Set(
  */
 export function linkedSwitch<V extends string>(
   state: Readonly<Record<V, LinkedViewState>>,
-  taxonomy: Pick<Taxonomy, 'axisFor'>,
+  taxonomy: Pick<Taxonomy, 'axis'>,
   to: V,
   from: V,
   transition: ViewTransition,
-  graph?: Pick<Graph, 'nodes'>,
 ): { state: Readonly<Record<V, LinkedViewState>>; result: ReconcileResult } {
   const dest = state[to]
   const result = reconcileFilter({
@@ -44,7 +42,6 @@ export function linkedSwitch<V extends string>(
     transition,
     taxonomy,
     axes: dest.axes,
-    graph,
   })
   const prev = dest.overriddenLocks
   const overridden = result.overriddenLocks.size === 0 && prev.axes.size === 0 ? prev : { axes: result.overriddenLocks, key: prev.key + 1 }

@@ -13,8 +13,8 @@
 // crash. Anything that would be composite has to be interned to a stable string
 // before it reaches this type; `internValue` is that step.
 
-import type { FilterState } from '../filter/types'
-import { passesDescriptors } from '../filter/types'
+import type { FilterAxis, FilterState } from '../filter/types'
+import { filterAxesOf, passesDescriptors } from '../filter/types'
 import type { ThemedColor, ThemedHue } from './scheme'
 import type { ResolvedValueSpec, ValueSpec } from './shapes'
 import { themedColor } from './shapes'
@@ -43,11 +43,7 @@ export function internValue(parts: string | readonly string[]): AxisValue {
   return typeof parts === 'string' ? parts : parts.join('\u0000')
 }
 
-/**
- * How an axis names itself and its values — the part of a descriptor a control
- * surface needs, split out so the style axis (which is not a filter and has no
- * descriptor) can supply one too and share the identity-mapping builder.
- */
+/** How an axis names itself and its values, for a control surface's tokens. */
 export interface AxisNamer {
   /** The axis named. */
   id: AxisId
@@ -116,23 +112,22 @@ export interface Axis {
 }
 
 /**
- * How an axis filters. Every policy has a default that follows from
- * `emptyMeans`, because the two kinds of axis want opposite answers:
+ * How an axis filters. A node is judged by its leaf there, the catch-all
+ * when it names none or a sub-group. Every policy has a default that follows
+ * from `emptyMeans`, because the two kinds of axis want opposite answers:
  *
- *   - an **allow-list** (`'none'`, the default): a node with no value is
- *     hidden, a focus always expands the choice, a change reseeds the
- *     revealed nodes at their ancestors, refits the camera and reheats to
- *     0.5, and the initial choice is every value;
- *   - a **narrowing** axis (`'all'`): a node with no value stays visible, a
- *     focus expands only an already-active choice (adding the first value
- *     would narrow everything to one thing — the opposite of focus), a change
- *     reheats to 0.3 in place and keeps the user's pan and zoom, and the
- *     initial choice is empty.
+ *   - an **allow-list** (`'none'`, the default): a focus always expands the
+ *     choice, a change reseeds the revealed nodes at their ancestors, refits
+ *     the camera and reheats to 0.5, and the initial choice is every leaf;
+ *   - a **narrowing** axis (`'all'`): a focus expands only an already-active
+ *     choice (adding the first leaf would narrow everything to one thing —
+ *     the opposite of focus), a change reheats to 0.3 in place and keeps the
+ *     user's pan and zoom, and the initial choice is empty.
  */
 export interface AxisFilter {
   /** What an EMPTY choice means: `none` hides everything (the chips are an allow-list), `all` shows everything (the chips narrow). */
   emptyMeans?: 'all' | 'none'
-  /** How a focus widens this axis to reveal its target: `always` adds the target's value; `whenActive` only while a choice is active. */
+  /** How a focus widens this axis to reveal its target: `always` adds the target's leaf; `whenActive` only while a choice is active. */
   widens?: 'always' | 'whenActive'
   /** Whether a change on this axis keeps the user's pan and zoom, rather than refitting the camera and seeding revealed nodes at their ancestors. */
   keepCamera?: boolean
@@ -144,8 +139,8 @@ export interface AxisFilter {
    */
   presentation?: 'chip' | 'tag'
   /**
-   * The values chosen when the view first opens, given the values the graph
-   * presents. `initialFilter` reads it; a host that passes the
+   * The leaves chosen when the view first opens, given the leaves the graph
+   * presents, the catch-all among them. `initialFilter` reads it; a host that passes the
    * `defaultFilter` prop has chosen its own start, and this is not consulted.
    */
   initialChosen?(values: readonly AxisValue[]): readonly AxisValue[]
@@ -176,26 +171,6 @@ export interface ResolvedAxis extends Readonly<Pick<Axis, 'id' | 'label'>> {
   value(value: AxisValue, labels?: AxisLabels): ResolvedValue
 }
 
-/** A filter axis with every policy filled in — what `Taxonomy.filterAxes()` carries. */
-export interface ResolvedAxisDescriptor extends AxisNamer {
-  /** What an empty choice means: `none` hides everything, `all` shows everything. */
-  emptyMeans: 'all' | 'none'
-  /** What happens to a node carrying no value on this axis while a choice is active. */
-  absentMeans: 'visible' | 'hidden'
-  /** How a focus widens this axis to reveal its target. */
-  widens: 'always' | 'whenActive'
-  /** Whether a change on this axis keeps the user's pan and zoom (a narrowing axis does; an allow-list refits). */
-  keepCamera: boolean
-  /** A chip's hover text; undefined for none. */
-  tooltipFor(value: AxisValue): string | undefined
-  /** A value's glyph, or '' for none. */
-  iconFor(value: AxisValue): string
-  /** The values chosen when the view first opens, given the values the graph presents. */
-  initialChosen(values: readonly AxisValue[]): readonly AxisValue[]
-  /** How the bar draws the chips: a tinted `chip`, or a neutral `tag`. */
-  presentation: 'chip' | 'tag'
-}
-
 /** A host's names for values, per axis, passed beside the graph as `labels`. */
 export type AxisLabels = Readonly<Record<AxisId, Readonly<Record<AxisValue, string>>>>
 
@@ -203,13 +178,6 @@ export type AxisLabels = Readonly<Record<AxisId, Readonly<Record<AxisValue, stri
 export function labelledBy(labels: AxisLabels | undefined, axis: AxisId, labelFor: (value: AxisValue) => string): (value: AxisValue) => string {
   const named = labels !== undefined && hasOwn(labels, axis) ? labels[axis] : undefined
   return named === undefined ? labelFor : value => (hasOwn(named, value) ? named[value] : labelFor(value))
-}
-
-const relabel = new WeakMap<ResolvedAxisDescriptor, (labels: AxisLabels) => ResolvedAxisDescriptor>()
-
-/** The axis as though resolved with `labels`: the values they name on it called by those names. */
-export function labelled(axis: ResolvedAxisDescriptor | undefined, labels: AxisLabels | undefined): ResolvedAxisDescriptor | undefined {
-  return axis === undefined || labels === undefined || !hasOwn(labels, axis.id) ? axis : relabel.get(axis)?.(labels) ?? axis
 }
 
 /**
@@ -281,27 +249,6 @@ export function resolveAxis(axis: Axis, styleOf?: (value: AxisValue) => Resolved
       }
     },
   }
-}
-
-/**
- * A filtering axis as the filter reads it: its policies, `absentMeans` from
- * `emptyMeans`, its names from `labels` then its values (on the style axis,
- * its abbreviations from the style alone).
- */
-export function resolveDescriptor(axis: ResolvedAxis, filter: ResolvedFilter, onStyle: boolean, labels?: AxisLabels): ResolvedAxisDescriptor {
-  const named = (v: AxisValue) => axis.value(v, labels)
-  const resolved: ResolvedAxisDescriptor = {
-    ...filter,
-    id: axis.id,
-    label: axis.label,
-    absentMeans: filter.emptyMeans === 'none' ? 'hidden' : 'visible',
-    labelFor: v => named(v).label,
-    abbreviationFor: v => axis.value(v, onStyle ? undefined : labels).abbreviation,
-    tooltipFor: v => named(v).tooltip,
-    iconFor: v => named(v).icon,
-  }
-  relabel.set(resolved, next => resolveDescriptor(axis, filter, onStyle, next))
-  return resolved
 }
 
 /** Where a node sits on one axis, or undefined when it carries no value there. */
@@ -383,27 +330,39 @@ export function valuesOn(
 }
 
 /**
+ * The leaves the subjects land on, in `valuesOver` order: OTHER among them
+ * when one carries no value or names a sub-group.
+ */
+export function leavesOn(axis: ResolvedAxis, subjects: Iterable<{ values: AxisValues }>): AxisValue[] {
+  const all = [...subjects]
+  const present = new Set(all.map(axis.leafOf))
+  return axis.valuesOver(all).filter(v => present.has(v))
+}
+
+/**
  * How many entities carry each value on each of the given axes — the chip
  * badges' numbers when a host does not supply its own reading. The copies of
  * one entity (`copyKey`) count once; a subject with neither key nor id counts
  * as itself. An axis no subject has a value on gets an empty map, never a
- * missing one. Given `facets`, a subject counts on an axis only when the
- * filter's choices on the other axes pass it.
+ * missing one. Given the taxonomy, a subject counts on its leaf of each axis
+ * it declares, OTHER for none or a sub-group; given its `filter` too, only
+ * where the filter's choices on the other axes pass it.
  */
 export function countsOn(
   subjects: Iterable<{ values: AxisValues; id?: string; copyKey?: string }>,
   axes: readonly AxisId[],
-  facets?: { filter: FilterState; taxonomy: Pick<Taxonomy, 'axisFor'> },
+  over?: { taxonomy: Pick<Taxonomy, 'axis'>; filter?: FilterState },
 ): ReadonlyMap<AxisId, ReadonlyMap<AxisValue, number>> {
   const counted = new Map<AxisId, Map<AxisValue, Set<string>>>(axes.map(d => [d, new Map()]))
   const out = new Map<AxisId, Map<AxisValue, number>>(axes.map(d => [d, new Map()]))
-  const descriptors = facets ? axes.flatMap(id => facets.taxonomy.axisFor(id) ?? []) : []
+  const declared = new Map(axes.flatMap(id => { const a = over?.taxonomy.axis(id); return a ? [[id, a] as const] : [] }))
+  const facets = over?.filter && filterAxesOf(over.taxonomy, axes)
   let anonymous = 0
   for (const s of subjects) {
     const key = s.copyKey ?? s.id ?? `\u0000${anonymous++}`
-    const failing = descriptors.filter(x => !passesDescriptors(facets!.filter, [x], axis => s.values[axis])).map(x => x.id)
+    const failing = facets ? facets.filter(x => !passesDescriptors(over!.filter!, [x], s)).map(x => x.id) : []
     for (const d of axes) {
-      const v = s.values[d]
+      const v = declared.get(d)?.leafOf(s) ?? s.values[d]
       if (v === undefined || failing.some(f => f !== d)) continue
       const keys = counted.get(d)!
       let seen = keys.get(v)
@@ -440,8 +399,8 @@ export function hasOwn(table: object, key: string): boolean {
  * policies: an allow-list reheats harder; an axis that keeps the camera
  * neither seeds revealed nodes at their ancestors nor refits.
  */
-export function reheatOf(axis: Pick<ResolvedAxisDescriptor, 'emptyMeans' | 'keepCamera'>): ReheatPolicy {
-  return { alpha: axis.emptyMeans === 'none' ? 0.5 : 0.3, seedRevealed: !axis.keepCamera, refit: !axis.keepCamera, resume: true }
+export function reheatOf(filter: Pick<ResolvedFilter, 'emptyMeans' | 'keepCamera'>): ReheatPolicy {
+  return { alpha: filter.emptyMeans === 'none' ? 0.5 : 0.3, seedRevealed: !filter.keepCamera, refit: !filter.keepCamera, resume: true }
 }
 
 /** What a filter change asks of the running simulation, folded across axes. */
@@ -457,11 +416,11 @@ export interface ReheatPlan extends ReheatPolicy {
  * wants seeding, refitting or resuming gets it.
  */
 export function foldReheatPolicy(
-  changedAxes: readonly ResolvedAxisDescriptor[],
+  changedAxes: readonly FilterAxis[],
 ): ReheatPlan {
   let alpha = 0, seedRevealed = false, refit = false, resume = false
   for (const axis of changedAxes) {
-    const policy = reheatOf(axis)
+    const policy = reheatOf(axis.filter)
     alpha = Math.max(alpha, policy.alpha)
     seedRevealed = seedRevealed || policy.seedRevealed
     refit = refit || policy.refit

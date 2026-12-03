@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { computeVisibleGraph, neighborhoodOf } from './visibleGraph'
 import { createTaxonomy } from '../../graph/taxonomy'
-import { GROUPS, initialFilter, withChosen } from '../../filter/types'
-import { toggleValue } from '../../filter/toggle'
+import { initialFilter, withChosen } from '../../filter/types'
 import type { ValueSpec } from '../../graph/shapes'
 import type { Graph, GraphEdge, GraphNode } from '../../graph/model'
 import type { SimNode } from '../../graph/simulation'
@@ -82,13 +81,5 @@ describe('neighborhoodOf', () => {
   it('leaves out a hidden neighbor', () => {
     const vg = computeVisibleGraph(sim, withChosen(initialFilter(taxonomy, graph), 'kind', new Set(['parent'])), taxonomy)
     expect(neighborhoodOf('p1', vg.visibleEdges)).toEqual(new Set(['p1', 'p2']))
-  })
-})
-
-describe('computeVisibleGraph over groups', () => {
-  it("hides a group's only-members and keeps a node a shown group shares, and one in no group", () => {
-    const groupsOf = new Map([['c1', ['x']], ['c2', ['x', 'y']]])
-    const vg = computeVisibleGraph(sim, toggleValue(initialFilter(taxonomy, graph), GROUPS, 'x'), taxonomy, taxonomy.filterAxes(), groupsOf)
-    expect([...vg.visibleIds].sort()).toEqual(['c2', 'p1', 'p2'])
   })
 })

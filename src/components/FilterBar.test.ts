@@ -3,12 +3,13 @@ import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FilterBar, axesOpenedBy, axesReseeded, chipsOf, firstLine, tintOf } from './FilterBar'
-import { labelled } from '../graph/axis'
-import type { FilterBarProps } from './FilterBar'
+import { OTHER } from '../graph/axis'
+import type { FilterBarProps, FilterChip } from './FilterBar'
 import { fillOf } from '../graph/coloring'
 import { FillContext } from './graph-view/useFill'
 import { createTaxonomy } from '../graph/taxonomy'
 import type { FilterState } from '../filter/types'
+import type { Graph } from '../graph/model'
 import { withLock } from '../filter/types'
 
 describe('firstLine', () => {
@@ -31,10 +32,15 @@ describe('chipsOf', () => {
   const spec = (id: string) => ({ id, label: id, color: { light: { fill: '#000000', border: '#000000' }, dark: { fill: '#ffffff', border: '#ffffff' } } })
   const taxonomy = createTaxonomy({ styleAxis: 'kind', axes: [
     { id: 'kind', label: 'kind', values: [spec('service'), spec('queue'), spec('store')], filter: true },
-    { id: 'site', label: 'site', values: [{ id: 'z' }, { id: 'missing' }, { id: 'x' }], filter: { emptyMeans: 'all' } },
+    { id: 'site', label: 'site', values: [{ id: 'z' }, { id: 'missing' }, { id: 'x' }], filter: { emptyMeans: 'all' }, other: { label: 'Nowhere' } },
     { id: 'login', label: 'login', filter: { emptyMeans: 'all' } },
+    { id: 'entity', label: 'entity', filter: true, values: [
+      { id: 'org' }, { id: 'faculty', parent: 'org' }, { id: 'dept', parent: 'org' },
+      { id: 'teaching' }, { id: 'course', parent: 'teaching' }, { id: 'lab', parent: 'teaching' },
+    ] },
   ] })
-  const ids = (axis: string, values: string[]) => chipsOf(taxonomy.axisFor(axis)!, taxonomy.axis(axis)!, values).map(c => c.id)
+  const ids = (axis: string, values: string[]) => chipsOf(taxonomy.axis(axis)!, values).map(c => c.id)
+  const tree = (chips: readonly FilterChip[]): unknown[] => chips.map(c => (c.children.length ? [c.id, c.leaves, tree(c.children)] : c.id))
 
   it('orders the style axis\'s chips as values declares them, however the nodes are ordered', () => {
     for (const shuffled of [['store', 'service', 'queue'], ['queue', 'service', 'store'], ['service', 'store', 'queue']]) {
@@ -42,26 +48,51 @@ describe('chipsOf', () => {
     }
   })
 
-  it('puts the declared values present first, in their order, and the rest after them as encountered', () => {
-    expect(ids('site', ['y', 'x', 'w', 'z'])).toEqual(['z', 'x', 'y', 'w'])
+  it('puts the declared values present first, in their order, the rest after them as encountered, then the catch-all', () => {
+    expect(ids('site', [OTHER, 'y', 'x', 'w', 'z'])).toEqual(['z', 'x', 'y', 'w', OTHER])
+  })
+
+  it('labels the catch-all from other.label', () => {
+    expect(chipsOf(taxonomy.axis('site')!, [OTHER]).map(c => c.label)).toEqual(['Nowhere'])
   })
 
   it('keeps a chip its value: two values sharing a label stay two chips', () => {
-    const login = labelled(taxonomy.axisFor('login'), { login: { ada: 'Ada Lovelace', al: 'Ada Lovelace' } })!
-    expect(chipsOf(login, taxonomy.axis('login')!, ['ada', 'al']).map(c => [c.id, c.label, c.values])).toEqual([['ada', 'Ada Lovelace', ['ada']], ['al', 'Ada Lovelace', ['al']]])
+    expect(chipsOf(taxonomy.axis('login')!, ['ada', 'al'], { login: { ada: 'Ada Lovelace', al: 'Ada Lovelace' } }).map(c => [c.id, c.label, c.leaves]))
+      .toEqual([['ada', 'Ada Lovelace', ['ada']], ['al', 'Ada Lovelace', ['al']]])
+  })
+
+  it('nests a sub-group\'s chips under it, covering its present leaves, and leaves out one with none present', () => {
+    expect(tree(chipsOf(taxonomy.axis('entity')!, ['lab', 'faculty', 'dept', OTHER])))
+      .toEqual([['org', ['faculty', 'dept'], ['faculty', 'dept']], ['teaching', ['lab'], ['lab']], OTHER])
+    expect(tree(chipsOf(taxonomy.axis('entity')!, ['course']))).toEqual([['teaching', ['course'], ['course']]])
   })
 })
 
 describe('tintOf', () => {
-  const taxonomy = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind', values: [{ id: 'svc', label: 'Service' }] }, { id: 'team', label: 'team', filter: { emptyMeans: 'all' } }, { id: 'site', label: 'site', filter: { emptyMeans: 'all' } }] })
-  const fill = fillOf({ axis: 'team' }, { nodes: [{ id: 'a', name: 'a', values: { team: 'red', site: 'x' } }], edges: [] }, taxonomy)
-  const chip = (values: string[]) => ({ id: values.join(), label: values.join(), values })
+  const taxonomy = createTaxonomy({ styleAxis: 'kind', axes: [
+    { id: 'kind', label: 'kind', values: [{ id: 'svc', label: 'Service' }] },
+    { id: 'team', label: 'team', filter: { emptyMeans: 'all' }, values: [{ id: 'warm' }, { id: 'red', parent: 'warm' }, { id: 'amber', parent: 'warm' }] },
+    { id: 'site', label: 'site', filter: { emptyMeans: 'all' } },
+  ] })
+  const graph: Graph = { nodes: [{ id: 'a', name: 'a', values: { team: 'red', site: 'x' } }, { id: 'b', name: 'b', values: { team: 'blue' } }], edges: [] }
+  const team = taxonomy.axis('team')!
+  const chip = (id: string) => ({ id, label: id, leaves: [id], children: [] })
 
-  it('wears the key of a chip\'s one value on the fill\'s axis, else nothing', () => {
-    expect(tintOf(chip(['red']), 'team', fill)).toBe('red')
-    expect(tintOf(chip(['red', 'blue']), 'team', fill)).toBeUndefined()
-    expect(tintOf(chip(['x']), 'site', fill)).toBeUndefined()
-    expect(tintOf(chip(['blue']), 'team', fill)).toBeUndefined()
+  it('wears the key of a chip\'s value on the fill\'s axis, else nothing', () => {
+    const fill = fillOf({ axis: 'team', values: { warm: 'split' } }, graph, taxonomy)
+    expect(tintOf(chip('red'), team, fill)).toBe('red')
+    expect(tintOf(chip('x'), taxonomy.axis('site')!, fill)).toBeUndefined()
+  })
+
+  it('wears its sub-group\'s key under a sub-group that is on, and a split sub-group\'s chip is neutral', () => {
+    const on = fillOf({ axis: 'team' }, graph, taxonomy)
+    expect(tintOf(chip('red'), team, on)).toBe('warm')
+    const split = fillOf({ axis: 'team', values: { warm: 'split' } }, graph, taxonomy)
+    expect(tintOf(chip('warm'), team, split)).toBeUndefined()
+  })
+
+  it('is neutral for a value that is off', () => {
+    expect(tintOf(chip('red'), team, fillOf({ axis: 'team', values: { warm: 'off' } }, graph, taxonomy))).toBeUndefined()
   })
 })
 
@@ -170,6 +201,42 @@ describe('FilterBar', () => {
     })
     const badges = [...host.querySelectorAll('.gv-chip')].map(c => `${c.querySelector('.gv-chip-label')?.textContent}:${c.querySelector('.gv-header-chip-count')?.textContent}`)
     expect(badges).toEqual(['a:1', 'b:1', 'x:1', 'y:1'])
+  })
+
+  describe('a sub-group', () => {
+    const nested = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind' }, { id: 'team', label: 'team', filter: true, values: [{ id: 'warm', label: 'Warm' }, { id: 'red', parent: 'warm' }, { id: 'amber', parent: 'warm' }] }] })
+    const leaves = new Map([['team', ['red', 'amber', OTHER]]])
+    async function bar(filter: FilterState, counts?: ReadonlyMap<string, ReadonlyMap<string, number>>) {
+      const changes: FilterState[] = []
+      const host = document.body.appendChild(document.createElement('div'))
+      await act(async () => {
+        createRoot(host).render(React.createElement(FilterBar, { taxonomy: nested, axes: ['team'], available: leaves, counts, filter, onFilterChange: next => { changes.push(next) } }))
+      })
+      const chip = (label: string) => [...host.querySelectorAll<HTMLElement>('.gv-chip')].find(c => c.querySelector('.gv-chip-label')?.textContent === label)!
+      return { host, chip, changes }
+    }
+
+    it('groups its chip with its children\'s, and reads mixed while only some are on', async () => {
+      const { host, chip } = await bar(new Map([['team', { except: new Set(['amber']) }]]))
+      const group = host.querySelector('.gv-chip-subgroup')!
+      expect([group.getAttribute('role'), group.getAttribute('aria-label')]).toEqual(['group', 'Warm'])
+      expect([...group.querySelectorAll('.gv-chip-label')].map(l => l.textContent)).toEqual(['Warm', 'red', 'amber'])
+      expect(['Warm', 'red', 'amber', 'Other'].map(l => chip(l).getAttribute('aria-pressed'))).toEqual(['mixed', 'true', 'false', 'true'])
+    })
+
+    it('turns every leaf off while any is on, then every one on', async () => {
+      const some = await bar(new Map([['team', { except: new Set(['amber']) }]]))
+      await act(async () => { some.chip('Warm').click() })
+      expect(some.changes[0]!.get('team')).toEqual({ except: new Set(['amber', 'red']) })
+      const none = await bar(new Map([['team', { except: new Set(['amber', 'red']) }]]))
+      await act(async () => { none.chip('Warm').click() })
+      expect(none.changes[0]!.get('team')).toEqual({ except: new Set() })
+    })
+
+    it('badges the sum over its leaves', async () => {
+      const { chip } = await bar(new Map(), new Map([['team', new Map([['red', 2], ['amber', 3], [OTHER, 4]])]]))
+      expect(['Warm', 'Other'].map(l => chip(l).querySelector('.gv-header-chip-count')?.textContent)).toEqual(['5', '4'])
+    })
   })
 
   it('opens its search on / when shown, and says so', async () => {
