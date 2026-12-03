@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { OTHER, countsOn, identityMapping, labelled } from './axis'
+import { OTHER, countsOn, identityMapping, leavesOn } from './axis'
+import { namerFor } from './simulation'
 import { pairOf } from './scheme'
 import { createTaxonomy } from './taxonomy'
 import type { ValueSpec } from './shapes'
@@ -20,27 +21,19 @@ describe('labels', () => {
     ],
   })
   const labels = { login: { ada: 'Ada Lovelace', al: 'Ada Lovelace' }, repo: { fg: 'force-graph' }, kind: { service: 'Svc' } }
+  const named = (axis: string, v: string) => taxonomy.axis(axis)!.value(v, labels)
 
   it('names a value by labels, then by its own label, then by itself', () => {
-    expect(['ada', 'grace'].map(labelled(taxonomy.axisFor('login'), labels)!.labelFor)).toEqual(['Ada Lovelace', '@grace'])
-    expect(['fg', 'x'].map(labelled(taxonomy.axisFor('repo'), labels)!.labelFor)).toEqual(['force-graph', 'x'])
-    expect(labelled(taxonomy.axisFor('kind'), labels)!.labelFor('service')).toBe('Svc')
+    expect([named('login', 'ada'), named('login', 'grace'), named('repo', 'fg'), named('repo', 'x'), named('kind', 'service')].map(v => v.label))
+      .toEqual(['Ada Lovelace', '@grace', 'force-graph', 'x', 'Svc'])
   })
 
-  it('abbreviates from the resolved label, unless the value declares one or it is a style value', () => {
-    expect(labelled(taxonomy.axisFor('login'), labels)!.abbreviationFor('ada')).toBe('Ad')
-    expect(labelled(taxonomy.axisFor('repo'), labels)!.abbreviationFor('fg')).toBe('FG')
-    expect(labelled(taxonomy.axisFor('kind'), labels)!.abbreviationFor('service')).toBe(taxonomy.styleOf('service').abbreviation)
+  it('abbreviates from the resolved label, unless the value declares one', () => {
+    expect([named('login', 'ada'), named('repo', 'fg')].map(v => v.abbreviation)).toEqual(['Ad', 'FG'])
   })
 
   it('keeps a bucket its value: two values sharing a label stay two buckets', () => {
-    const login = labelled(taxonomy.axisFor('login'), labels)!
-    expect(identityMapping(login, ['ada', 'al']).buckets.map(b => [b.id, b.abbreviation])).toEqual([['ada', 'Ad'], ['al', 'Ad2']])
-  })
-
-  it('leaves an axis labels does not name as the taxonomy resolved it', () => {
-    expect(labelled(taxonomy.axisFor('login'), { repo: {} })).toBe(taxonomy.axisFor('login'))
-    expect(labelled(taxonomy.axisFor('login'), undefined)).toBe(taxonomy.axisFor('login'))
+    expect(identityMapping(namerFor(taxonomy, 'login', labels), ['ada', 'al']).buckets.map(b => [b.id, b.abbreviation])).toEqual([['ada', 'Ad'], ['al', 'Ad2']])
   })
 })
 
@@ -131,10 +124,26 @@ describe('countsOn', () => {
   it('counts each axis under the other axes\' choices, of either kind, and not under its own', () => {
     const filter: FilterState = new Map<string, AxisChosen>([['kind', { except: new Set(['lab']) }], ['site', new Set(['south'])]])
     expect(tally(countsOn(nodes, ['kind', 'site'], { filter, taxonomy }))).toEqual({
-      // Under site = south: the north course is out; the dept has no site and stays.
-      kind: { course: 1, lab: 1, dept: 1 },
+      // Under site = south: the north course and the dept, which has no site, are out.
+      kind: { course: 1, lab: 1 },
       // Under kind ≠ lab: the lab is out.
-      site: { north: 1, south: 1 },
+      site: { north: 1, south: 1, [OTHER]: 1 },
     })
+  })
+
+  it('counts a subject with no value, or one naming a sub-group, on the catch-all, given the taxonomy', () => {
+    const nested = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind' }, { id: 'site', label: 'site', values: [{ id: 'east' }, { id: 'north', parent: 'east' }] }] })
+    const subjects = [...nodes, node('e1', { kind: 'dept', site: 'east' }), node('e1b', { kind: 'dept', site: 'east' }, 'd1')]
+    expect(tally(countsOn(subjects, ['site'], { taxonomy: nested }))).toEqual({ site: { north: 1, south: 2, [OTHER]: 2 } })
+  })
+})
+
+describe('leavesOn', () => {
+  const taxonomy = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind' }, { id: 'site', label: 'site', values: [{ id: 'east' }, { id: 'north', parent: 'east' }, { id: 'south', parent: 'east' }] }] })
+  const site = taxonomy.axis('site')!
+
+  it('lists the leaves the subjects land on in tree order, the catch-all last', () => {
+    expect(leavesOn(site, [node('a', { site: 'west' }), node('b', {}), node('c', { site: 'south' })])).toEqual(['south', 'west', OTHER])
+    expect(leavesOn(site, [node('a', { site: 'east' })])).toEqual([OTHER])
   })
 })

@@ -14,8 +14,6 @@ import { Slider } from './controls/Slider'
 import { TabSlot, Tabs } from './controls/Tabs'
 import { EquationSection } from './controls/EquationSection'
 import { PopProvider, FormulaValue } from './controls/PopContext'
-import { HiddenByContext } from './controls/NothingVisible'
-import type { HiddenBy } from './controls/NothingVisible'
 import { Curve } from './controls/Curve'
 import type { Span } from './controls/Curve'
 import type { LayoutAxisOption } from '../graph/simulation'
@@ -60,8 +58,6 @@ interface GraphControlPanelProps {
   layoutAxes: readonly LayoutAxisOption[]
   /** What the post-filter visible set holds, per control: the only buckets and categories worth a token or a column. */
   present: PresentSets
-  /** The control a force tab names when nothing is visible. */
-  hiddenBy: HiddenBy
   onActiveSection: (section: ForceSection) => void
   onActivePushBucket: (bucket: string | null) => void
   onActiveGravityBucket: (hover: GravityHover | null) => void
@@ -151,7 +147,7 @@ const NODE_SCALE_EQUATION = (
 )
 
 export function GraphControlPanel({
-  params, resolved, onParamChange, onAdjust, onRelayout, layoutAxes, present, hiddenBy,
+  params, resolved, onParamChange, onAdjust, onRelayout, layoutAxes, present,
   onActiveSection,
   onActivePushBucket, onActiveGravityBucket, onActivePullEdge,
   nodeScale, onNodeScaleChange, presets, onPreset,
@@ -208,7 +204,6 @@ export function GraphControlPanel({
 
       {open && (
         <PopProvider>
-        <HiddenByContext.Provider value={hiddenBy}>
         <div className="gv-graph-control-panel-body">
           <PresetRow menu={presets} onPreset={onPreset} />
 
@@ -262,7 +257,6 @@ export function GraphControlPanel({
             </TabSlot>
           </div>
         </div>
-        </HiddenByContext.Provider>
         </PopProvider>
       )}
     </div>

@@ -177,8 +177,6 @@ export interface GraphViewStrings {
   subGroupToken: (subGroup: string) => string
   /** A collapsed sub-group's column title on a band plot, given its label. */
   subGroupColumn: (subGroup: string) => string
-  /** A force tab's line when the legend's groups hide every node. */
-  nothingVisibleLegend: string
   /** A force tab's line when the chips hide every node. */
   nothingVisibleChips: string
 
@@ -415,7 +413,6 @@ export const DEFAULT_STRINGS: GraphViewStrings = {
   subGroupToggle: subGroup => `Tune ${subGroup}'s values as one`,
   subGroupToken: subGroup => `${subGroup}: dragging moves each of its values alike`,
   subGroupColumn: subGroup => `${subGroup}: each handle moves each of its values alike`,
-  nothingVisibleLegend: 'Nothing visible — turn a group on in the legend.',
   nothingVisibleChips: 'Nothing visible on this axis — turn a chip on.',
 
   pairForce: 'Pair force',

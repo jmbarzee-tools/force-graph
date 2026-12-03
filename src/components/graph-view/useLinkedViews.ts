@@ -9,7 +9,7 @@ import type { Graph, GraphNode } from '../../graph/model'
 import type { Taxonomy } from '../../graph/taxonomy'
 import { NO_OVERRIDES, linkedSwitch } from '../../filter/linked'
 import type { LinkedViewState } from '../../filter/linked'
-import { changedAxes, initialFilter, reseedFilter } from '../../filter/types'
+import { changedAxes, filterAxesOf, initialFilter, reseedFilter } from '../../filter/types'
 import type { AxisLocks, FilterState, FocusTarget, ReconcileResult, ViewTransition } from '../../filter/types'
 import type { SearchState } from '../FilterBar'
 import type { FocusRequest } from './focus'
@@ -129,7 +129,7 @@ export function useLinkedViews<V extends string>({ taxonomy, views, defaults, gr
     return {
       filter: given?.filter ?? seed,
       locks: given?.locks ?? new Map(),
-      axes: given?.axes ?? taxonomy.filterAxes().map(d => d.id),
+      axes: given?.axes ?? filterAxesOf(taxonomy).map(a => a.id),
       overriddenLocks: NO_OVERRIDES,
     }
   }))
@@ -140,7 +140,6 @@ export function useLinkedViews<V extends string>({ taxonomy, views, defaults, gr
   const stateRef = useLatest(state)
   const activeRef = useLatest(active)
   const taxonomyRef = useLatest(taxonomy)
-  const graphRef = useLatest(graph)
 
   // One set of callbacks per view, made once: a view's props keep their
   // identity across renders, so a memoised view does not re-render for them.
@@ -187,14 +186,13 @@ export function useLinkedViews<V extends string>({ taxonomy, views, defaults, gr
     // the write is a functional update, so it composes with a write queued in
     // the same tick — a bar's own, or an `updateFilter` just before — rather
     // than overwriting it.
-    const graph = graphRef.current?.[to]
-    const { state: next, result } = linkedSwitch(stateRef.current, taxonomyRef.current, to, from, transition, graph)
+    const { state: next, result } = linkedSwitch(stateRef.current, taxonomyRef.current, to, from, transition)
     stateRef.current = next
-    setState(prev => linkedSwitch(prev, taxonomyRef.current, to, from, transition, graph).state)
+    setState(prev => linkedSwitch(prev, taxonomyRef.current, to, from, transition).state)
     activeRef.current = to
     setActive(to)
     return result
-  }, [stateRef, activeRef, taxonomyRef, graphRef])
+  }, [stateRef, activeRef, taxonomyRef])
 
   const focus = React.useCallback((view: V, target: GraphNode | FocusTarget): ReconcileResult => {
     const result = switchTo(view, { kind: 'focus', target })

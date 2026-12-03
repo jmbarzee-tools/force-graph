@@ -139,17 +139,22 @@ spreading the built object.
 - **Filter axes.** An axis filters only when it says `filter`: `true`, or
   an `AxisFilter` saying what choosing nothing means, `emptyMeans`: `'none'`
   (the default; an allow-list: nothing chosen shows nothing) or `'all'` (a
-  narrowing axis: nothing chosen shows everything). The policies follow — a
-  node with no value on the axis is hidden on an allow-list and stays on a
-  narrowing axis, how a focus widens it (`widens`: `'always'`, or
+  narrowing axis: nothing chosen shows everything). A node is judged by its
+  leaf, so the catch-all is a value like any other: a choice that leaves it
+  out hides the nodes with no value there, or naming a sub-group. The
+  policies follow — how a focus widens it (`widens`: `'always'`, or
   `'whenActive'` — only while a value is chosen), whether a change keeps the
   camera (`keepCamera`: a narrowing axis does, an allow-list refits) — and
-  may be overridden. The bar offers one chip per value the data presents,
-  the declared values first, in tree order, the rest in first-encounter
-  order, each named, adorned and titled by its value; a chip on the axis the
-  fill follows wears its value's key. `initialChosen(values)` is what the
-  first open chooses (default every value on an allow-list, none on a
-  narrowing axis), `presentation` is `'chip'` or `'tag'`.
+  may be overridden. The bar offers a chip per leaf the data presents and
+  per sub-group above one, the declared values first, in tree order, the
+  rest in first-encounter order, the catch-all last, each named, adorned and
+  titled by its value. A sub-group's chip sits with its children's and
+  turns its leaves off while any is on, else on; it reads mixed while only
+  some are. A chip on the axis the fill follows wears the key of its value
+  or its nearest sub-group that has one. `initialChosen(leaves)` is what the
+  first open chooses (default every leaf on an allow-list, the catch-all's
+  among them, none on a narrowing axis), `presentation` is `'chip'` or
+  `'tag'`.
 - **Scalars and hooks.** `scalars` adds computed scalars (`id`, `label` and
   `tooltip` — defaults the id and the label — and `compute(graph)` answering a
   number per node; `normalize` maps
@@ -249,9 +254,11 @@ one.
   view runs it, lists the diagnostics under the bar, hands them to
   `onDiagnostics` and draws what remains — adding warnings of its own:
   `'coloring-axis-unknown'`, once per colouring tier on an axis the taxonomy
-  does not declare, which draws as though absent; `'scalar-answer-refused'`, once per node a layout scalar answers not
-  finite or outside [0, 1] once normalized, which rests at the axis's
-  centre; `'scalar-compute-threw'`, once per layout scalar
+  does not declare, which draws as though absent; `'filter-entry-ignored'`,
+  once per entry of the filter that names no axis the taxonomy filters on,
+  which hides nothing; `'scalar-answer-refused'`, once per node a layout
+  scalar answers not finite or outside [0, 1] once normalized, which rests
+  at the axis's centre; `'scalar-compute-threw'`, once per layout scalar
   whose `compute` throws, which rests every node there;
   `'selected-node-missing'`, once per id of `selectedIds` the graph does not
   hold, or of `defaultSelectedIds` the first graph does not, which is not
@@ -279,11 +286,12 @@ the console. Everything else is optional.
   and warns once if the prop flips between defined and undefined.
   `initialFilter(taxonomy, graph)` is the filter the view starts from.
   `reseedFilter(filter, taxonomy, graph, touched)` is what the view does to
-  its own filter when the graph changes — every axis the user has not touched takes the new graph's
-  opening choice — for a host that controls the filter to call from its
-  own data effect; `onFilterChange(next, touched, focus?)` names the axes the
-  user changed in each write, so the host can keep that set, and a focus's
-  widening names the request it answers. A host that writes
+  its own filter when the graph changes — every axis the user has not
+  touched takes the new graph's opening choice — for a host that controls
+  the filter to call from its own data effect; `onFilterChange(next,
+  touched, focus?)` names the axes the user changed in each write, so the
+  host can keep that set, and a focus's widening names the request it
+  answers. A host that writes
   only one axis need not control the filter: the handle's `updateFilter`
   writes it, and the view keeps re-seeding the rest.
 - **Save and restore.** An axis's chosen values are a set, "only these", or
@@ -292,13 +300,14 @@ the console. Everything else is optional.
   off shows; a set the host writes stays exactly its values. `filterToJSON`
   / `filterFromJSON` and `locksToJSON` / `locksFromJSON` carry a filter and
   its locks to a URL or a store and back, and a restored filter is the
-  user's on every axis where it differs from the opening one. Which groups
-  are shown rides along as the `GROUPS` entry, `'@groups'`, an exclusion
-  of the groups turned off:
+  user's on every axis where it differs from the opening one. The catch-all
+  is saved as `'@other'`, like any leaf. An `'@groups'` entry saved before
+  the group filter retired loads as written, hides nothing, and is reported
+  as `'filter-entry-ignored'`:
 
   ```tsx
   localStorage.setItem('filter', JSON.stringify(filterToJSON(filter)))
-  // { "team": { "except": ["ops"] }, "region": ["north"], "@groups": { "except": ["cs"] } }
+  // { "team": { "except": ["ops"] }, "region": ["north", "@other"] }
   const saved = filterFromJSON(JSON.parse(localStorage.getItem('filter') ?? 'null'))
   <GraphView graph={graph} taxonomy={taxonomy} defaultFilter={saved} />
   ```
@@ -441,12 +450,11 @@ the console. Everything else is optional.
   hand back what `onSettled` kept, or call `setPositions` to settle from
   rough positions).
 - **The handle.** Through a ref, `focusNode(id)` reveals, frames and selects
-  a node in one call — it widens the filter on the axes shown and the groups
-  it belongs to when the group filter hides it, flashes a lock
-  it overrides, frames the node with its neighbors until the layout settles,
-  then flashes the node — and answers at once
-  whether a filter can show the node (a value absent on a hiding axis cannot
-  be revealed); a widening frames and selects once the filter shows it;
+  a node in one call — it widens the filter on each axis shown, by the
+  node's leaf there, flashes a lock it overrides, frames the node with its
+  neighbors until the layout settles, then flashes the node — and answers
+  at once whether a filter can show the node; a widening frames and selects
+  once the filter shows it;
   `select(id | null)` selects a node alone, or clears the selection; `fit()`
   frames the visible set; `getPositions()` and `setPositions()` carry a
   layout out and back in, as `onSettled` and `defaultPositions` do across a
@@ -551,12 +559,14 @@ its `graph` changes, on the axes the user has not touched); `linked.state`,
 `linked.active` and `linked.search` are everything,
 for a host that persists them. The bar carries its own theme and scheme
 (`theme`, default `'system'`; `systemTheme` says what that means), so it needs
-no wrapper; give it the `graph` (or the `available` values per axis — `valuesOn(records,
-axis)` reads them off any subjects carrying `values`) and, if the host reads
-its own data, the `counts` (or `'faceted'`, with the `graph`). Given every
-record the view holds as `records` and `matches(record, query)`, the bar
-badges each chip with the search matches it hides and the search with their
-"+N"; a host whose visible set is not `passesChosen`'s passes its
+no wrapper; give it the `graph` (or the `available` leaves per axis —
+`valuesOn(records, axis)` reads the raw values off any subjects carrying
+`values`; a host maps a value naming a sub-group, and a missing one, to
+`OTHER`, and lists `OTHER` to offer the catch-all's chip) and, if the
+host reads its own data, the `counts` (or `'faceted'`, with the `graph`).
+Given every record the view holds as `records` and `matches(record, query)`,
+the bar badges each chip with the search matches it hides and the search with
+their "+N"; a host whose visible set is not `passesChosen`'s passes its
 `hiddenMatchesOf` result as `hiddenMatches` instead. A shown bar binds `/` to
 its search while focus is not in an editable field; a host that binds its own
 passes `searchInputRef`. The lock toggles appear only when `locks` is
@@ -569,13 +579,14 @@ it.
 What the pane computes for its own bar is exported for the second view:
 `passesChosen({ filter, taxonomy, axes, node })` decides visibility on the
 axes the view shows (`valueOn(node, axis)` for a record that carries its
-values under other names), `countsOn(nodes, axes, { filter, taxonomy })`
-the badges (without the third argument, unfaceted),
+values under other names), `countsOn(nodes, axes, { taxonomy, filter })`
+the badges, each node on its leaf (without `filter`, unfaceted; without the
+third argument, on its raw value),
 `hiddenMatchesOf({ nodes, filter, taxonomy, axes, visibleIds, matches })` the
 search's hidden-match badges. `reconcileFilter({ destination, source, locks,
-transition, taxonomy, axes, graph })` is the switch the hook makes; `axes`
-are ids. `chosenOn`, `withChosen`, `withLock`, `toggleGroup` and
-`filterStatesEqual` are the filter operations the bar itself uses;
+transition, taxonomy, axes })` is the switch the hook makes; `axes` are ids.
+`chosenOn`, `withChosen`, `withLock` and `filterStatesEqual` are the filter
+operations the bar itself uses;
 `toggleValue` flips one value for a host's own control. A focus into the graph
 is `focusNode(id)` or the `focus` prop.
 

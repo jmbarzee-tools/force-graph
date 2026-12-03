@@ -18,8 +18,8 @@
 //     construction.
 
 import type { ReactNode } from 'react'
-import type { Axis, AxisId, AxisValues, AxisValue, ResolvedAxis, ResolvedAxisDescriptor } from './axis'
-import { OTHER, hasOwn, resolveAxis, resolveDescriptor, treeOrder } from './axis'
+import type { Axis, AxisId, AxisValues, AxisValue, ResolvedAxis } from './axis'
+import { OTHER, hasOwn, resolveAxis, treeOrder } from './axis'
 import type { GraphEdge, GraphNode } from './model'
 import type { EdgeType, EdgeTypeId, ValueSpec, ResolvedEdgeType, ResolvedValueSpec } from './shapes'
 import { NEUTRAL_STROKE, edgePairs, endpointValues, resolveEdgeType as resolveEdgeTypeDefaults, resolveValueSpec as resolveValueSpecDefaults } from './shapes'
@@ -27,7 +27,6 @@ import type { ResolvedScalar, Scalar } from './scalar'
 import type { EdgeStroke } from './scheme'
 import { cssSuffix, isSchemeColor } from './scheme'
 import { BUILT_IN_SCALARS, resolveScalar } from './scalar'
-import { GROUPS } from '../filter/types'
 
 /** A highlight. */
 export interface Highlight {
@@ -60,7 +59,7 @@ export type ContextLine = ReactNode | readonly ReactNode[]
 
 /**
  * The built taxonomy: what a host reads to filter its own records the way the
- * view does (`filterAxes` and `axisFor`, through `passesChosen`), to draw
+ * view does (`axes` and `axis`, through `passesChosen`), to draw
  * chrome of its own in the scheme's colours (`styleOf`, `styleValues`,
  * `colorVar`), to show a legend (`edgeTypes`) and to match as the view
  * matches (`searchText`). Built once by `createTaxonomy`; derive a variant
@@ -79,14 +78,6 @@ export interface Taxonomy {
   axes(): readonly ResolvedAxis[]
   /** One axis, or undefined when the spec does not declare it. */
   axis(id: AxisId): ResolvedAxis | undefined
-  /**
-   * The axes that declare a `filter`, with their per-axis policies, every
-   * default filled in. The engine reads only the policies and never
-   * enumerates the ids.
-   */
-  filterAxes(): readonly ResolvedAxisDescriptor[]
-  /** One axis's policies, or undefined if the host does not declare it. */
-  axisFor(axis: AxisId): ResolvedAxisDescriptor | undefined
   /** Every style value: the style axis's leaves in tree order (top of the hierarchy first). */
   styleValues(): readonly AxisValue[]
   /** Every edge type, in control-panel order, its defaults filled in. */
@@ -239,9 +230,9 @@ const DEFAULT_OTHER: Omit<ValueSpec, 'id' | 'parent'> = {
 const STYLE_FIELDS = ['size', 'physics', 'whenHidden', 'summaryKind'] as const
 
 /**
- * Build the container, refusing an incoherent spec: an axis declared twice
- * or named `@groups`, a style axis no axis declares, a value
- * declared twice, by the catch-all's id or under a parent that is unknown or
+ * Build the container, refusing an incoherent spec: an axis declared
+ * twice, a style axis no axis declares, a value declared twice, by the
+ * catch-all's id or under a parent that is unknown or
  * its own descendant, a style field off the style axis's leaves and
  * catch-all, a weight outside 0..1, an edge type declared twice, running
  * between values nobody declared or naming no value at an end, a colour no
@@ -293,7 +284,6 @@ export function createTaxonomy(spec: TaxonomySpec): Taxonomy {
   let styleGroups = new Set<AxisValue | undefined>()
   for (const a of spec.axes) {
     if (axisIds.has(a.id)) problems.push(`axis ${JSON.stringify(a.id)} is declared twice`)
-    if (a.id === GROUPS) problems.push(`axis ${JSON.stringify(a.id)} is the group filter's entry; name the axis otherwise`)
     axisIds.add(a.id)
     const where = `axes.${a.id}`
     const onStyle = a.id === spec.styleAxis
@@ -489,14 +479,10 @@ export function createTaxonomy(spec: TaxonomySpec): Taxonomy {
   const suffix = (value: AxisValue): string => suffixOf.get(value) ?? (cssSuffix(value) || 'undeclared')
   const axes = spec.axes.map(a => resolveAxis(a, a.id === styleAxis ? styleOf : undefined))
   const byId = new Map(axes.map(a => [a.id, a]))
-  const filterAxes = axes.flatMap(a => (a.filter ? [resolveDescriptor(a, a.filter, a.id === styleAxis)] : []))
-  const byAxis = new Map(filterAxes.map(d => [d.id, d]))
   const taxonomy: Taxonomy = {
     styleAxis: () => styleAxis,
     axes: () => axes,
     axis: id => byId.get(id),
-    filterAxes: () => filterAxes,
-    axisFor: id => byAxis.get(id),
     styleValues: () => values,
     edgeTypes: () => edgeTypes,
     colorVar: value => `--gv-node-${suffix(value)}`,

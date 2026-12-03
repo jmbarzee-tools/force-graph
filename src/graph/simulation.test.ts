@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Simulation, axisOptions, defaultParamsFor, labelledParams, retunedFor, withPushOverride } from './simulation'
+import { Simulation, axisOptions, defaultParamsFor, labelledParams, namerFor, retunedFor, withPushOverride } from './simulation'
 import type { ForceParams, Layout } from './simulation'
 import { layoutFrame, resolvePhysics } from './forces'
 import { createTaxonomy } from './taxonomy'
@@ -143,7 +143,7 @@ describe('labelledParams', () => {
       { id: 'login', label: 'login', filter: { emptyMeans: 'all' } },
     ],
   })
-  const params = { ...defaultParamsFor(taxonomy), bandX: { mapping: identityMapping(taxonomy.axisFor('login')!, ['ada', 'grace']), overrides: new Map() } }
+  const params = { ...defaultParamsFor(taxonomy), bandX: { mapping: identityMapping(namerFor(taxonomy, 'login'), ['ada', 'grace']), overrides: new Map() } }
 
   it('names the controls\' buckets by labels, keeping their ids', () => {
     const labels = { login: { ada: 'Ada Lovelace' }, kind: { svc: 'Backend' } }

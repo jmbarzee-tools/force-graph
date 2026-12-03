@@ -4,11 +4,12 @@ import { fillOf } from '../../graph/coloring'
 import { createTaxonomy, engineOf } from '../../graph/taxonomy'
 import { identityMapping } from '../../graph/axis'
 import type { AxisMapping } from '../../graph/axis'
+import { namerFor } from '../../graph/simulation'
 
 const taxonomy = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind', values: [{ id: 'svc', label: 'Service' }], filter: { emptyMeans: 'all' } }, { id: 'team', label: 'team', filter: { emptyMeans: 'all' } }] })
 const graph = { nodes: [{ id: 'a', name: 'a', values: { kind: 'svc', team: 'red' } }], edges: [] }
 const fill = fillOf({ axis: 'team' }, graph, taxonomy)
-const identity = (axis: string): AxisMapping => identityMapping(taxonomy.axisFor(axis)!, ['red', 'svc'])
+const identity = (axis: string): AxisMapping => identityMapping(namerFor(taxonomy, axis), ['red', 'svc'])
 
 const byKind = fillOf({ axis: 'kind' }, graph, taxonomy)
 const style = `var(${engineOf(taxonomy).styleVar('svc')})`

@@ -103,6 +103,17 @@ it('keeps the axes defaultFilter changed, and re-seeds the rest', async () => {
   expect(chosenOn(view.last(), 'site')).toEqual({ except: new Set(['z']) })
 })
 
+it('reports a saved @groups entry once, and not again when a chip toggles', async () => {
+  const onDiagnostics = vi.fn<(d: readonly GraphDiagnostic[]) => void>()
+  const view = await mount({ defaultFilter: new Map([['team', { except: new Set() }], ['@groups', { except: new Set(['cs']) }]]), onDiagnostics })
+  const ignored = () => onDiagnostics.mock.lastCall![0].filter(d => d.code === 'filter-entry-ignored')
+  expect(ignored()).toHaveLength(1)
+  const calls = onDiagnostics.mock.calls.length
+  await act(async () => { view.el.querySelector<HTMLElement>('.gv-chip')!.click() })
+  expect(chosenOn(view.last(), 'team')).toEqual({ except: new Set(['a']) })
+  expect([onDiagnostics.mock.calls.length, ignored().length]).toEqual([calls, 1])
+})
+
 it('names a parent cycle and draws past it with every node hidden', async () => {
   const [a, b, c] = graphOf(['a', 'x'], ['a', 'x'], ['a', 'x']).nodes
   const cycle: Graph = {

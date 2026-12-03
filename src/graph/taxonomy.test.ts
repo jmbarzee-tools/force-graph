@@ -131,13 +131,17 @@ describe('axes', () => {
         { id: 'site', label: 'Site', filter: { emptyMeans: 'all' } },
       ],
     })
-    const policies = taxonomy.filterAxes().map(({ id, emptyMeans, absentMeans, widens, keepCamera, presentation, initialChosen }) =>
-      ({ id, emptyMeans, absentMeans, widens, keepCamera, presentation, initial: initialChosen(['a']) }))
+    const policies = taxonomy.axes().flatMap(({ id, filter: f }) =>
+      (f ? [{ id, emptyMeans: f.emptyMeans, widens: f.widens, keepCamera: f.keepCamera, presentation: f.presentation, initial: f.initialChosen(['a']) }] : []))
     expect(policies).toEqual([
-      { id: 'team', emptyMeans: 'none', absentMeans: 'hidden', widens: 'always', keepCamera: false, presentation: 'chip', initial: ['a'] },
-      { id: 'site', emptyMeans: 'all', absentMeans: 'visible', widens: 'whenActive', keepCamera: true, presentation: 'chip', initial: [] },
+      { id: 'team', emptyMeans: 'none', widens: 'always', keepCamera: false, presentation: 'chip', initial: ['a'] },
+      { id: 'site', emptyMeans: 'all', widens: 'whenActive', keepCamera: true, presentation: 'chip', initial: [] },
     ])
-    expect(taxonomy.axisFor('kind')).toBeUndefined()
+    expect(taxonomy.axis('kind')!.filter).toBeUndefined()
+  })
+
+  it('builds an axis named "@groups"', () => {
+    expect(createTaxonomy({ styleAxis: 'kind', axes: [...axes, { id: '@groups', label: 'Groups', filter: true }] }).axis('@groups')?.filter).toBeDefined()
   })
 
   const team = (...values: ValueSpec[]): Axis => ({ id: 'team', label: 'Team', values })
@@ -156,7 +160,6 @@ describe('axes', () => {
     ['a filter policy outside its vocabulary', [{ id: 'team', label: 'Team', filter: { emptyMeans: 'x' as never } }], 'kind', /axes\.team\.filter\.emptyMeans is "x", not 'all' or 'none'/],
     ["a catch-all's weight outside 0..1", [{ id: 'team', label: 'Team', other: { weight: 2 } }], 'kind', /axes\.team\.other\.weight is 2, outside 0\.\.1/],
     ['an axis id repeated', [team(), team()], 'kind', /axis "team" is declared twice/],
-    ["the group filter's id", [{ id: '@groups', label: 'Groups' }], 'kind', /axis "@groups" is the group filter's entry/],
     ['a style axis no axis is', [team()], 'shape', /styleAxis is "shape", which axes does not declare/],
   ])('refuses %s', (_, extra, styleAxis, message) => {
     expect(() => createTaxonomy({ styleAxis, axes: [...axes, ...extra] })).toThrow(message)
