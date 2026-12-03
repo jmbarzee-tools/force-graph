@@ -295,7 +295,7 @@ export function coloringDiagnostics(coloring: Coloring, taxonomy: Taxonomy): Gra
   }]))
 }
 
-/** Every entry of a filter (`axesOf`) that names no axis the taxonomy filters on, which hides nothing: once per entry. */
+/** The filter's entries no filtering axis owns. */
 export function filterDiagnostics(taxonomy: Taxonomy, entries: readonly AxisId[]): GraphDiagnostic[] {
   const filtering = new Set(filterAxesOf(taxonomy).map(a => a.id))
   return entries.filter(axis => !filtering.has(axis)).map(axis => ({

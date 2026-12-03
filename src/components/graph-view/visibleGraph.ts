@@ -24,9 +24,8 @@ import type { GraphEdge, ReadableGraph } from '../../graph/model'
 import type { Taxonomy } from '../../graph/taxonomy'
 import { engineOf } from '../../graph/taxonomy'
 import type { EdgeTypeId } from '../../graph/shapes'
-import type { LayoutSubject } from '../../graph/forces'
 import type { FilterAxis, FilterState } from '../../filter/types'
-import { filterAxesOf, passesDescriptors } from '../../filter/types'
+import { filterAxesOf, passesAxes } from '../../filter/types'
 
 export interface VisibleGraph {
   visibleNodes: SimNode[]
@@ -169,19 +168,6 @@ function computeGraphNodeSummary(
 }
 
 /**
- * `passesDescriptors` for a graph node on the axes given — the ones the view
- * shows. Every filtering axis is the default for a caller that shows them all.
- */
-export function passesFilter(
-  node: LayoutSubject,
-  filter: FilterState,
-  taxonomy: Taxonomy,
-  axes: readonly FilterAxis[] = filterAxesOf(taxonomy),
-): boolean {
-  return passesDescriptors(filter, axes, node)
-}
-
-/**
  * Every edge's type from its own endpoints, once. The host's rule may throw
  * or answer with an id the table does not declare; both are host bugs that
  * `validateGraph` reports, and this derivation stays total: such an edge has
@@ -226,7 +212,7 @@ export function computeVisibleGraph(
   const vNodes: SimNode[] = []
 
   for (const node of sim.nodes) {
-    if (passesFilter(node, filter, taxonomy, axes)) {
+    if (passesAxes(filter, axes, node)) {
       ids.add(node.id)
       vNodes.push(node)
     }

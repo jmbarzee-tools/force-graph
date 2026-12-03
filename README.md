@@ -141,13 +141,14 @@ spreading the built object.
   (the default; an allow-list: nothing chosen shows nothing) or `'all'` (a
   narrowing axis: nothing chosen shows everything). A node is judged by its
   leaf, so the catch-all is a value like any other: a choice that leaves it
-  out hides the nodes with no value or a sub-group's. The policies follow —
-  how a focus widens it (`widens`: `'always'`, or `'whenActive'` — only
-  while a value is chosen), whether a change keeps the camera (`keepCamera`:
-  a narrowing axis does, an allow-list refits) — and may be overridden. The
-  bar offers a chip per leaf the data presents and per sub-group above one,
-  the declared values first, in tree order, the rest in first-encounter
-  order, the catch-all last, each named, adorned and titled by its value. A
+  out hides the nodes with no value there, or naming a sub-group. The
+  policies follow — how a focus widens it (`widens`: `'always'`, or
+  `'whenActive'` — only while a value is chosen), whether a change keeps the
+  camera (`keepCamera`: a narrowing axis does, an allow-list refits) — and
+  may be overridden. The bar offers a chip per leaf the data presents and
+  per sub-group above one, the declared values first, in tree order, the
+  rest in first-encounter order, the catch-all last, each named, adorned and
+  titled by its value. A
   sub-group's chip sits with its children's and turns its leaves off while
   any is on, else on; it reads mixed while only some are. A chip on the
   axis the fill follows wears the key of its value or its nearest sub-group
@@ -445,8 +446,8 @@ the console. Everything else is optional.
   hand back what `onSettled` kept, or call `setPositions` to settle from
   rough positions).
 - **The handle.** Through a ref, `focusNode(id)` reveals, frames and selects
-  a node in one call — it widens the filter on the axes shown by the node's
-  leaf on each, flashes a lock it overrides, frames the node with its
+  a node in one call — it widens the filter on each axis shown, by the
+  node's leaf there, flashes a lock it overrides, frames the node with its
   neighbors until the layout settles, then flashes the node — and answers
   at once whether a filter can show the node; a widening frames and selects
   once the filter shows it;
@@ -554,8 +555,9 @@ its `graph` changes, on the axes the user has not touched); `linked.state`,
 for a host that persists them. The bar carries its own theme and scheme
 (`theme`, default `'system'`; `systemTheme` says what that means), so it needs
 no wrapper; give it the `graph` (or the `available` leaves per axis —
-`valuesOn(records, axis)` reads the values off any subjects carrying
-`values`, and `OTHER` among them offers the catch-all's chip) and, if the
+`valuesOn(records, axis)` reads the raw values off any subjects carrying
+`values`; a host maps a value naming a sub-group, and a missing one, to
+`OTHER`, and lists `OTHER` to offer the catch-all's chip) and, if the
 host reads its own data, the `counts` (or `'faceted'`, with the `graph`).
 Given every record the view holds as `records` and `matches(record, query)`,
 the bar badges each chip with the search matches it hides and the search with

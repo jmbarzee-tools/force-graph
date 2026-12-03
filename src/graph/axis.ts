@@ -14,7 +14,7 @@
 // before it reaches this type; `internValue` is that step.
 
 import type { FilterAxis, FilterState } from '../filter/types'
-import { filterAxesOf, passesDescriptors } from '../filter/types'
+import { filterAxesOf, passesAxes } from '../filter/types'
 import type { ThemedColor, ThemedHue } from './scheme'
 import type { ResolvedValueSpec, ValueSpec } from './shapes'
 import { themedColor } from './shapes'
@@ -140,10 +140,11 @@ export interface AxisFilter {
   presentation?: 'chip' | 'tag'
   /**
    * The leaves chosen when the view first opens, given the leaves the graph
-   * presents, the catch-all among them. `initialFilter` reads it; a host that passes the
-   * `defaultFilter` prop has chosen its own start, and this is not consulted.
+   * presents, the catch-all among them. `initialFilter` reads it; a host
+   * that passes the `defaultFilter` prop has chosen its own start, and this
+   * is not consulted.
    */
-  initialChosen?(values: readonly AxisValue[]): readonly AxisValue[]
+  initialChosen?(leaves: readonly AxisValue[]): readonly AxisValue[]
 }
 
 /** An axis's filter with every policy filled in. */
@@ -160,7 +161,7 @@ export interface ResolvedAxis extends Readonly<Pick<Axis, 'id' | 'label'>> {
   /** Every policy filled in; undefined when the axis does not filter. */
   readonly filter: ResolvedFilter | undefined
   /** The value a node sits on: the leaf `values[id]` names, declared or not; OTHER when it names none or a sub-group. */
-  leafOf(subject: { values: AxisValues }): AxisValue
+  leafOf(subject: { values: Readonly<Record<AxisId, AxisValue | undefined>> }): AxisValue
   /** Parents before children: the declared values in declaration order, then the undeclared ones the subjects present in first-encounter order, then OTHER when a subject lands in it. */
   valuesOver(subjects: Iterable<{ values: AxisValues }>): readonly AxisValue[]
   /** A value's sub-groups, nearest first; [] for a root, an undeclared value and OTHER. */
@@ -207,7 +208,7 @@ export function resolveAxis(axis: Axis, styleOf?: (value: AxisValue) => Resolved
   const childrenOf = new Map<AxisValue, AxisValue[]>()
   for (const [child, parent] of parentOf) childrenOf.set(parent, [...(childrenOf.get(parent) ?? []), child])
   const order = treeOrder(values)
-  const leafOf = (subject: { values: AxisValues }): AxisValue => {
+  const leafOf = (subject: { values: Readonly<Record<AxisId, AxisValue | undefined>> }): AxisValue => {
     const v = subject.values[axis.id]
     return v === undefined || childrenOf.has(v) ? OTHER : v
   }
@@ -345,8 +346,8 @@ export function leavesOn(axis: ResolvedAxis, subjects: Iterable<{ values: AxisVa
  * one entity (`copyKey`) count once; a subject with neither key nor id counts
  * as itself. An axis no subject has a value on gets an empty map, never a
  * missing one. Given the taxonomy, a subject counts on its leaf of each axis
- * it declares, OTHER for none or a sub-group; given its `filter` too, only
- * where the filter's choices on the other axes pass it.
+ * it declares; given its `filter` too, only where the filter's choices on
+ * the other axes pass it.
  */
 export function countsOn(
   subjects: Iterable<{ values: AxisValues; id?: string; copyKey?: string }>,
@@ -355,14 +356,13 @@ export function countsOn(
 ): ReadonlyMap<AxisId, ReadonlyMap<AxisValue, number>> {
   const counted = new Map<AxisId, Map<AxisValue, Set<string>>>(axes.map(d => [d, new Map()]))
   const out = new Map<AxisId, Map<AxisValue, number>>(axes.map(d => [d, new Map()]))
-  const declared = new Map(axes.flatMap(id => { const a = over?.taxonomy.axis(id); return a ? [[id, a] as const] : [] }))
-  const facets = over?.filter && filterAxesOf(over.taxonomy, axes)
+  const faceting = over?.filter && filterAxesOf(over.taxonomy, axes)
   let anonymous = 0
   for (const s of subjects) {
     const key = s.copyKey ?? s.id ?? `\u0000${anonymous++}`
-    const failing = facets ? facets.filter(x => !passesDescriptors(over!.filter!, [x], s)).map(x => x.id) : []
+    const failing = faceting ? faceting.filter(x => !passesAxes(over!.filter!, [x], s)).map(x => x.id) : []
     for (const d of axes) {
-      const v = declared.get(d)?.leafOf(s) ?? s.values[d]
+      const v = over?.taxonomy.axis(d)?.leafOf(s) ?? s.values[d]
       if (v === undefined || failing.some(f => f !== d)) continue
       const keys = counted.get(d)!
       let seen = keys.get(v)

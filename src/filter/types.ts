@@ -314,11 +314,11 @@ function subjectOf<N>(
  */
 export function passesChosen<N>({ filter, taxonomy, axes, node, valueOn }: PassesChosenInput<N>): boolean {
   const filtering = filterAxesOf(taxonomy, axes)
-  return passesDescriptors(filter, filtering, subjectOf(node, filtering, valueOn))
+  return passesAxes(filter, filtering, subjectOf(node, filtering, valueOn))
 }
 
 /** `passesChosen` over axes already resolved — the view's hot path, which resolves them once per render. */
-export function passesDescriptors(
+export function passesAxes(
   filter: FilterState,
   axes: readonly FilterAxis[],
   subject: { values: AxisValues },
@@ -378,7 +378,7 @@ export function hiddenMatchesOf<N extends { id: string; values?: AxisValues }>({
     if (visibleIds.has(node.id)) { visible.add(node.id); continue }
     hiddenCount++
     const subject = subjectOf(node, filtering, valueOn)
-    const failing = filtering.find(a => !passesDescriptors(filter, [a], subject))
+    const failing = filtering.find(a => !passesAxes(filter, [a], subject))
     if (!failing) continue
     const leaf = failing.leafOf(subject)
     const tally = hiddenByAxis.get(failing.id) ?? new Map<string, number>()

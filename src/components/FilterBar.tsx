@@ -48,8 +48,9 @@ export function chipsOf(axis: ResolvedAxis, leaves: readonly AxisValue[], labels
   const present = new Set(leaves)
   const declared = axis.valuesOver([])
   const chip = (v: AxisValue): FilterChip[] => {
-    const children = axis.children(v).flatMap(chip)
-    const covered = axis.children(v).length === 0 ? (present.has(v) ? [v] : []) : children.flatMap(c => c.leaves)
+    const below = axis.children(v)
+    const children = below.flatMap(chip)
+    const covered = below.length === 0 ? (present.has(v) ? [v] : []) : children.flatMap(c => c.leaves)
     if (covered.length === 0) return []
     const { label, icon, tooltip } = axis.value(v, labels)
     return [{ id: v, label, icon: icon || undefined, tooltip, leaves: covered, children }]
@@ -63,7 +64,7 @@ export function tintOf(chip: FilterChip, axis: ResolvedAxis, fill: Fill): string
   return axis.id === fill.axis ? [chip.id, ...axis.ancestors(chip.id)].find(v => fill.keys.has(v)) : undefined
 }
 
-/** Whether a chip's leaves are all shown, none, or some. */
+/** Whether a chip's leaves are all chosen, none, or some. */
 function pressedOf(chip: FilterChip, chosen: AxisChosen): boolean | 'mixed' {
   const on = chip.leaves.filter(v => selects(chosen, v)).length
   return on === chip.leaves.length || (on > 0 && 'mixed')
@@ -391,7 +392,7 @@ export function FilterBar<R extends SearchRecord = SearchRecord>({
   // wears. Every axis renders, declared or not — an axis in the list must be
   // visible and removable, whatever the taxonomy says of it.
   const lookFor = (axis: string, filtering?: FilterAxis) => ({
-    values: [...(valuesByAxis.get(axis) ?? [])],
+    leaves: [...(valuesByAxis.get(axis) ?? [])],
     counts: counts?.get(axis),
     hidden: hidden?.hiddenByAxis.get(axis),
     ...LOOKS[filtering?.filter.presentation ?? 'chip'],
@@ -436,7 +437,7 @@ export function FilterBar<R extends SearchRecord = SearchRecord>({
         const [filtering] = filterAxesOf(taxonomy, [axis])
         const label = labelOf(axis)
         const look = lookFor(axis, filtering)
-        const chips = filtering ? chipsOf(filtering, look.values, labels) : []
+        const chips = filtering ? chipsOf(filtering, look.leaves, labels) : []
         // No values to offer: the header and its remove control render anyway.
         const empty = chips.length === 0
 

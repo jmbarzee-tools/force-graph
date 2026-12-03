@@ -4,7 +4,7 @@ import type { GraphNode } from '../graph/model'
 import { reconcileFilter } from './reconcile'
 import { toggleValue } from './toggle'
 import type { AxisChosen, FilterState } from './types'
-import { changedAxes, filterAxesOf, filterFromJSON, filterToJSON, hiddenMatchesOf, initialFilter, passesChosen, passesDescriptors, reseedFilter, chosenOn, withChosen } from './types'
+import { changedAxes, filterAxesOf, filterFromJSON, filterToJSON, hiddenMatchesOf, initialFilter, passesChosen, passesAxes, reseedFilter, chosenOn, withChosen } from './types'
 import { OTHER } from '../graph/axis'
 
 // An allow-list `team` and a narrowing `region`.
@@ -18,7 +18,7 @@ const taxonomy = createTaxonomy({
 const graphOf = (...teams: string[]) => ({ nodes: teams.map((team, i): GraphNode => ({ id: `n${i}`, name: team, values: { team } })) })
 const before = graphOf('a', 'b')
 const grown = graphOf('a', 'b', 'c')
-const shown = (filter: FilterState, team: string) => passesDescriptors(filter, filterAxesOf(taxonomy), { values: { team } })
+const shown = (filter: FilterState, team: string) => passesAxes(filter, filterAxesOf(taxonomy), { values: { team } })
 
 /** A filter saved as text, restored over `graph` as a view restores one: the axes it differs from the opening filter on are the user's. */
 function restore(saved: FilterState, graph: { nodes: GraphNode[] }) {

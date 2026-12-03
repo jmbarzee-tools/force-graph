@@ -26,7 +26,7 @@ import {
   withChosen,
   withValues,
 } from './types'
-import type { AxisId, AxisValues } from '../graph/axis'
+import type { AxisId } from '../graph/axis'
 import type { Taxonomy } from '../graph/taxonomy'
 
 /** What a reconciliation reads. */
@@ -106,7 +106,7 @@ function reconcileFocus(
   const overridden = new Set<AxisId>()
 
   for (const axis of axes) {
-    const value = axis.leafOf(target as { values: AxisValues })
+    const value = axis.leafOf(target)
     const current = chosenOn(destFilter, axis.id)
     if (selects(current, value)) continue
     if (axis.filter.widens === 'whenActive' && isEmptyChosen(current)) continue

@@ -54,8 +54,7 @@ the energy (alpha) cools, and ticking pauses below a threshold.
 A node is visible when it passes every filter axis shown, each by its own
 `emptyMeans` and by the node's leaf there: a node with no value, or one
 naming a sub-group, sits in the catch-all, which a choice shows or hides
-like any other value. A narrowing choice of some values leaves the catch-all
-out until its chip is on too. In the catalog, Show is an allow-list (no chip
+like any other value. In the catalog, Show is an allow-list (no chip
 on shows nothing) and Campus narrows (no chip on shows every campus;
 faculties and departments carry no campus, so choosing a campus hides them
 until "No campus" is on).

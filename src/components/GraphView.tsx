@@ -6,7 +6,7 @@ import './GraphView.css'
 import { intensityAt, nodesById, isContainment, peakOf, seriesOf, unitWeight, windowOf, withContainmentEdges } from '../graph/model'
 import type { Graph, GraphEdge, GraphNode } from '../graph/model'
 import type { AxisChosen, FilterState, AxisLocks } from '../filter/types'
-import { axesOf, changedAxes, filterAxesOf, initialFilter, filterStatesEqual, hiddenMatchesOf, isEmptyChosen, listEqual, locksEqual, reseedFilter, chosenOn, selects, setsEqual, withChosen } from '../filter/types'
+import { axesOf, changedAxes, filterAxesOf, initialFilter, filterStatesEqual, hiddenMatchesOf, isEmptyChosen, listEqual, locksEqual, passesAxes, reseedFilter, chosenOn, selects, setsEqual, withChosen } from '../filter/types'
 import { reconcileFilter } from '../filter/reconcile'
 import { toggleValue } from '../filter/toggle'
 import { NO_OVERRIDES } from '../filter/linked'
@@ -57,7 +57,7 @@ import { useViewport } from './graph-view/useViewport'
 import { useHighlight } from './graph-view/useHighlight'
 import { useSimulation } from './graph-view/useSimulation'
 import { useVisibleGraph } from './graph-view/useVisibleGraph'
-import { neighborhoodOf, passesFilter } from './graph-view/visibleGraph'
+import { neighborhoodOf } from './graph-view/visibleGraph'
 import { useSimulationLoop } from './graph-view/useSimulationLoop'
 import { useControllable, useControlledWarning, useLatest, useStable } from './graph-view/useControllable'
 import { namesNode, sameFocusRequest } from './graph-view/focus'
@@ -477,7 +477,8 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     return { diagnostics, graph: withContainmentEdges(dropInvalid(hostGraph, diagnostics)) }
   }, [hostGraph, taxonomy])
   // The leaves each filter axis offers, read off the graph: the engine
-  // declares no value vocabulary, so the bar learns an axis's domain from the nodes.
+  // declares no value vocabulary, so the bar learns an axis's domain from
+  // the nodes.
   const valuesByAxis = React.useMemo(
     () => new Map(filterAxesOf(taxonomy).map(a => [a.id, leavesOn(a, graph.nodes)])),
     [graph, taxonomy],
@@ -846,7 +847,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     visibleIds, downstreamScores,
     filter, axes: filterAxes,
     hoveredNodeId,
-    requestFrame, tickFrame, settleFrame, taxonomy,
+    requestFrame, tickFrame, settleFrame,
   })
 
   const { hover: handleHoverNode, hold: holdNodeHover } = useHoverGrace(setHoveredNodeId)
@@ -937,7 +938,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     const result = reconcileFilter({ destination: base, source: base, locks, transition: { kind: 'focus', target: { values: node.values } }, taxonomy, axes })
     const applied = filterWritable ? result.filter : base
     // A widening that cannot show the node is not written.
-    const shown = passesFilter(node, applied, taxonomy, filterAxes)
+    const shown = passesAxes(applied, filterAxes, node)
     if (!shown || filterStatesEqual(applied, base)) { settle(id, request, shown); return shown }
     writeFilter(applied, [], request ?? { id })
     if (result.overriddenLocks.size > 0) flash(result.overriddenLocks)
@@ -969,7 +970,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     if (!wait || filterStatesEqual(filter, wait.from)) return
     waitRef.current = null
     const node = graphIndex.get(wait.id)
-    settle(wait.id, wait.request, node !== undefined && passesFilter(node, filter, taxonomy, filterAxes))
+    settle(wait.id, wait.request, node !== undefined && passesAxes(filter, filterAxes, node))
   }, [filter]) // eslint-disable-line react-hooks/exhaustive-deps
   // A request whose node is in the graph lands on the NEXT commit, not this
   // one: a write the host or its hook queued in this same commit — the

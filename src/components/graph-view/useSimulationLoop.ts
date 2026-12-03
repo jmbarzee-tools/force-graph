@@ -6,13 +6,11 @@
 // inputs (the explicit data links) rather than owning any of them.
 
 import type { FilterAxis, FilterState } from '../../filter/types'
-import { chosenOn, chosenEqual } from '../../filter/types'
+import { chosenOn, chosenEqual, passesAxes } from '../../filter/types'
 import { foldReheatPolicy } from '../../graph/axis'
-import { passesFilter } from './visibleGraph'
 import React from 'react'
 import type { Simulation } from '../../graph/simulation'
 import type { FrameRequest } from './frame'
-import type { Taxonomy } from '../../graph/taxonomy'
 
 export interface SimulationLoopParams {
   simRef: React.MutableRefObject<Simulation | null>
@@ -29,7 +27,6 @@ export interface SimulationLoopParams {
   requestFrame: (request: FrameRequest) => void
   tickFrame: () => void
   settleFrame: () => void
-  taxonomy: Taxonomy
 }
 
 export function useSimulationLoop({
@@ -37,7 +34,7 @@ export function useSimulationLoop({
   visibleIds, downstreamScores,
   filter, axes,
   hoveredNodeId,
-  requestFrame, tickFrame, settleFrame, taxonomy,
+  requestFrame, tickFrame, settleFrame,
 }: SimulationLoopParams): { fps: number } {
   // Frame-rate indicator. Updated ~2×/sec from the loop.
   const [fps, setFps] = React.useState(0)
@@ -124,13 +121,13 @@ export function useSimulationLoop({
     if (alpha > 0) {
       if (seedRevealed) {
         for (const node of sim.nodes) {
-          if (!passesFilter(node, filter, taxonomy, axes)) continue
-          if (passesFilter(node, prev, taxonomy, axes)) continue
+          if (!passesAxes(filter, axes, node)) continue
+          if (passesAxes(prev, axes, node)) continue
           let ancestorId = node.parentId
           while (ancestorId) {
             const ancestor = sim.getNode(ancestorId)
             if (!ancestor) break
-            if (passesFilter(ancestor, filter, taxonomy, axes)) {
+            if (passesAxes(filter, axes, ancestor)) {
               sim.seedAt(node.id, ancestor.x, ancestor.y)
               break
             }
