@@ -43,33 +43,6 @@ export function internValue(parts: string | readonly string[]): AxisValue {
   return typeof parts === 'string' ? parts : parts.join('\u0000')
 }
 
-/** One button in a filter bar. */
-export interface FilterChip {
-  /** Unique among the axis's chips. */
-  id: string
-  /** The chip's text. */
-  label: string
-  /** A glyph drawn before the label. */
-  icon?: string
-  /**
-   * A key of the view's fill whose colour this chip wears, in the pane's
-   * theme. Absent, a one-value chip on the axis the fill follows wears its
-   * value's key, and any other chip is neutral.
-   */
-  tint?: string
-  /**
-   * Hover text, when the label alone is not enough to identify the chip.
-   *
-   * A chip for a path shows its last segment and needs the whole path here:
-   * two paths with the same last segment are otherwise indistinguishable.
-   * Omitted means "Show/Hide <label>", which is right for a chip whose label is
-   * already the whole identity.
-   */
-  tooltip?: string
-  /** Toggled as a unit — "any on" turns the whole group off. */
-  values: readonly AxisValue[]
-}
-
 /**
  * How an axis names itself and its values — the part of a descriptor a control
  * surface needs, split out so the style axis (which is not a filter and has no
@@ -137,7 +110,7 @@ export interface Axis {
    */
   values?: readonly ValueSpec[]
   /** The catch-all: a node with no value here. Default label "Other". */
-  other?: Omit<ValueSpec, 'id' | 'parent' | 'ladder'>
+  other?: Omit<ValueSpec, 'id' | 'parent'>
   /** Whether the filter bar offers it, and how; `true` is `{}`. Absent, it does not filter. */
   filter?: true | AxisFilter
 }
@@ -176,16 +149,10 @@ export interface AxisFilter {
    * `defaultFilter` prop has chosen its own start, and this is not consulted.
    */
   initialChosen?(values: readonly AxisValue[]): readonly AxisValue[]
-  /**
-   * How the available values group into chips, a chip covering one value or
-   * several. The values arrive declared first, in order, the rest as the
-   * graph presents them. Absent, one chip per value, named and adorned by it.
-   */
-  chipsFor?(values: readonly AxisValue[]): readonly FilterChip[]
 }
 
-/** An axis's filter with every policy but `chipsFor` filled in. */
-export type ResolvedFilter = Readonly<Required<Omit<AxisFilter, 'chipsFor'>>> & Pick<AxisFilter, 'chipsFor'>
+/** An axis's filter with every policy filled in. */
+export type ResolvedFilter = Readonly<Required<AxisFilter>>
 
 /** A value with every name filled in — what `ResolvedAxis.value` answers; `label` is from `labels` first, and `icon` is '' for none. */
 export interface ResolvedValue extends Readonly<Required<Pick<Value, 'id' | 'label' | 'abbreviation' | 'icon'>>>, Readonly<Pick<Value, 'tooltip' | 'weight'>> {
@@ -223,8 +190,6 @@ export interface ResolvedAxisDescriptor extends AxisNamer {
   tooltipFor(value: AxisValue): string | undefined
   /** A value's glyph, or '' for none. */
   iconFor(value: AxisValue): string
-  /** The chips the available values group into. */
-  chipsFor(values: readonly AxisValue[]): readonly FilterChip[]
   /** The values chosen when the view first opens, given the values the graph presents. */
   initialChosen(values: readonly AxisValue[]): readonly AxisValue[]
   /** How the bar draws the chips: a tinted `chip`, or a neutral `tag`. */
@@ -289,7 +254,6 @@ export function resolveAxis(axis: Axis, styleOf?: (value: AxisValue) => Resolved
       keepCamera: f.keepCamera ?? !allow,
       presentation: f.presentation ?? 'chip',
       initialChosen: f.initialChosen ?? (values => (allow ? values : [])),
-      chipsFor: f.chipsFor,
     },
     leafOf,
     valuesOver: subjects => {
@@ -322,16 +286,10 @@ export function resolveAxis(axis: Axis, styleOf?: (value: AxisValue) => Resolved
 /**
  * A filtering axis as the filter reads it: its policies, `absentMeans` from
  * `emptyMeans`, its names from `labels` then its values (on the style axis,
- * its abbreviations from the style alone), and its chips in its declared
- * order, the rest after them as the graph presents them.
+ * its abbreviations from the style alone).
  */
 export function resolveDescriptor(axis: ResolvedAxis, filter: ResolvedFilter, onStyle: boolean, labels?: AxisLabels): ResolvedAxisDescriptor {
   const named = (v: AxisValue) => axis.value(v, labels)
-  const order = new Set(axis.valuesOver([]))
-  const chipsFor = filter.chipsFor ?? (values => values.map(v => {
-    const { label, icon, tooltip } = named(v)
-    return { id: v, label, icon: icon || undefined, tooltip, values: [v] }
-  }))
   const resolved: ResolvedAxisDescriptor = {
     ...filter,
     id: axis.id,
@@ -341,10 +299,6 @@ export function resolveDescriptor(axis: ResolvedAxis, filter: ResolvedFilter, on
     abbreviationFor: v => axis.value(v, onStyle ? undefined : labels).abbreviation,
     tooltipFor: v => named(v).tooltip,
     iconFor: v => named(v).icon,
-    chipsFor: values => {
-      const present = new Set(values)
-      return chipsFor([...[...order].filter(v => present.has(v)), ...values.filter(v => !order.has(v))])
-    },
   }
   relabel.set(resolved, next => resolveDescriptor(axis, filter, onStyle, next))
   return resolved
@@ -360,122 +314,32 @@ export function valueOf(
 
 // ── Axis mappings ───────────────────────────────────────────────────────────
 
-/** One bucket of a mapping: a named group of source values. */
-export interface MappingBucket {
-  /** Unique within its mapping. */
-  id: string
-  /** Display name — a tooltip, a column header. */
-  label: string
-  /**
-   * One or two characters for a token. Required rather than derived: a control
-   * surface has no room for a name, and truncating one is a guess the host can
-   * answer better.
-   */
-  abbreviation: string
-  /** The source values the bucket groups. */
-  values: readonly AxisValue[]
-}
-
 /**
- * A function from an axis's values to an equal-or-smaller set.
- *
- * The point is to bound a control surface. Push/pull renders one draggable
- * token per mapped pair, so an axis with fifty values has no usable control
- * surface until something collapses it — and a mapping is that something. The
- * existing example is three separate kinds folded into one filter chip.
+ * An axis's values as a control surface's tokens: one bucket per value, in
+ * order, each named for a column header and abbreviated for a token.
  */
 export interface AxisMapping {
-  /** Unique among mappings. */
-  id: string
   /** Display name. */
   label: string
-  /** The axis whose values are mapped. */
+  /** The axis whose values are bucketed. */
   axis: AxisId
-  /** The buckets, in order; no value sits in two. */
-  buckets: readonly MappingBucket[]
+  /** One per value, in order; a bucket's id is its value. */
+  buckets: readonly Bucket[]
   /** The bucket a value belongs to, or undefined if the mapping omits it. */
-  bucketFor(value: AxisValue | undefined): MappingBucket | undefined
-  /** Set on a host's mapping, from `TaxonomySpec.pairMappings`; absent on the view's own, built from an axis's values. */
-  readonly declared?: true
+  bucketFor(value: AxisValue | undefined): Bucket | undefined
 }
 
-/**
- * The one spelling of a mapping for a control's option value and for "is this
- * the one in use": a host's by its id, the view's by its axis — one per axis —
- * so no host id can collide with an axis.
- */
-export function mappingKey(mapping: AxisMapping): string {
-  return mapping.declared ? `declared:${mapping.id}` : `axis:${mapping.axis}`
-}
-
-/** What `createAxisMapping` is given, before the buckets are checked for overlap. */
-export interface AxisMappingSpec {
-  /** Unique among mappings. */
-  id: string
-  /** Display name. */
+/** One value of a mapping, named. */
+export interface Bucket {
+  /** The value. */
+  id: AxisValue
+  /** Display name — a tooltip, a column header. */
   label: string
-  /** The axis whose values are mapped. */
-  axis: AxisId
-  /** The buckets, in order. */
-  buckets: readonly MappingBucket[]
+  /** One or two characters for a token, unique within its mapping. */
+  abbreviation: string
 }
 
-/**
- * Build a mapping, refusing to build an incoherent one.
- *
- * **Buckets must not intersect.** A value in two buckets has no answer to "which
- * token tunes this node", and the failure would otherwise surface as a layout
- * that depends on bucket declaration order — the kind of bug that is found
- * months later by someone reordering a list for readability. So it throws here,
- * loudly, at construction, rather than resolving arbitrarily per lookup.
- */
-export function createAxisMapping(spec: AxisMappingSpec): AxisMapping {
-  const owner = new Map<AxisValue, string>()
-  const collisions: string[] = []
-  const ids = new Set<string>()
-  for (const bucket of spec.buckets) {
-    // Two buckets with one id are one override key for two sets of values, and
-    // an empty bucket is a token that tunes nothing; both are refused here
-    // rather than resolved arbitrarily per lookup.
-    if (ids.has(bucket.id)) collisions.push(`bucket id ${JSON.stringify(bucket.id)} is declared twice`)
-    ids.add(bucket.id)
-    if (bucket.values.length === 0) collisions.push(`bucket ${JSON.stringify(bucket.id)} has no values`)
-    for (const value of bucket.values) {
-      const existing = owner.get(value)
-      if (existing !== undefined && existing !== bucket.id) {
-        collisions.push(`${JSON.stringify(value)} is in both ${existing} and ${bucket.id}`)
-      } else {
-        owner.set(value, bucket.id)
-      }
-    }
-  }
-  if (collisions.length > 0) {
-    throw new Error(
-      `axis mapping ${JSON.stringify(spec.id)} is incoherent: ` +
-      collisions.join('; ') +
-      '. A value in two buckets has no defined answer for which one tunes it.',
-    )
-  }
-
-  const byValue = new Map<AxisValue, MappingBucket>()
-  for (const bucket of spec.buckets) {
-    for (const value of bucket.values) byValue.set(value, bucket)
-  }
-  return {
-    id: spec.id,
-    label: spec.label,
-    axis: spec.axis,
-    buckets: spec.buckets,
-    bucketFor: value => (value === undefined ? undefined : byValue.get(value)),
-  }
-}
-
-/**
- * The identity mapping for an axis — one bucket per value.
- *
- * Useful as the default for an axis that is already small enough to control
- * directly, so a consumer never has to special-case "no mapping".
- */
+/** The mapping of `values` on an axis, named by its namer. */
 export function identityMapping(
   axis: AxisNamer,
   values: readonly AxisValue[],
@@ -485,32 +349,19 @@ export function identityMapping(
   // is not unique within its own mapping is useless, so duplicates are numbered
   // here, where the whole set is visible.
   const seen = new Map<string, number>()
-  return createAxisMapping({
-    id: `${axis.id}:identity`,
+  const buckets = values.map(value => {
+    const base = axis.abbreviationFor(value)
+    const n = (seen.get(base) ?? 0) + 1
+    seen.set(base, n)
+    return { id: value, label: axis.labelFor(value), abbreviation: n === 1 ? base : `${base}${n}` }
+  })
+  const byValue = new Map(buckets.map(b => [b.id, b]))
+  return {
     label: axis.label,
     axis: axis.id,
-    buckets: values.map(value => {
-      const base = axis.abbreviationFor(value)
-      const n = (seen.get(base) ?? 0) + 1
-      seen.set(base, n)
-      return {
-        id: value,
-        label: axis.labelFor(value),
-        abbreviation: n === 1 ? base : `${base}${n}`,
-        values: [value],
-      }
-    }),
-  })
-}
-
-/**
- * True when every bucket is one value named after itself — the shape under
- * which bucket ids ARE the axis's values, so a rule written over values applies
- * to buckets unchanged. Structural, not a flag: a flag would be a second fact
- * about the buckets with nothing holding it to the first.
- */
-export function isIdentityMapping(mapping: AxisMapping): boolean {
-  return mapping.buckets.every(b => b.values.length === 1 && b.values[0] === b.id)
+    buckets,
+    bucketFor: value => (value === undefined ? undefined : byValue.get(value)),
+  }
 }
 
 /**

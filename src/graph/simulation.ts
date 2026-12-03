@@ -18,7 +18,7 @@ import type { EdgeCategory, LayoutFrame, LayoutSubject, ResolvedPhysics } from '
 import type { ResolvedScalar, ScalarTuning } from './scalar'
 import { isScalarTuning } from './scalar'
 import type { AxisLabels, AxisNamer, AxisId, AxisValue, AxisMapping } from './axis'
-import { identityMapping, isIdentityMapping, labelled, labelledBy, mappingKey, valuesOn } from './axis'
+import { identityMapping, labelledBy, valuesOn } from './axis'
 import type { Taxonomy } from './taxonomy'
 import { engineOf } from './taxonomy'
 
@@ -155,40 +155,46 @@ export const SEED_BIAS = 0.35
  */
 export const TOKEN_CEILING = 24
 
-/** One axis a layout axis could key on, and what it would cost to show. */
-export interface AxisOption {
-  readonly mapping: AxisMapping
-  /** Tokens — one per bucket. */
-  readonly pushTokens: number
-}
-
 /**
- * Every axis a layout axis can key on for this graph: the style axis bucketed
- * by identity, then each filter axis bucketed by the values the graph
- * presents on it. The token counts are measured, not estimated, so the
- * ceiling is a number the dropdown can show beside an axis it has to decline.
+ * Every axis a layout axis can key on for this graph: the style axis, then
+ * each other axis bucketed by the leaves the graph presents on it. Its bucket
+ * count is measured, not estimated, so the ceiling is a number the dropdown
+ * can show beside an axis it has to decline.
  */
-export function axisOptions(taxonomy: Taxonomy, graph: Graph): AxisOption[] {
+export function axisOptions(taxonomy: Taxonomy, graph: Graph): AxisMapping[] {
   const mappings: AxisMapping[] = [styleIdentityMapping(taxonomy)]
   for (const axis of nodeAxes(taxonomy, graph)) {
-    const values = valuesOn(graph.nodes, axis)
+    const values = leavesOn(taxonomy, graph, axis)
     if (values.length > 0) mappings.push(identityMapping(namerFor(taxonomy, axis), values))
   }
-  return mappings.map(mapping => ({ mapping, pushTokens: mapping.buckets.length }))
+  return mappings
 }
 
 /**
- * Every axis the nodes carry other than the style axis: the declared filter
- * axes first, in declaration order, then any other axis a node has a value
- * on, in first-encounter order. An axis is a fact about the nodes, not a
- * declaration: a host that writes `term` on its nodes may push and pull on
- * it without declaring a filter for it.
+ * The leaves the nodes carry on an axis: on a declared axis in `valuesOver`
+ * order, a value naming a sub-group left out; on any other, in
+ * first-encounter order.
+ */
+function leavesOn(taxonomy: Taxonomy, graph: Graph, axis: AxisId): AxisValue[] {
+  const values = valuesOn(graph.nodes, axis)
+  const declared = taxonomy.axis(axis)
+  if (declared === undefined) return values
+  const present = new Set(values)
+  return declared.valuesOver(graph.nodes).filter(v => present.has(v) && declared.children(v).length === 0)
+}
+
+/**
+ * Every axis the nodes carry other than the style axis: the declared axes
+ * first, in declaration order, then any other axis a node has a value on, in
+ * first-encounter order. An axis is a fact about the nodes, not a
+ * declaration: a host that writes `term` on its nodes may lay out on it
+ * without declaring it.
  */
 function nodeAxes(taxonomy: Taxonomy, graph: Graph): AxisId[] {
   const style = taxonomy.styleAxis()
   const out: AxisId[] = []
   const seen = new Set<AxisId>([style])
-  for (const d of taxonomy.filterAxes()) {
+  for (const d of taxonomy.axes()) {
     if (seen.has(d.id)) continue
     seen.add(d.id); out.push(d.id)
   }
@@ -201,36 +207,39 @@ function nodeAxes(taxonomy: Taxonomy, graph: Graph): AxisId[] {
   return out
 }
 
-/** How an axis names itself and its values: `labels`, then its descriptor's way, or — for an axis no descriptor declares — the id and the value. */
+/** How an axis names itself and its values: as the taxonomy declares it, `labels` first, or — for an axis it does not declare — `labels`, then the id and the value. */
 export function namerFor(taxonomy: Taxonomy, axis: AxisId, labels?: AxisLabels): AxisNamer {
-  const labelFor = labelledBy(labels, axis, (v: AxisValue) => v)
-  return labelled(taxonomy.axisFor(axis), labels) ?? {
-    id: axis,
-    label: axis,
-    labelFor,
-    abbreviationFor: v => labelFor(v).slice(0, 2),
+  const declared = taxonomy.axis(axis)
+  if (declared !== undefined) {
+    return {
+      id: axis,
+      label: declared.label,
+      labelFor: v => declared.value(v, labels).label,
+      abbreviationFor: v => declared.value(v, labels).abbreviation,
+    }
   }
+  const labelFor = labelledBy(labels, axis, (v: AxisValue) => v)
+  return { id: axis, label: axis, labelFor, abbreviationFor: v => labelFor(v).slice(0, 2) }
 }
 
-/** The parameters with every identity mapping's buckets named by `labels`, for the controls that show them; the forces read no name. */
+/** The parameters with every mapping's buckets named by `labels`, for the controls that show them; the forces read no name. */
 export function labelledParams(params: ForceParams, taxonomy: Taxonomy, labels: AxisLabels | undefined): ForceParams {
   if (labels === undefined) return params
-  const named = (m: AxisMapping): AxisMapping => !isIdentityMapping(m) ? m
-    : m.axis === taxonomy.styleAxis() ? styleIdentityMapping(taxonomy, labels)
+  const named = (m: AxisMapping): AxisMapping => m.axis === taxonomy.styleAxis() ? styleIdentityMapping(taxonomy, labels)
     : identityMapping(namerFor(taxonomy, m.axis, labels), m.buckets.map(b => b.id))
   const layout = (t: BandAxisTuning): BandAxisTuning => (isScalarTuning(t) ? t : { ...t, mapping: named(t.mapping) })
   return { ...params, bandX: layout(params.bandX), bandY: layout(params.bandY) }
 }
 
-/** One choice for a layout axis: a mapping (with its cost) or a computed scalar. */
+/** One choice for a layout axis: a mapping or a computed scalar. */
 export type LayoutAxisOption =
-  | { readonly kind: 'mapping'; readonly option: AxisOption }
+  | { readonly kind: 'mapping'; readonly mapping: AxisMapping }
   | { readonly kind: 'scalar'; readonly scalar: ResolvedScalar }
 
 /** Every axis X or Y can key on: the measured axes, then every scalar the taxonomy knows. */
-export function layoutAxisOptions(axes: readonly AxisOption[], taxonomy: Taxonomy): LayoutAxisOption[] {
+export function layoutAxisOptions(axes: readonly AxisMapping[], taxonomy: Taxonomy): LayoutAxisOption[] {
   return [
-    ...axes.map(option => ({ kind: 'mapping' as const, option })),
+    ...axes.map(mapping => ({ kind: 'mapping' as const, mapping })),
     ...engineOf(taxonomy).scalars.map(scalar => ({ kind: 'scalar' as const, scalar })),
   ]
 }
@@ -241,14 +250,13 @@ export function layoutAxisOptions(axes: readonly AxisOption[], taxonomy: Taxonom
  * what the tuning answers to.
  */
 export function layoutAxisKey(choice: BandAxisTuning | LayoutAxisOption): string {
-  if ('kind' in choice) return choice.kind === 'scalar' ? `scalar:${choice.scalar.id}` : mappingKey(choice.option.mapping)
-  return isScalarTuning(choice) ? `scalar:${choice.scalar}` : mappingKey(choice.mapping)
+  if ('kind' in choice) return choice.kind === 'scalar' ? `scalar:${choice.scalar.id}` : `axis:${choice.mapping.axis}`
+  return isScalarTuning(choice) ? `scalar:${choice.scalar}` : `axis:${choice.mapping.axis}`
 }
 
-/** Same axis, same buckets, same values — order-insensitive, since node order is not a fact about the graph. */
+/** Same axis, same buckets — order-insensitive, since node order is not a fact about the graph. */
 function sameBuckets(a: AxisMapping, b: AxisMapping): boolean {
-  const key = (m: AxisMapping) =>
-    m.buckets.map(x => `${x.id}=${[...x.values].sort().join(',')}`).sort().join(';')
+  const key = (m: AxisMapping) => JSON.stringify(m.buckets.map(x => x.id).sort())
   return a.axis === b.axis && key(a) === key(b)
 }
 
@@ -281,7 +289,7 @@ export function retunedFor(params: ForceParams, taxonomy: Taxonomy, graph: Graph
   const style = taxonomy.styleAxis()
   const refreshed = (m: AxisMapping): AxisMapping | undefined => {
     if (m.axis === style) return styleIdentityMapping(taxonomy)
-    const values = valuesOn(graph.nodes, m.axis)
+    const values = leavesOn(taxonomy, graph, m.axis)
     return values.length === 0 ? undefined : identityMapping(namerFor(taxonomy, m.axis), values)
   }
   // Re-bucket; fall back to the style axis with nothing overridden when the

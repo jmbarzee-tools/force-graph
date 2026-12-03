@@ -26,8 +26,7 @@ import {
   withChosen,
   withValues,
 } from './types'
-import type { AxisId, AxisValue, ResolvedAxisDescriptor } from '../graph/axis'
-import { valuesOn } from '../graph/axis'
+import type { AxisId, ResolvedAxisDescriptor } from '../graph/axis'
 import type { Graph } from '../graph/model'
 import type { Taxonomy } from '../graph/taxonomy'
 
@@ -50,12 +49,7 @@ export interface ReconcileInput {
    * taxonomy does not declare is skipped.
    */
   axes: readonly AxisId[]
-  /**
-   * The graph the destination shows. Given, a focus widens to the WHOLE
-   * chip holding the target's value — the bar toggles a chip as a unit, so
-   * a choice that split one would read as on with half its nodes hidden,
-   * and the first click would turn the chip off. Absent, the value alone.
-   */
+  /** The graph the destination shows. Unread while every chip holds one value. */
   graph?: Pick<Graph, 'nodes'>
 }
 
@@ -67,13 +61,13 @@ export interface ReconcileInput {
  * come back in `overriddenLocks` for the bar to flash. The same filter object
  * comes back when nothing changed.
  */
-export function reconcileFilter({ destination, source, locks, transition, taxonomy, axes, graph }: ReconcileInput): ReconcileResult {
+export function reconcileFilter({ destination, source, locks, transition, taxonomy, axes }: ReconcileInput): ReconcileResult {
   const descriptors = axes.flatMap(id => { const d = taxonomy.axisFor(id); return d ? [d] : [] })
   switch (transition.kind) {
     case 'manual':
       return reconcileManual(destination, source, locks, descriptors)
     case 'focus':
-      return reconcileFocus(destination, locks, transition.target, descriptors, graph)
+      return reconcileFocus(destination, locks, transition.target, descriptors)
   }
 }
 
@@ -103,17 +97,15 @@ function reconcileManual(
  * the descriptor's `widens`: `always` adds the target's value; `whenActive`
  * adds it only while a choice is active — on a narrowing axis an empty
  * choice already shows everything, and adding the first value would
- * narrow to it. With the graph given, the whole chip holding the value is
- * added, as far as the graph presents it. A target the group filter hides
- * turns every group it belongs to on. Locks are not changed; each locked
- * axis that had to widen is reported, so the destination's bar can flash it.
+ * narrow to it. A target the group filter hides turns every group it belongs
+ * to on. Locks are not changed; each locked axis that had to widen is
+ * reported, so the destination's bar can flash it.
  */
 function reconcileFocus(
   destFilter: FilterState,
   destLocks: AxisLocks,
   target: FocusTarget,
   axes: readonly ResolvedAxisDescriptor[],
-  graph: Pick<Graph, 'nodes'> | undefined,
 ): ReconcileResult {
   let next = destFilter
   const overridden = new Set<AxisId>()
@@ -126,7 +118,7 @@ function reconcileFocus(
     if (selects(current, value)) continue
     if (axis.widens === 'whenActive' && isEmptyChosen(current)) continue
 
-    next = withChosen(next, axis.id, withValues(current, chipValues(axis, value, graph), true))
+    next = withChosen(next, axis.id, withValues(current, [value], true))
     if (lockedFor(destLocks, axis.id)) overridden.add(axis.id)
   }
   const groups = target.groups ?? []
@@ -136,15 +128,4 @@ function reconcileFocus(
     filter: filterStatesEqual(next, destFilter) ? destFilter : next,
     overriddenLocks: overridden,
   }
-}
-
-/** The values a focus on `value` turns on: the whole chip holding it, as far as the graph presents its values; the value alone without a graph or a chip. */
-function chipValues(axis: ResolvedAxisDescriptor, value: AxisValue, graph: Pick<Graph, 'nodes'> | undefined): readonly AxisValue[] {
-  if (!graph) return [value]
-  const present = valuesOn(graph.nodes, axis.id)
-  const chip = axis.chipsFor(present).find(c => c.values.includes(value))
-  if (!chip) return [value]
-  const presentSet = new Set(present)
-  const mine = chip.values.filter(v => presentSet.has(v))
-  return mine.includes(value) ? mine : [value, ...mine]
 }

@@ -18,7 +18,6 @@ import type { AxisId, AxisLabels, AxisValue } from '../graph/axis'
 import { colorChannels, fillOf, glowOf, ringOf, tiersEqual } from '../graph/coloring'
 import type { ColorChannels, Coloring } from '../graph/coloring'
 import { FillContext, useFill } from './graph-view/useFill'
-import { bucketsFill } from './controls/bucketColor'
 import type { PresentSets } from './graph-view/present'
 import { presentSetsOf } from './graph-view/present'
 import type { EdgeStroke, Theme } from '../graph/scheme'
@@ -68,7 +67,7 @@ import type { FocusRequest } from './graph-view/focus'
 export type { FocusRequest } from './graph-view/focus'
 import { useIsomorphicLayoutEffect } from './graph-view/useIsomorphicLayoutEffect'
 import { useHoverGrace } from './graph-view/useHoverGrace'
-import { coloringDiagnostics, validateGraph, dropInvalid, tintDiagnostics } from '../graph/validate'
+import { coloringDiagnostics, validateGraph, dropInvalid } from '../graph/validate'
 import type { GraphDiagnostic } from '../graph/validate'
 
 /** A node's position in the layout, in world units. */
@@ -629,7 +628,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   const theme = resolvedTheme ?? 'light'
   const schemeStyle = React.useMemo(() => scopeStyle(taxonomy, theme, tokens, fill), [taxonomy, theme, tokens, fill])
   const overlay = React.useMemo(() => bandOverlay(graph.nodes, forceParams, resolved, frame,
-    (axis, bucket) => bucketsFill(fill, axis.mapping) ? fill.keys.get(bucket)?.color[theme].fill : undefined),
+    (axis, bucket) => axis.mapping.axis === fill.axis ? fill.keys.get(bucket)?.color[theme].fill : undefined),
   [graph, forceParams, resolved, frame, fill, theme])
 
   // Render-time node sizing — the tuning's other half, tunable from the
@@ -744,9 +743,9 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     (a, b) => listEqual(a.map(d => d.message), b.map(d => d.message)))
   const diagnostics = React.useMemo(() => {
     const tiers = coloringDiagnostics({ fill: fillTier, ring: ringTier, glow: glowTier }, taxonomy)
-    const added = [...groupDiagnostics, ...tiers, ...tintDiagnostics(taxonomy, valuesByAxis, fill), ...frame.diagnostics, ...[...unheld].map(selectedMissing), ...ignored]
+    const added = [...groupDiagnostics, ...tiers, ...frame.diagnostics, ...[...unheld].map(selectedMissing), ...ignored]
     return added.length ? [...graphDiagnostics, ...added] : graphDiagnostics
-  }, [graphDiagnostics, groupDiagnostics, fillTier, ringTier, glowTier, fill, taxonomy, valuesByAxis, frame, unheld, ignored])
+  }, [graphDiagnostics, groupDiagnostics, fillTier, ringTier, glowTier, taxonomy, frame, unheld, ignored])
   const selectedRef = useLatest(selected)
   const onSelectionChangeRef = useLatest(onSelectionChange)
   // Read through refs so the callback never goes stale: the physics loop

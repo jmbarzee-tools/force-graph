@@ -13,12 +13,12 @@ const identity = (axis: string): AxisMapping => identityMapping(taxonomy.axisFor
 const byKind = fillOf({ axis: 'kind' }, graph, taxonomy)
 const style = `var(${engineOf(taxonomy).styleVar('svc')})`
 
-it('wears a style colour on a row bucketing the style axis by identity, whatever the fill follows', () => {
+it('wears a style colour on a row bucketing the style axis, whatever the fill follows', () => {
   expect(bucketColor(taxonomy, fill, identity('kind'), 'svc')).toBe(style)
   expect(bucketColor(taxonomy, byKind, identity('kind'), 'svc')).toBe(style)
 })
 
-it("wears a key's colour on a row bucketing the fill's axis by identity, and neutral on any other", () => {
+it("wears a key's colour on a row bucketing the fill's axis, and neutral on any other", () => {
   expect(bucketColor(taxonomy, fill, identity('team'), 'red')).toBe(`var(${fill.keys.get('red')!.cssVar})`)
   expect(bucketColor(taxonomy, fill, identity('team'), 'blue')).toBe(NEUTRAL_BUCKET_COLOR)
   expect(bucketColor(taxonomy, byKind, identity('team'), 'red')).toBe(NEUTRAL_BUCKET_COLOR)

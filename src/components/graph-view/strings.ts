@@ -157,12 +157,12 @@ export interface GraphViewStrings {
   exp: string
   /** A layout axis menu's label. */
   axis: string
-  /** A ladder's toggle title. */
-  ladderToggle: (ladder: string) => string
-  /** A collapsed ladder's token title, on a map. */
-  ladderToken: (ladder: string) => string
-  /** A collapsed ladder's column title, on a band plot. */
-  ladderColumn: (ladder: string) => string
+  /** A sub-group's toggle title, given its label. */
+  subGroupToggle: (subGroup: string) => string
+  /** A collapsed sub-group's token title on a map, given its label. */
+  subGroupToken: (subGroup: string) => string
+  /** A collapsed sub-group's column title on a band plot, given its label. */
+  subGroupColumn: (subGroup: string) => string
   /** A force tab's line when the legend's groups hide every node. */
   nothingVisibleLegend: string
   /** A force tab's line when the chips hide every node. */
@@ -391,9 +391,9 @@ export const DEFAULT_STRINGS: GraphViewStrings = {
   curveForce: 'force',
   exp: 'exp',
   axis: 'axis',
-  ladderToggle: ladder => `Tune the ${ladder} ladder's rungs as one`,
-  ladderToken: ladder => `The ${ladder} ladder: dragging moves every rung alike`,
-  ladderColumn: ladder => `The ${ladder} ladder: each handle moves every rung alike`,
+  subGroupToggle: subGroup => `Tune ${subGroup}'s values as one`,
+  subGroupToken: subGroup => `${subGroup}: dragging moves each of its values alike`,
+  subGroupColumn: subGroup => `${subGroup}: each handle moves each of its values alike`,
   nothingVisibleLegend: 'Nothing visible — turn a group on in the legend.',
   nothingVisibleChips: 'Nothing visible on this axis — turn a chip on.',
 

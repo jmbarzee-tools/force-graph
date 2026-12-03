@@ -9,8 +9,8 @@ const taxonomy = createTaxonomy({
   axes: [
     { id: 'kind', label: 'kind', values: [{ id: 'service', label: 'service', color: { light: { fill: '#000000', border: '#000000' }, dark: { fill: '#ffffff', border: '#ffffff' } } }], filter: true },
     { id: 'team', label: 'team', filter: { emptyMeans: 'all' } },
+    { id: 'term', label: 'term' },
   ],
-  pairMappings: [{ id: 'role', label: 'Role', axis: 'kind', buckets: [{ id: 'all', label: 'All', abbreviation: 'A', values: ['service'] }] }],
 })
 
 // A host's mistake, as it would arrive from JavaScript or parsed JSON.
@@ -35,6 +35,10 @@ describe('createTuning', () => {
     const out = tuningToJSON(createTuning(json, taxonomy))
     expect(out.forces).toMatchObject(json.forces!)
     expect(out.nodeScale?.baseMul).toBe(2)
+  })
+
+  it('reads a band on a declared axis that does not filter', () => {
+    expect(tuningToJSON(createTuning({ forces: { bandX: { axis: 'term' } } }, taxonomy)).forces?.bandX).toEqual({ axis: 'term' })
   })
 
   it('reads a pair on the style axis as it reads one naming none, and writes it naming none', () => {

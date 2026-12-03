@@ -200,26 +200,12 @@ export type ReconcileResult = {
  * value the graph gains later shows.
  */
 export function initialFilter(taxonomy: Pick<Taxonomy, 'filterAxes'>, graph: Pick<Graph, 'nodes'>): FilterState {
-  return new Map(taxonomy.filterAxes().map(d => [d.id, seedChosen(taxonomy, d, valuesOn(graph.nodes, d.id))]))
+  return new Map(taxonomy.filterAxes().map(d => [d.id, seedChosen(d, valuesOn(graph.nodes, d.id))]))
 }
 
 /** One axis's opening choice on the values the graph presents there: `initialFilter`'s, axis by axis. */
-export function seedChosen(taxonomy: Pick<Taxonomy, 'filterAxes'>, d: ResolvedAxisDescriptor, values: readonly string[]): AxisChosen {
+export function seedChosen(d: ResolvedAxisDescriptor, values: readonly string[]): AxisChosen {
   const chosen = new Set(d.initialChosen(values))
-  // The bar toggles a chip's values as a unit, so a choice that splits
-  // one would show the chip as on with half its nodes hidden, and the
-  // first click would turn the whole chip off. Snap to the whole chip —
-  // choosing more is the safe direction — and say so once per chip.
-  const present = new Set(values)
-  for (const chip of d.chipsFor(values)) {
-    const mine = chip.values.filter(v => present.has(v))
-    const on = mine.filter(v => chosen.has(v))
-    // Judged as the bar judges it: any value of the chip chosen — a value the
-    // graph lacks included — reads as on.
-    if (!chip.values.some(v => chosen.has(v)) || on.length === mine.length) continue
-    for (const v of mine) chosen.add(v)
-    warnSplitChip(taxonomy, d.id, chip.id, mine.filter(v => !on.includes(v)))
-  }
   return d.emptyMeans === 'none' ? { except: new Set(values.filter(v => !chosen.has(v))) } : chosen
 }
 
@@ -251,18 +237,6 @@ export function changedAxes(a: FilterState, b: FilterState): AxisId[] {
     if (!chosenEqual(chosenOn(a, axis), chosenOn(b, axis))) out.push(axis)
   }
   return out
-}
-
-// Once per taxonomy and chip, not per process: a second taxonomy with the
-// same split is a second mistake.
-const warnedSplits = new WeakMap<object, Set<string>>()
-function warnSplitChip(taxonomy: object, axis: AxisId, chip: string, added: readonly string[]): void {
-  let warned = warnedSplits.get(taxonomy)
-  if (!warned) { warned = new Set(); warnedSplits.set(taxonomy, warned) }
-  const key = `${axis}\u0000${chip}`
-  if (warned.has(key)) return
-  warned.add(key)
-  console.warn(`[filter] the initial choice on axis ${JSON.stringify(axis)} splits the chip ${JSON.stringify(chip)}; the whole chip is chosen (${added.map(v => JSON.stringify(v)).join(', ')} added). Choose values the chips can show.`)
 }
 
 // The records below are built from entries, not by assignment: an axis id is

@@ -38,7 +38,7 @@
 .gv-spring-plot-bg { fill: var(--gv-color-bg); opacity: 0.5; }
 .gv-spring-grid { stroke: var(--gv-color-border); stroke-width: 1; opacity: 0.6; }
 
-/* A chain: a ladder's rungs joined in declaration order, under the tokens. */
+/* A chain: a sub-group's leaves joined in order, under the tokens. */
 .gv-spring-chain {
   fill: none;
   stroke: var(--gv-color-text-muted);

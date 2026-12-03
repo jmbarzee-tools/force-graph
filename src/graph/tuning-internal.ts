@@ -140,7 +140,7 @@ class Reader {
     if (typeof value !== 'string') this.fail(path, 'not an axis id')
     const style = this.taxonomy.styleAxis()
     if (value === style) return styleIdentityMapping(this.taxonomy)
-    if (this.strict && !this.taxonomy.axisFor(value)) this.fail(path, `no axis "${value}"`)
+    if (this.strict && !this.taxonomy.axis(value as AxisId)) this.fail(path, `no axis "${value}"`)
     return identityMapping(namerFor(this.taxonomy, value as AxisId), [])
   }
 

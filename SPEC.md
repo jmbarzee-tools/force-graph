@@ -188,10 +188,10 @@ Each sub-tab is its equation, a 2D map and a curve:
   100). One solid token per style value; dragging it sets both values. Tokens
   that coincide fan out on a small ring; a drag still writes the token's own
   value. The `push` and `coreRadiusMultiplier` sliders run along the axes they
-  scale. Two or more shown rungs of a ladder (values sharing a `ladder` id) are
-  joined by a faint line in declaration order; its toggle under the map
-  collapses them to one ringed token at their centroid, which moves every shown
-  rung alike, as far as all stay in range, and links no hover.
+  scale. Two or more shown leaves of one sub-group are joined by a faint line
+  in tree order; its toggle under the map, named by its label, collapses them
+  to one ringed token at their centroid, named by its abbreviation, which moves
+  every shown leaf alike, as far as all stay in range, and links no hover.
 - **Push curve** — each value's falloff against distance, its core radius
   marked; the `exp` slider (0.5 to 1.0, default 0.7) beneath.
 - **Pull map** — x is rest length, y is stiffness. One token per spring
@@ -203,9 +203,9 @@ Each sub-tab is its equation, a 2D map and a curve:
 
 A push or pull token, and a column on the style axis, wears its value's
 `--gv-style-*` colour, which never follows the fill; the untyped spring
-category is one neutral tone. A column on the axis the fill follows wears its
-key's colour, and a column on any other axis one neutral tone
-([#9](https://github.com/jmbarzee/force-graph/issues/9)). Hovering a token
+category is one neutral tone. A column on another axis the fill follows wears
+its key's colour, or one neutral tone where its value has none; a column on
+any other axis is one neutral tone. Hovering a token
 brightens its curve and dims the rest, and the reverse.
 
 ### Gravity
@@ -215,17 +215,18 @@ Sub-tabs **X Axis**, **Y Axis** (carrying the Radial switch) and
 own. The Radial switch never changes which body shows.
 
 - **X Axis / Y Axis** — `F = strength × dᵉˣᵖ`, an axis dropdown (a node axis
-  within the ceiling, or a scalar), a plot with one column per bucket and its
-  rest band drawn as a stripe with two drag handles, the axis's strength
-  slider, its response curve (normalised to the stronger axis) and the `exp`
-  slider shared by both axes. On a scalar axis the plot is a gradient whose two
-  ends are the handles, and dragging them past each other flips the axis; until
-  the user drags, the span follows the taxonomy. 1 sits at the top of both
-  plots. On the style axis a ladder's shown rungs stand side by side on a faint
-  backdrop under its id; its toggle under the plot collapses them to one
-  column of their stripes, whose handles shift every min, or every max, alike,
-  as far as none leaves the plot or inverts its band, and which links no hover.
-  Each plot collapses on its own.
+  within the ceiling, or a scalar), a plot with one column per leaf the nodes
+  carry, declared leaves first in tree order, its rest band drawn as a stripe
+  with two drag handles, the axis's strength slider, its response curve
+  (normalised to the stronger axis) and the `exp` slider shared by both axes.
+  On a scalar axis the plot is a gradient whose two ends are the handles, and
+  dragging them past each other flips the axis; until the user drags, the
+  span follows the taxonomy. 1 sits at the top of both plots. On any declared axis, two or more shown leaves of one sub-group stand
+  side by side on a faint backdrop under its label; its toggle under the plot
+  collapses them to one column of their stripes, whose handles shift every
+  min, or every max, alike, as far as none leaves the plot or inverts its
+  band, and which links no hover. Each plot collapses on its own, and a
+  collapse is never saved.
 - **Topological** — `F = strength × depthᵉˣᵖ × d`, a depth-to-pull curve, and
   its strength and `exp` sliders.
 

@@ -66,7 +66,7 @@ export interface MapToken {
   // Solid outline (dependency) vs dashed outline (containment), mirroring the
   // canvas edge styling. For Push every token is solid.
   outline: 'solid' | 'dashed'
-  // A second ring: the token stands for several (a collapsed ladder).
+  // A second ring: the token stands for several (a collapsed sub-group).
   stacked?: boolean
   label: string
   tooltip?: string

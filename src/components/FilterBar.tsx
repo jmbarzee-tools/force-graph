@@ -9,7 +9,7 @@
 
 import { TaxonomyContext } from './graph-view/useTaxonomy'
 import { useFill } from './graph-view/useFill'
-import type { AxisId, AxisLabels, AxisValue, AxisValues, FilterChip } from '../graph/axis'
+import type { AxisId, AxisLabels, AxisValue, AxisValues, ResolvedAxis } from '../graph/axis'
 import type { Fill } from '../graph/coloring'
 import { countsOn, labelled, valuesOn } from '../graph/axis'
 import type { Graph } from '../graph/model'
@@ -23,9 +23,32 @@ import type { Theme } from '../graph/scheme'
 import { useRecentlyChanged } from './graph-view/useRecentlyChanged'
 import type { RecentlyChanged } from './graph-view/useRecentlyChanged'
 
-/** The fill key a chip wears: its tint, else its one value on the axis the fill follows; undefined is neutral. */
+/** One button in a filter bar. */
+export interface FilterChip {
+  /** Unique among the axis's chips. */
+  id: string
+  /** The chip's text. */
+  label: string
+  /** A glyph drawn before the label. */
+  icon?: string
+  /** Hover text, when the label alone does not identify the chip; absent, "Show/Hide <label>". */
+  tooltip?: string
+  /** Toggled as a unit — "any on" turns the whole group off. */
+  values: readonly AxisValue[]
+}
+
+/** One chip per value the data presents: the declared values in tree order, then the rest as the graph presents them. */
+export function chipsOf(descriptor: ResolvedAxisDescriptor, axis: ResolvedAxis, values: readonly AxisValue[]): FilterChip[] {
+  const present = new Set(values)
+  const declared = new Set(axis.valuesOver([]))
+  return [...[...declared].filter(v => present.has(v)), ...values.filter(v => !declared.has(v))].map(v => ({
+    id: v, label: descriptor.labelFor(v), icon: descriptor.iconFor(v) || undefined, tooltip: descriptor.tooltipFor(v), values: [v],
+  }))
+}
+
+/** The fill key a chip wears: its one value on the axis the fill follows; undefined is neutral. */
 export function tintOf(chip: FilterChip, axis: AxisId, fill: Fill): string | undefined {
-  const key = chip.tint ?? (axis === fill.axis && chip.values.length === 1 ? chip.values[0] : undefined)
+  const key = axis === fill.axis && chip.values.length === 1 ? chip.values[0] : undefined
   return key !== undefined && fill.keys.has(key) ? key : undefined
 }
 import { hiddenMatchesOf, passesChosen, chosenOn } from '../filter/types'
@@ -158,7 +181,7 @@ export function axesReseeded(taxonomy: Taxonomy, prev: ReadonlyMap<string, reado
   return [...new Set([...prev.keys(), ...next.keys()])].filter(axis => {
     const d = taxonomy.axisFor(axis)
     const values = next.get(axis) ?? []
-    return d !== undefined && !listEqual(prev.get(axis) ?? [], values) && chosenEqual(chosenOn(filter, axis), seedChosen(taxonomy, d, values))
+    return d !== undefined && !listEqual(prev.get(axis) ?? [], values) && chosenEqual(chosenOn(filter, axis), seedChosen(d, values))
   })
 }
 
@@ -398,9 +421,8 @@ export function FilterBar<R extends SearchRecord = SearchRecord>({
         const descriptor = labelled(taxonomy.axisFor(axis), labels)
         const label = descriptor?.label ?? axis
         const look = lookFor(axis, descriptor)
-        // A chip none of whose values the data presents is not offered, whoever built it.
-        const present = new Set(look.values)
-        const chips = descriptor ? descriptor.chipsFor(look.values).filter(c => c.values.some(v => present.has(v))) : []
+        const declared = taxonomy.axis(axis)
+        const chips = descriptor && declared ? chipsOf(descriptor, declared, look.values) : []
         // No values to offer: the header and its remove control render anyway.
         const empty = chips.length === 0
 

@@ -261,11 +261,10 @@ it('names a search result\'s style by labels, then by the style\'s label', async
 })
 
 describe('coloring.fill', () => {
-  // The team chips name a key no fill declares.
   const filled = createTaxonomy({
     styleAxis: 'kind', axes: [
       { id: 'kind', label: 'kind', values: [{ id: 'svc', label: 'Service' }] },
-      { id: 'team', label: 'team', filter: { emptyMeans: 'all', chipsFor: values => values.map(v => ({ id: v, label: v, values: [v], tint: 'mauve' })) } },
+      { id: 'team', label: 'team', filter: { emptyMeans: 'all' } },
     ],
   })
   const graph: Graph = { nodes: [{ id: 'n0', name: 'zero', values: { kind: 'svc', team: 'red' } }], edges: [] }
@@ -331,12 +330,6 @@ describe('coloring.fill', () => {
     await view.render({ fill: { axis: 'nowhere' } })
     expect(view.reported().filter(d => d.code === 'coloring-axis-unknown')).toHaveLength(1)
     expect(drawn.fill!.axis).toBe('kind')
-  })
-
-  it('reports a chip tint naming no key once', async () => {
-    const view = await mountFilled(byTeam)
-    await view.render({ ...byTeam })
-    expect(view.reported().filter(d => d.code === 'tint-undeclared')).toHaveLength(1)
   })
 })
 

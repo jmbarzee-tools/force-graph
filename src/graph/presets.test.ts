@@ -40,6 +40,11 @@ describe('presetChoices', () => {
     expect(openTuning(readable(c).tuning).ignored).toEqual(['forces.pair.axis "teem"'])
   })
 
+  it('lists a preset naming a pair mapping, the mapping ignored and recorded on its tuning', () => {
+    const [c] = presetChoices([{ label: 'By role', tuning: { forces: { pair: { mapping: 'role' } } } as TuningJSON }], bare, empty)
+    expect(openTuning(readable(c).tuning).ignored).toEqual(['forces.pair.mapping "role"'])
+  })
+
   it('lists a malformed preset with why', () => {
     const [c] = presetChoices([{ label: 'Broken', tuning: { forces: { gravityX: 'strong' } } as never }], bare, empty)
     expect(c).toEqual({ label: 'Broken', reason: 'forces.gravityX: not a finite number' })
