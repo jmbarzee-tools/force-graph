@@ -183,13 +183,6 @@ export function AxisControls({ axis, params, resolved, axes, present, onParamCha
             onClick={() => setSettingsOpen(open => !open)}>{s.scalarSettings}</button>
         )}
         {ignored && <span className="gv-axis-note">{s.layoutIgnoredRadial}</span>}
-        {axis === 'y' && (
-          <label className={`gv-switch${params.radial ? ' on' : ''}`} title={s.gravityRadialTitle}>
-            <input type="checkbox" checked={params.radial} onChange={e => onRelayout({ radial: e.target.checked })} />
-            <span className="gv-switch-track"><span className="gv-switch-knob" /></span>
-            <span>{s.gravityRadial}</span>
-          </label>
-        )}
       </div>
 
       {settingsOf && settingsOpen && isScalarAxis(table) && (
