@@ -186,7 +186,7 @@ export function firstLine(items: readonly { top: number; bottom: number }[]): nu
   return onIt.length ? Math.max(...onIt.map(i => i.bottom)) : 0
 }
 
-/** A row's first line of chips, down to the foot of any ground that ends before the next line starts, and how many of its chips lie below it. */
+/** A row's first line of chips, down to the foot of any sub-group that ends before the next line starts, and how many of its chips lie below it. */
 export function rowLine(items: readonly { top: number; bottom: number }[], chips: readonly { top: number; bottom: number }[]): { height: number; rest: number } {
   const line = firstLine(chips)
   const next = Math.min(...chips.filter(c => c.top >= line).map(c => c.top))
@@ -221,14 +221,14 @@ function ChipRow({ className, open, onOpenChange, children }: {
   // change widths, and again whenever the pane's width moves the wrap.
   const measure = React.useCallback(() => {
     const row = ref.current!
-    const ground = row.querySelector<HTMLElement>(':scope > .gv-header-axis-label + .gv-chip-subgroup')
-    if (ground) {
-      delete ground.dataset.breaks
-      ground.style.flexBasis = ''
-      const label = ground.previousElementSibling as HTMLElement
-      if (ground.offsetTop > label.offsetTop + label.offsetHeight) {
-        ground.dataset.breaks = ''
-        ground.style.flexBasis = `${row.offsetLeft + row.offsetWidth - label.offsetLeft - label.offsetWidth - parseFloat(getComputedStyle(row).columnGap)}px`
+    const group = row.querySelector<HTMLElement>(':scope > .gv-header-axis-label + .gv-chip-subgroup')
+    if (group) {
+      delete group.dataset.breaks
+      group.style.flexBasis = ''
+      const label = group.previousElementSibling as HTMLElement
+      if (group.offsetTop > label.offsetTop + label.offsetHeight) {
+        group.dataset.breaks = ''
+        group.style.flexBasis = `${row.offsetLeft + row.offsetWidth - label.offsetLeft - label.offsetWidth - parseFloat(getComputedStyle(row).columnGap)}px`
       }
     }
     const at = (items: Iterable<Element>) => [...items].map(item => {
@@ -471,6 +471,7 @@ export function FilterBar<R extends SearchRecord = SearchRecord>({
           const hiddenCount = sum(chip, look.hidden)
           const count = look.counts && sum(chip, look.counts)
           const tint = filtering && tintOf(chip, filtering, fill)
+          const style = tint === undefined ? undefined : ({ ['--gv-chip-tint' as string]: `var(${fill.keys.get(tint)!.cssVar})` } as React.CSSProperties)
           const cls = [
             look.chipClass,
             allIncluded ? 'all-included' : (pressed ? look.activeClass : ''),
@@ -484,7 +485,7 @@ export function FilterBar<R extends SearchRecord = SearchRecord>({
               type="button"
               aria-pressed={pressed}
               className={cls}
-              style={tint === undefined ? undefined : ({ ['--gv-chip-tint' as string]: `var(${fill.keys.get(tint)!.cssVar})` } as React.CSSProperties)}
+              style={style}
               onClick={() => change(withChosen(filter, axis, withValues(chosen, chip.leaves, pressed === false)), axis)}
               title={chip.tooltip ?? (pressed ? s.chipHide(chip.label) : s.chipShow(chip.label))}
             >
@@ -499,7 +500,7 @@ export function FilterBar<R extends SearchRecord = SearchRecord>({
             </button>
           )
           return chip.children.length === 0 ? button : (
-            <span key={chip.id} className="gv-chip-subgroup" role="group" aria-label={chip.label}>
+            <span key={chip.id} className="gv-chip-subgroup" role="group" aria-label={chip.label} style={style}>
               {button}
               {chip.children.map(render)}
             </span>
