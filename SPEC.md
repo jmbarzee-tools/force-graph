@@ -236,9 +236,9 @@ changes which body shows.
   slider, its response curve (normalised to the stronger axis) and its own `exp`
   slider (in radial, Y's shapes the ring pull). On a scalar axis the plot is a
   gradient whose two ends are the handles, and dragging them past each other
-  flips the axis; until the user drags, the span follows the taxonomy. 1 sits at the top of
-  the Y plot and the right of the X plot. On any declared axis, two or more
-  shown leaves of one sub-group stand side by side (stacked on X) on a faint
+  flips the axis; until the user drags, the span follows the taxonomy. 1 sits
+  at the top of the Y plot and the right of the X plot. On any declared axis,
+  two or more shown leaves of one sub-group stand side by side (stacked on X) on a faint
   backdrop under its label; its toggle under the plot, after *Tune as one*,
   collapses them to one column (on X, row) of their stripes, whose handles
   shift every min, or every max, alike, as far as none leaves the plot or

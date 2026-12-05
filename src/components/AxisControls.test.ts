@@ -4,6 +4,7 @@ import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { AxisControls } from './AxisControls'
 import type { LayoutAxis } from './AxisControls'
+import { PopProvider } from './controls/PopContext'
 import { GravityControls } from './GravityControls'
 import { TaxonomyContext } from './graph-view/useTaxonomy'
 import { createTaxonomy } from '../graph/taxonomy'
@@ -115,10 +116,10 @@ describe('the exponent slider', () => {
     }
     const el = document.createElement('div')
     await act(async () => createRoot(el).render(React.createElement(TaxonomyContext.Provider, { value: taxonomy },
-      React.createElement(AxisControls, {
+      React.createElement(PopProvider, null, React.createElement(AxisControls, {
         axis, params, resolved: resolvePhysics(params, taxonomy), axes: layoutAxisOptions(axes, taxonomy),
         present: new Set<string>(['ta', 'tb']), onParamChange, onRelayout: () => {}, hovered: null, onHover: () => {},
-      }))))
+      })))))
     return el
   }
   const slider = (el: HTMLElement, id: string) => el.querySelector<HTMLInputElement>(`input[data-pop-id="${id}"]`)!
@@ -132,6 +133,9 @@ describe('the exponent slider', () => {
     const input = slider(el, id)
     expect(input.value).toBe(shown)
     expect(el.querySelector(`[data-pop-id="bandExp${axis === 'x' ? 'Y' : 'X'}"]`)).toBeNull()
+    const exp = [...el.querySelectorAll('.gv-ctl-formula-value')].find(v => v.textContent === 'exp')!
+    await act(async () => { exp.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })) })
+    expect(input.classList).toContain('gv-ctl-slider-popped')
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '1.5')
       input.dispatchEvent(new Event('input', { bubbles: true }))

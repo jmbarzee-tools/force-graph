@@ -56,7 +56,7 @@ const velocities = (patch: Partial<ForceParams>) => {
 
 describe('the band exponents', () => {
   const vs = (key: 'vx' | 'vy', patch: Partial<ForceParams>) => velocities(patch).map(v => v[key])
-  // Strong enough that the pull is not capped at the distance, which would hide the exponent.
+  // Weak enough that the pull stays under the |d| cap, which would hide the exponent.
   const strong = { gravityX: 0.02, gravityY: 0.02 }
   const base = (patch: Partial<ForceParams> = {}) => ({ ...strong, ...patch })
 
