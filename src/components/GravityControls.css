@@ -2,9 +2,8 @@
 @layer gv {
 /* ── Gravity tab ────────────────────────────────────────────────────────────
    Three sub-tabs: X Axis and Y Axis (the same per-axis surface: a mapping, a
-   column per bucket with its rest band as two handles, the strength, the force
-   curve) and Topological. Y's sub-tab carries the Radial switch, Topological's
-   its on/off switch. */
+   column (X: row) per bucket with its rest band as two handles, the strength, the force
+   curve) and Topological. */
 .gv-gravity-controls {
   margin-top: 8px;
   display: flex;
@@ -12,11 +11,7 @@
   gap: 8px;
 }
 
-/* Sub-tab bar — same underline-tab pattern as the main force tabs, but marked
-   as a sub-level by an accent-coloured underline (main tabs underline in the
-   text colour) and the inline on/off switch each tab carries. */
-
-/* The active body's tools dim (but stay usable) when its force switch is off. */
+/* The active body's tools dim (but stay usable) when its force does nothing. */
 .gv-gravity-section-tools {
   display: flex;
   flex-direction: column;
@@ -78,6 +73,11 @@
   font-size: 10px;
   fill: var(--gv-color-text-muted);
 }
+
+.gv-gravity-band-x .gv-gravity-band-dot { cursor: ew-resize; }
+
+/* The Radial switch beside Y's axis menu. */
+.gv-axis-row .gv-switch { gap: 4px; font-size: 12px; color: var(--gv-color-text-muted); font-family: var(--gv-font-sans); }
 
 /* A short note beside a control, e.g. "ignored in radial". */
 .gv-axis-note { font-size: 11px; color: var(--gv-color-text-muted); font-family: var(--gv-font-sans); }

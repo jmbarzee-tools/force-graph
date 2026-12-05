@@ -48,6 +48,7 @@ describe('the catalog’s sub-groups', () => {
     expect(count('class="gv-ctl-subgroup-backdrop"')).toBe(4)
     expect(count('>Organisation</button>')).toBe(3)
     expect(count('>Teaching</button>')).toBe(3)
+    expect(count('>Tune as one</span>')).toBe(3)
   })
 
   it('draw Teaching only once labs are shown, as the catalog opens without them', () => {
@@ -55,5 +56,6 @@ describe('the catalog’s sub-groups', () => {
     expect(count('class="gv-spring-chain"')).toBe(1)
     expect(count('>Organisation</button>')).toBe(3)
     expect(count('>Teaching</button>')).toBe(0)
+    expect(count('>Tune as one</span>')).toBe(3)
   })
 })

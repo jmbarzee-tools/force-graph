@@ -10,7 +10,6 @@
   border-radius: 8px;
   box-shadow: var(--gv-panel-shadow);
   z-index: 10;
-  /* One width collapsed and open, so the header never moves. */
   width: 330px;
   max-width: calc(100vw - 24px);
   max-height: calc(100% - 70px);
@@ -24,7 +23,7 @@
   .gv-graph-control-panel:not(:has(.gv-graph-control-panel-body)) { width: auto; }
 }
 
-/* Toggle left, preset picker right on the body's gutter. The picker shrinks
+/* On the body's gutter. The picker shrinks
    before the toggle does. */
 .gv-graph-control-panel-header {
   display: flex;
@@ -54,7 +53,6 @@
   font-size: 11px;
   font-weight: 500;
   cursor: pointer;
-  text-align: left;
   font-family: var(--gv-font-sans);
 }
 
@@ -158,7 +156,7 @@
   opacity: 0.6;
 }
 
-/* Sliding on/off switch (a styled checkbox), used on each sub-tab. */
+/* Sliding on/off switch (a styled checkbox), used by Radial. */
 .gv-switch { position: relative; display: inline-flex; align-items: center; cursor: pointer; }
 .gv-switch input { position: absolute; width: 1px; height: 1px; opacity: 0; margin: 0; }
 .gv-switch-track {

@@ -2,10 +2,10 @@
 // axes, each the same surface (`AxisControls`): a mapping, one column per
 // bucket with its rest band as two handles (or, on a scalar axis, a gradient
 // with its two ends), the axis's strength, the force
-// curve beneath. Y carries the Radial switch — the way radial mode is entered:
-// Y's bands become rings about the origin and X is ignored. Topological,
-// like X and Y, has no switch: its strength at 0 is off, beside a depth→pull
-// curve and the exp slider. Center gravity is the unexplained baseline
+// curve beneath. Y's body carries the Radial switch — the way radial mode is
+// entered: Y's bands become rings about the origin and X is ignored.
+// Topological, like X and Y, has no switch: its strength at 0 is off, beside a
+// depth→pull curve and the exp slider. Center gravity is the unexplained baseline
 // (active when both axes and Topological are at zero strength), so it has no
 // control here.
 
@@ -47,8 +47,7 @@ export function GravityControls({ params, resolved, axes, onParamChange, onRelay
     <div className="gv-gravity-controls">
       <SubTabs label={s.tabGravity}>
         <SubTab label={s.gravityX} active={sub === 'x'} onSelect={() => setSub('x')} />
-        <SubTab label={s.gravityY} active={sub === 'y'} onSelect={() => setSub('y')}
-          leading={<ForceSwitch label={s.gravityRadial} enabled={params.radial} onToggle={v => onRelayout({ radial: v })} />} />
+        <SubTab label={s.gravityY} active={sub === 'y'} onSelect={() => setSub('y')} />
         <SubTab label={s.gravityTopological} active={sub === 'topological'} onSelect={() => setSub('topological')} />
       </SubTabs>
 
@@ -87,17 +86,6 @@ export function GravityControls({ params, resolved, axes, onParamChange, onRelay
         </SubTabBody>
       </SubTabBodies>
     </div>
-  )
-}
-
-// A sliding switch led into its sub-tab. Toggling does not select the tab (the
-// click stops here), so the state stays legible while another body is shown.
-function ForceSwitch({ label, enabled, onToggle }: { label: string; enabled: boolean; onToggle: (v: boolean) => void }) {
-  return (
-    <label className={`gv-switch${enabled ? ' on' : ''}`} onClick={e => e.stopPropagation()} title={label}>
-      <input type="checkbox" checked={enabled} onChange={e => onToggle(e.target.checked)} aria-label={label} />
-      <span className="gv-switch-track"><span className="gv-switch-knob" /></span>
-    </label>
   )
 }
 

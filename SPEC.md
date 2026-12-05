@@ -35,7 +35,7 @@ the energy (alpha) cools, and ticking pauses below a threshold.
   finite, or outside [0, 1] once normalized), or every node when the scalar
   throws; the pane's diagnostics name each, never a throw to the host. A
   filter change moves no band.
-- **Radial**, a switch on Y: Y's buckets become rings about the origin, the
+- **Radial**, a switch in Y's body: Y's buckets become rings about the origin, the
   lowest innermost; X is ignored; the topological pull draws to the centre
   instead of the top. Charge spreads a ring's nodes; nothing acts on angle.
 - **Seeding.** A node starts inside its bands, low in its Y band and at its
@@ -151,13 +151,13 @@ equations are notation, and stay.
 ## The control panel
 
 Collapsed by default behind **Controls**, in a header that also holds the
-**Presets** picker, so the panel is as wide collapsed as open. Three tabs —
-**Push/Pull**, **Gravity**, **Misc** — a segmented control, one shown at a time,
-in a body sized to the tallest so switching never resizes the panel. In a pane
-under 880px wide the collapsed panel is its header's width, clear of the bottom
-buttons. A force tab shows its underlined sub-tabs, then its equation in a card,
-then the controls for every term in it; hovering a symbol in the equation
-lights the global slider it names. Every control is live.
+**Presets** picker. The panel is 330px wide collapsed and open; in a pane
+under 880px wide the collapsed panel shrinks to its header, clear of the bottom
+buttons. Three tabs — **Push/Pull**, **Gravity**, **Misc** — a segmented
+control, one shown at a time, in a body sized to the tallest so switching never
+resizes the panel. A force tab shows its underlined sub-tabs, then its equation
+in a card, then the controls for every term in it; hovering a symbol in the
+equation lights the global slider it names. Every control is live.
 
 **Presets** sit at the header's right, a dropdown styled as the axis dropdowns:
 the library's `TUNING_PRESETS` (Balanced, Tight clusters, Spread out, Free
@@ -202,8 +202,8 @@ Each sub-tab is its equation, a 2D map and a curve:
   that coincide fan out on a small ring; a drag still writes the token's own
   value. The `push` and `coreRadiusMultiplier` sliders run along the axes they
   scale. Two or more shown leaves of one sub-group are joined by a faint line
-  in tree order; its toggle under the map, named by its label, collapses them
-  to one ringed token at their centroid, named by its abbreviation, which moves
+  in tree order; its toggle under the map, after *Tune as one* and named by
+  its label, collapses them to one ringed token at their centroid, named by its abbreviation, which moves
   every shown leaf alike, as far as all stay in range, and links no hover.
 - **Push curve** — each value's falloff against distance, its core radius
   marked; the `exp` slider (0.5 to 1.0, default 0.7) beneath.
@@ -223,24 +223,26 @@ brightens its curve and dims the rest, and the reverse.
 
 ### Gravity
 
-Sub-tabs **X Axis**, **Y Axis** (carrying the Radial switch) and
+Sub-tabs **X Axis**, **Y Axis** and
 **Topological**. Each force is off at a strength of 0, with no switch of its
-own. The Radial switch never changes which body shows.
+own. Y's body carries the **Radial** switch beside its axis dropdown; it never
+changes which body shows.
 
 - **X Axis / Y Axis** — `F = strength × dᵉˣᵖ`, an axis dropdown (a node axis
   within the ceiling, or a scalar), a plot with one column per leaf the nodes
-  carry, declared leaves first in tree order, its rest band drawn as a stripe
-  with two drag handles, the axis's strength slider, its response curve
-  (normalised to the stronger axis) and the `exp` slider shared by both axes.
-  On a scalar axis the plot is a gradient whose two ends are the handles, and
-  dragging them past each other flips the axis; until the user drags, the
-  span follows the taxonomy. 1 sits at the top of both plots. On any
-  declared axis, two or more shown leaves of one sub-group stand side by side
-  on a faint backdrop under its label; its toggle under the plot collapses
-  them to one column of their stripes, whose handles shift every min, or
-  every max, alike, as far as none leaves the plot or inverts its band, and
-  which links no hover. Each plot collapses on its own, and a
-  collapse is never saved.
+  carry (columns on Y, rows on X), declared leaves first in tree order, its
+  rest band drawn as a stripe with two drag handles, the axis's strength
+  slider, its response curve (normalised to the stronger axis) and the `exp`
+  slider shared by both axes. On a scalar axis the plot is a gradient whose
+  two ends are the handles, and dragging them past each other flips the axis;
+  until the user drags, the span follows the taxonomy. 1 sits at the top of
+  the Y plot and the right of the X plot. On any declared axis, two or more
+  shown leaves of one sub-group stand side by side (stacked on X) on a faint
+  backdrop under its label; its toggle under the plot, after *Tune as one*,
+  collapses them to one column (on X, row) of their stripes, whose handles
+  shift every min, or every max, alike, as far as none leaves the plot or
+  inverts its band, and which links no hover. Each plot collapses on its own,
+  and a collapse is never saved.
 - **Topological** — `F = strength × depthᵉˣᵖ × d`, a depth-to-pull curve, and
   its strength and `exp` sliders.
 
