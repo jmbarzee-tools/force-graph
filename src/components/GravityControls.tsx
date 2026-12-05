@@ -1,5 +1,5 @@
 // Gravity-tab controls: three sub-tabs. X Axis and Y Axis are the two layout
-// axes, each the same surface (`AxisControls`): a mapping, one column per
+// axes, each the same surface (`AxisControls`): a mapping, one stripe per
 // bucket with its rest band as two handles (or, on a scalar axis, a gradient
 // with its two ends), the axis's strength, the force
 // curve beneath. Y's body carries the Radial switch — the way radial mode is

@@ -73,7 +73,6 @@ const W_MAX = 600
 const W_STEP = 10
 const DOT_R = 5
 
-// The frame's extents: buckets between a0 and a1, the world between p0 and p1.
 // Along's head is padded for the labels over Y's columns and beside X's rows.
 const frameOf = (axis: LayoutAxis) => {
   const across = axis === 'y' ? AP_W : AP_H
@@ -86,8 +85,7 @@ const valOf = (f: Frame, p: number) => W_MIN + ((p - f.p0) / (f.p1 - f.p0)) * (W
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
 const snap = (v: number, step: number) => Math.round(v / step) * step
 
-// A plot's svg and the frame `<g>` in it, with the pointer read in the frame:
-// `along` is the world coordinate's position for either axis.
+// A plot's svg and the frame `<g>` in it, with the pointer read in the frame.
 function usePlotPointer() {
   const svgRef = React.useRef<SVGSVGElement>(null)
   const frameRef = React.useRef<SVGGElement>(null)
@@ -125,7 +123,6 @@ function FrameLabel({ axis, across, along, anchor, dy = 0, className, style, chi
     : <text x={along} y={across} dy={dy} textAnchor={anchor} transform={TRANSPOSE} className={className} style={style}>{children}</text>
 }
 
-// A bucket's label: over its column on Y, left of its row on X.
 const headLabel = (axis: LayoutAxis) => axis === 'y' ? { anchor: 'middle', dy: 0 } as const : { anchor: 'end', dy: 4 } as const
 
 export function AxisControls({ axis, params, resolved, axes, present, onParamChange, onRelayout, hovered, onHover }: AxisControlsProps) {
@@ -296,10 +293,10 @@ function ScalarPlot({ axis, radial, label, tooltip, span, strength, onStrength, 
           <rect x={f.a0} y={f.p0} width={f.a1 - f.a0} height={f.p1 - f.p0} className="gv-gravity-band-bg" />
           <title>{tooltip}</title>
           <rect x={f.a0 + 24} y={Math.min(y0, y1)} width={f.a1 - f.a0 - 48} height={Math.abs(y1 - y0)} fill={`url(#${gradientId})`} className="gv-gravity-scalar-gradient" />
-          {/* Y names the scalar over its track; X keeps its left pad for bucket labels and names it along the top. */}
-        {axis === 'y'
-          ? <FrameLabel axis={axis} across={x} along={f.p0 - 6} {...headLabel(axis)} className="gv-gravity-band-label">{label}</FrameLabel>
-          : <FrameLabel axis={axis} across={f.a0 + 10} along={(f.p0 + f.p1) / 2} anchor="middle" dy={4} className="gv-gravity-band-label">{label}</FrameLabel>}
+          {/* X names the scalar in its right pad, clear of the handle labels. */}
+          {axis === 'y'
+            ? <FrameLabel axis={axis} across={x} along={f.p0 - 6} {...headLabel(axis)} className="gv-gravity-band-label">{label}</FrameLabel>
+            : <FrameLabel axis={axis} across={f.a1 - 10} along={(f.p0 + f.p1) / 2} anchor="middle" dy={4} className="gv-gravity-band-label">{label}</FrameLabel>}
           <line x1={x} y1={f.p0} x2={x} y2={f.p1} className="gv-gravity-band-track" />
           {handle('zero', y0)}
           {handle('one', y1)}

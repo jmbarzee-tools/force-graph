@@ -107,7 +107,7 @@ interface NodeScaleSliderDef extends RangeDef {
 // --- GRAVITY section ---
 //
 // The Gravity tab's controls live in GravityControls: X Axis and Y Axis (the
-// same per-axis surface, Y carrying the Radial switch) and Topological. Center
+// same per-axis surface, Y's body carrying the Radial switch) and Topological. Center
 // gravity is the unexplained baseline.
 
 const FRICTION: SliderDef = { key: 'velocityDecay', text: 'friction', min: 0.05, max: 0.95, step: 0.05 }
@@ -175,7 +175,7 @@ export function GraphControlPanel({
   }, [onActivePushBucket])
 
   // Links the band pseudo-plot to the canvas band/ring highlight (and dims the
-  // other columns/stripes).
+  // other buckets).
   const [hoveredGravityBucket, setHoveredGravityBucket] = React.useState<GravityHover | null>(null)
   const handleHoverGravityBucket = React.useCallback((h: GravityHover | null) => {
     setHoveredGravityBucket(h)

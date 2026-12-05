@@ -461,7 +461,7 @@ export const DEFAULT_STRINGS: GraphViewStrings = {
   bandStrengthTitle: axis => `${axis} band-pull strength (scale all); ${removesAxis}`,
   bandPosition: axis => `${axis} position`,
   bandRing: 'ring: the band centre, innermost first',
-  bandPlot: axis => `${axis} axis: one ${axis === 'X' ? 'row' : 'column'} per bucket, its rest band as two handles`,
+  bandPlot: axis => `${axis} axis: one rest band per bucket, as two handles`,
   bandCurve: axis => `${axis} band force-response curve`,
   bandExpTitle: 'Band falloff exponent. 1 = linear (Hooke); higher = softer just outside the band, stiffer far out.',
   scalarStrengthTitle: axis => `${axis} pull strength (scale all); ${removesAxis}`,

@@ -13,7 +13,7 @@ export function useCollapsed(): [ReadonlySet<string>, (id: string) => void] {
   return [collapsed, toggle]
 }
 
-/** One toggle per drawn sub-group under a lead, pressed while it is collapsed; nothing when there are none. */
+/** One toggle per drawn sub-group behind a visible lead, pressed while it is collapsed; nothing when there are none. */
 export function SubGroupToggles({ groups, collapsed, onToggle }: {
   groups: readonly SubGroup[]
   collapsed: ReadonlySet<string>
