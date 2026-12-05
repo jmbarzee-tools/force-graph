@@ -199,8 +199,8 @@ Each sub-tab is its equation, a 2D map and a curve:
   that coincide fan out on a small ring; a drag still writes the token's own
   value. The `push` and `coreRadiusMultiplier` sliders run along the axes they
   scale. Two or more shown leaves of one sub-group are joined by a faint line
-  in tree order; its toggle under the map, after *Tune as one* and named by its label, collapses them
-  to one ringed token at their centroid, named by its abbreviation, which moves
+  in tree order; its toggle under the map, after *Tune as one* and named by
+  its label, collapses them to one ringed token at their centroid, named by its abbreviation, which moves
   every shown leaf alike, as far as all stay in range, and links no hover.
 - **Push curve** — each value's falloff against distance, its core radius
   marked; the `exp` slider (0.5 to 1.0, default 0.7) beneath.
@@ -227,19 +227,19 @@ changes which body shows.
 
 - **X Axis / Y Axis** — `F = strength × dᵉˣᵖ`, an axis dropdown (a node axis
   within the ceiling, or a scalar), a plot with one column per leaf the nodes
-  carry, declared leaves first in tree order (columns on Y, rows on X), its
-  rest band drawn as a stripe
-  with two drag handles, the axis's strength slider, its response curve
-  (normalised to the stronger axis) and the `exp` slider shared by both axes.
-  On a scalar axis the plot is a gradient whose two ends are the handles, and
-  dragging them past each other flips the axis; until the user drags, the
-  span follows the taxonomy. 1 sits at the top of the Y plot and the right of the X plot. On any
-  declared axis, two or more shown leaves of one sub-group stand side by side
-  on a faint backdrop under its label; its toggle under the plot, after *Tune as one*, collapses
-  them to one column of their stripes, whose handles shift every min, or
-  every max, alike, as far as none leaves the plot or inverts its band, and
-  which links no hover. Each plot collapses on its own, and a
-  collapse is never saved.
+  carry (columns on Y, rows on X), declared leaves first in tree order, its
+  rest band drawn as a stripe with two drag handles, the axis's strength
+  slider, its response curve (normalised to the stronger axis) and the `exp`
+  slider shared by both axes. On a scalar axis the plot is a gradient whose
+  two ends are the handles, and dragging them past each other flips the axis;
+  until the user drags, the span follows the taxonomy. 1 sits at the top of
+  the Y plot and the right of the X plot. On any declared axis, two or more
+  shown leaves of one sub-group stand side by side (stacked on X) on a faint
+  backdrop under its label; its toggle under the plot, after *Tune as one*,
+  collapses them to one column (on X, row) of their stripes, whose handles
+  shift every min, or every max, alike, as far as none leaves the plot or
+  inverts its band, and which links no hover. Each plot collapses on its own,
+  and a collapse is never saved.
 - **Topological** — `F = strength × depthᵉˣᵖ × d`, a depth-to-pull curve, and
   its strength and `exp` sliders.
 

@@ -293,7 +293,10 @@ function ScalarPlot({ axis, radial, label, tooltip, span, strength, onStrength, 
           <rect x={f.a0} y={f.p0} width={f.a1 - f.a0} height={f.p1 - f.p0} className="gv-gravity-band-bg" />
           <title>{tooltip}</title>
           <rect x={f.a0 + 24} y={Math.min(y0, y1)} width={f.a1 - f.a0 - 48} height={Math.abs(y1 - y0)} fill={`url(#${gradientId})`} className="gv-gravity-scalar-gradient" />
-          <FrameLabel axis={axis} across={x} along={f.p0 - 6} {...headLabel(axis)} className="gv-gravity-band-label">{label}</FrameLabel>
+          {/* Y names the scalar over its track; X keeps its left pad for bucket labels and names it along the top. */}
+        {axis === 'y'
+          ? <FrameLabel axis={axis} across={x} along={f.p0 - 6} {...headLabel(axis)} className="gv-gravity-band-label">{label}</FrameLabel>
+          : <FrameLabel axis={axis} across={f.a0 + 10} along={(f.p0 + f.p1) / 2} anchor="middle" dy={4} className="gv-gravity-band-label">{label}</FrameLabel>}
           <line x1={x} y1={f.p0} x2={x} y2={f.p1} className="gv-gravity-band-track" />
           {handle('zero', y0)}
           {handle('one', y1)}

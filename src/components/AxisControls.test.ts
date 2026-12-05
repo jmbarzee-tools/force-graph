@@ -63,8 +63,8 @@ describe('the axis plot frame', () => {
   it('writes a bucket’s band from the along coordinate when an X handle is dragged', async () => {
     const onParamChange = vi.fn()
     const el = await mount('x', { onParamChange })
-    // Along 161 of the X frame's 24 to 298 is the middle of the world.
-    const point = { x: 0, y: 0, matrixTransform: () => ({ y: 161 }) }
+    // Along 92.5 of the X frame's 24 to 298 is a quarter of the way: world -300.
+    const point = { x: 0, y: 0, matrixTransform: () => ({ y: 92.5 }) }
     const frame = el.querySelector<SVGGElement>('.gv-gravity-band-frame')!
     Object.assign(el.querySelector('svg')!, { createSVGPoint: () => point })
     Object.assign(frame, { getScreenCTM: () => ({ inverse: () => ({}) }) })
@@ -76,7 +76,7 @@ describe('the axis plot frame', () => {
     })
     const { overrides } = mappedTuning(onParamChange.mock.lastCall![0].bandX)
     expect([...overrides.keys()]).toEqual(['ta'])
-    expect(overrides.get('ta')!.min).toBe(0)
+    expect(overrides.get('ta')!.min).toBe(-300)
   })
 })
 
