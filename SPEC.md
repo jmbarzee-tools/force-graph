@@ -236,16 +236,15 @@ changes which body shows.
   flips the axis; until the user drags, the span follows the taxonomy. A
   scalar that declares settings (reach: *contrast*, its power) shows a
   **Settings** button after the dropdown. It opens, between the row and the
-  plot, a slider per setting with a one-line description; the values are
-  the axis's, saved in the tuning, and picking another value resets them and
-  closes the section. 1 sits
-  at the top of the Y plot and the right of the X plot. On any declared axis,
-  two or more shown leaves of one sub-group stand side by side (stacked on X) on a faint
-  backdrop under its label; its toggle under the plot, after *Tune as one*,
-  collapses them to one column (on X, row) of their stripes, whose handles
-  shift every min, or every max, alike, as far as none leaves the plot or
-  inverts its band, and which links no hover. Each plot collapses on its own,
-  and a collapse is never saved.
+  plot, a slider per setting with a one-line description; the values are the
+  axis's, saved in the tuning, and picking another value resets them and
+  closes the section. 1 sits at the top of the Y plot and the right of the X
+  plot. On any declared axis, two or more shown leaves of one sub-group stand
+  side by side (stacked on X) on a faint backdrop under its label; its toggle
+  under the plot, after *Tune as one*, collapses them to one column (on X, row)
+  of their stripes, whose handles shift every min, or every max, alike, as far
+  as none leaves the plot or inverts its band, and which links no hover. Each
+  plot collapses on its own, and a collapse is never saved.
 
 A body whose force does nothing — zero strength, X in radial — stays shown,
 dimmed. Center gravity has no control.

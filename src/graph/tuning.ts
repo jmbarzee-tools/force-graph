@@ -121,8 +121,7 @@ export function createTuning(json: TuningJSON, taxonomy: Taxonomy): Tuning {
  * the taxonomy no longer names is the view's to retune, and a setting the
  * scalar does not declare is passed over. A layout axis other than the style
  * axis is built without buckets and completed by the view when the graph
- * arrives, its overrides kept where their values survive. A
- * `forces.gravityBandExp` loads as `createTuning` loads it.
+ * arrives, its overrides kept where their values survive.
  */
 export function tuningFromJSON(value: unknown, taxonomy: Taxonomy): Tuning | undefined {
   try {
