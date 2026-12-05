@@ -148,10 +148,10 @@ spreading the built object.
   may be overridden. The bar offers a chip per leaf the data presents and
   per sub-group above one, the declared values first, in tree order, the
   rest in first-encounter order, the catch-all last, each named, adorned and
-  titled by its value. A sub-group's chip sits with its children's and
-  turns its leaves off while any is on, else on; it reads mixed while only
-  some are. A chip on the axis the fill follows wears the key of its value
-  or its nearest sub-group that has one. `initialChosen(leaves)` is what the
+  titled by its value. A sub-group's chip is a box around its name and its
+  children's chips; the name turns its leaves off while any is on, else on,
+  and the box reads mixed while only some are. A chip on the axis the fill
+  follows wears the key of its value or its nearest sub-group that has one. `initialChosen(leaves)` is what the
   first open chooses (default every leaf on an allow-list, the catch-all's
   among them, none on a narrowing axis), `presentation` is `'chip'` or
   `'tag'`.

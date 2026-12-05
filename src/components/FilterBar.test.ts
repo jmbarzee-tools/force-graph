@@ -246,6 +246,18 @@ describe('FilterBar', () => {
       expect(['Warm', 'red', 'amber', 'Other'].map(l => chip(l).getAttribute('aria-pressed'))).toEqual(['mixed', 'true', 'false', 'true'])
     })
 
+    it('lends its box its own tint, for the border that wears its state', async () => {
+      const warm = fillOf({ axis: 'team' }, { nodes: ['red', 'amber'].map(team => ({ id: team, name: team, values: { team } })), edges: [] }, nested)
+      const host = document.createElement('div')
+      await act(async () => {
+        createRoot(host).render(React.createElement(FillContext.Provider, { value: warm },
+          React.createElement(FilterBar, { taxonomy: nested, axes: ['team'], available: leaves, filter: new Map(), onFilterChange: () => {} })))
+      })
+      const group = host.querySelector<HTMLElement>('.gv-chip-subgroup')!
+      const tint = group.style.getPropertyValue('--gv-chip-tint')
+      expect([tint, (group.firstElementChild as HTMLElement).style.getPropertyValue('--gv-chip-tint')]).toEqual([expect.stringMatching(/^var\(--gv-node-/), tint])
+    })
+
     it('turns every leaf off while any is on, then every one on', async () => {
       const some = await bar(new Map([['team', { except: new Set(['amber']) }]]))
       await act(async () => { some.chip('Warm').click() })

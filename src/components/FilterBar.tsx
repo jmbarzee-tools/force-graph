@@ -471,6 +471,7 @@ export function FilterBar<R extends SearchRecord = SearchRecord>({
           const hiddenCount = sum(chip, look.hidden)
           const count = look.counts && sum(chip, look.counts)
           const tint = filtering && tintOf(chip, filtering, fill)
+          const style = tint === undefined ? undefined : ({ ['--gv-chip-tint' as string]: `var(${fill.keys.get(tint)!.cssVar})` } as React.CSSProperties)
           const cls = [
             look.chipClass,
             allIncluded ? 'all-included' : (pressed ? look.activeClass : ''),
@@ -484,7 +485,7 @@ export function FilterBar<R extends SearchRecord = SearchRecord>({
               type="button"
               aria-pressed={pressed}
               className={cls}
-              style={tint === undefined ? undefined : ({ ['--gv-chip-tint' as string]: `var(${fill.keys.get(tint)!.cssVar})` } as React.CSSProperties)}
+              style={style}
               onClick={() => change(withChosen(filter, axis, withValues(chosen, chip.leaves, pressed === false)), axis)}
               title={chip.tooltip ?? (pressed ? s.chipHide(chip.label) : s.chipShow(chip.label))}
             >
@@ -499,7 +500,7 @@ export function FilterBar<R extends SearchRecord = SearchRecord>({
             </button>
           )
           return chip.children.length === 0 ? button : (
-            <span key={chip.id} className="gv-chip-subgroup" role="group" aria-label={chip.label}>
+            <span key={chip.id} className="gv-chip-subgroup" role="group" aria-label={chip.label} style={style}>
               {button}
               {chip.children.map(render)}
             </span>

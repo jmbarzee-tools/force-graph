@@ -208,16 +208,18 @@
   min-width: 0;
 }
 
-/* A sub-group's chip and its children's, on one tinted ground. */
+/* A sub-group: a box around its name and its children's chips. The name is
+   the box's head, unbordered; the box's border wears the head's state (see
+   the end of this file). */
 .gv-chip-subgroup {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   min-width: 0;
-  padding: 2px;
-  border-radius: calc(var(--gv-radius) + 2px);
-  background: color-mix(in srgb, var(--gv-color-border) 45%, transparent);
+  padding: 3px;
+  border: 1px solid var(--gv-color-border);
+  border-radius: calc(var(--gv-radius) + 3px);
 }
 
 /* A first sub-group too wide to sit whole beside the axis name wraps within
@@ -482,5 +484,25 @@
   border-style: dashed;
   border-color: var(--gv-chip-tint, var(--gv-color-text-muted));
   background: transparent;
+}
+
+/* A sub-group's head, last so it outranks every look's state: the box's
+   name, unbordered, its state worn by the box — tinted while on, dashed while
+   mixed, ringed while all is included, and lit while the head is hovered. */
+.gv-chip-subgroup > [aria-pressed]:first-child {
+  border-color: transparent;
+}
+.gv-chip-subgroup:has(> :first-child:hover),
+.gv-chip-subgroup:has(> .gv-chip.active:first-child) {
+  border-color: var(--gv-chip-tint, var(--gv-color-text-muted));
+}
+.gv-chip-subgroup:has(> .gv-tag.selected:first-child) {
+  border-color: var(--gv-accent);
+}
+.gv-chip-subgroup:has(> .all-included:first-child) {
+  border-color: color-mix(in srgb, var(--gv-accent) var(--gv-accent-tint-ring), transparent);
+}
+.gv-chip-subgroup:has(> [aria-pressed='mixed']:first-child) {
+  border-style: dashed;
 }
 }

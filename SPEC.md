@@ -110,10 +110,10 @@ The filter bar floats over the top of the canvas, which fills the pane behind
 it: translucent, blurred and capped in height, its controls alone taking the
 pointer, so zoomed content bleeds visibly under it. The bar is one row of chips
 per axis shown, each with its lock and a `×` on hover that removes it; a `+`
-adds a declared axis not shown; then the search. A sub-group's chip leads its
-children's on one ground and turns them together, reading mixed while only
-some are on; the catch-all's chip, "Other (n)", comes last. The host's
-`findings` fill a slot at its bottom, and the bar can flash on a host's
+adds a declared axis not shown; then the search. A sub-group is a box around
+its name and its children's chips; the name turns them together, and the box
+reads mixed while only some are on; the catch-all's chip, "Other (n)", comes
+last. The host's `findings` fill a slot at its bottom, and the bar can flash on a host's
 refresh. The colour panel, or a host's `legend` in its place, anchors under
 it at `--gv-toolbar-height`, at the left. The panel ends above the pane's foot: a
 tab per tier, Fill, Ring and Glow, styled as the control panel's, each an axis
