@@ -45,14 +45,15 @@ async function mount(presets?: readonly TuningPreset[]) {
   await act(async () => {
     root.render(React.createElement(GraphView, { graph, taxonomy, presets, onTuningChange: t => reported.push(t) }))
   })
-  await act(async () => el.querySelector<HTMLButtonElement>('.gv-graph-control-panel-toggle')!.click())
+  const toggle = () => el.querySelector<HTMLButtonElement>('.gv-graph-control-panel-toggle')!
+  const body = () => el.querySelector('.gv-graph-control-panel-body')
   const select = () => el.querySelector<HTMLSelectElement>('.gv-preset-row select')
   const choose = (index: number) => act(async () => {
     const s = select()!
     s.value = String(index)
     s.dispatchEvent(new Event('change', { bubbles: true }))
   })
-  return { reported, select, choose, last: () => reported[reported.length - 1]! }
+  return { reported, toggle, body, select, choose, last: () => reported[reported.length - 1]! }
 }
 
 it('carries the tuning to a chosen preset over frames, telling the host each one', async () => {
@@ -67,6 +68,20 @@ it('carries the tuning to a chosen preset over frames, telling the host each one
   expect(tuningToJSON(view.last())).toEqual(tuningToJSON(spread))
   expect(view.reported.length).toBeGreaterThan(2)
   expect(view.select()!.value).toBe(String(SPREAD))
+})
+
+it('shows the presets collapsed, and a choice leaves the panel collapsed', async () => {
+  const view = await mount()
+  const picker = view.select()!
+  await act(async () => picker.click())
+  expect(view.toggle().getAttribute('aria-expanded')).toBe('false')
+  await view.choose(SPREAD)
+  await frame(1000)
+  expect(tuningToJSON(view.last())).toEqual(tuningToJSON(spread))
+  expect(view.toggle().getAttribute('aria-expanded')).toBe('false')
+  expect(view.body()).toBeNull()
+  await act(async () => view.toggle().click())
+  expect(view.select()).toBe(picker)
 })
 
 it('jumps under reduced motion', async () => {
@@ -93,9 +108,10 @@ it('draws no preset row for presets={[]}', async () => {
 
 it('stops at a write it did not make', async () => {
   const view = await mount()
+  await act(async () => view.toggle().click())
   await view.choose(SPREAD)
   await frame(100)
-  const s = view.select()!.closest('.gv-graph-control-panel-body')!.querySelector<HTMLInputElement>('input[type="range"]')!
+  const s = view.body()!.querySelector<HTMLInputElement>('input[type="range"]')!
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(s, s.min)
     s.dispatchEvent(new Event('input', { bubbles: true }))
