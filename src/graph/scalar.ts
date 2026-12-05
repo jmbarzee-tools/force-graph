@@ -231,18 +231,17 @@ export function rangeNormalized(values: Map<string, number>): Map<string, number
   return scores
 }
 
+const CONTRAST = { id: 'contrast', label: 'Contrast', min: 1, max: 6, step: 0.1, default: 1 } as const
+
 /** The built-in reach scalar: topological order, shaped by a contrast exponent. */
 export const downstreamReach: Scalar = {
   id: 'reach',
   label: 'Reach',
   tooltip: 'Topological order: how many dependency levels deep a node’s subtree runs, propagated up containment; leaves at 0',
-  settings: [{
-    id: 'contrast',
-    label: 'Contrast',
-    description: 'Reach raised to this power: higher leaves only the biggest hubs near 1 (the retired topological gravity used 3)',
-    min: 1, max: 6, step: 0.1, default: 1,
-  }],
-  compute: (graph, { contrast }) => {
+  settings: [{ ...CONTRAST, description: 'Reach raised to this power: higher leaves only the biggest hubs near 1 (the retired topological gravity used 3)' }],
+  compute: (graph, settings) => {
+    // The reader checks no range, so a contrast outside the slider's still answers within [0, 1].
+    const contrast = Math.min(CONTRAST.max, Math.max(CONTRAST.min, settings.contrast!))
     const reach = computeDownstreamReach(graph)
     for (const [id, r] of reach) reach.set(id, Math.pow(r, contrast))
     return reach

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { createTaxonomy } from './taxonomy'
 import { createTuning, tuningFromJSON, tuningToJSON } from './tuning'
 import type { TuningJSON } from './tuning'
-import { defaultTuningFor, openTuning, tuningsEqual } from './tuning-internal'
+import { retunedFor } from './simulation'
+import { defaultTuningFor, makeTuning, openTuning, tuningsEqual } from './tuning-internal'
 
 const taxonomy = createTaxonomy({
   styleAxis: 'kind',
@@ -132,6 +133,16 @@ describe.each([
 
   it('yields to an exponent named for an axis', () => {
     expect(exps({ forces: { gravityBandExp: 2, gravityYExp: 1.5 } })).toEqual([2, 1.5])
+  })
+})
+
+describe('a held tuning on a scalar that no longer declares a setting', () => {
+  it('drops the setting when retuned, and still reads strictly', () => {
+    const held = openTuning(tuningFromJSON({ forces: { bandY: { scalar: 'reach', settings: { contrast: 3 } } } }, taxonomy)!).forces
+    const stale = { ...held, bandY: { scalar: 'reach', settings: { contrast: 3, gone: 2 } } }
+    const retuned = retunedFor(stale, taxonomy, { nodes: [{ id: 'a', name: 'a', values: {} }], edges: [] })
+    expect(retuned.bandY).toEqual({ scalar: 'reach', settings: { contrast: 3 } })
+    expect(() => createTuning(tuningToJSON(makeTuning(retuned, defaultTuningFor(taxonomy).nodeScale)), taxonomy)).not.toThrow()
   })
 })
 

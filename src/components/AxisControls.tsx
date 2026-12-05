@@ -139,7 +139,9 @@ export function AxisControls({ axis, params, resolved, axes, present, onParamCha
   const current = layoutAxisKey(tuning)
   // The tuned half of a scalar axis: what a span or setting change keeps of the other.
   const scalarTuning = isScalarTuning(tuning) ? tuning : undefined
+  // Closed again whenever the value changes, picked here or set from outside.
   const [settingsOpen, setSettingsOpen] = React.useState(false)
+  React.useEffect(() => setSettingsOpen(false), [current])
   const settingsId = React.useId()
   const settingsOf = isScalarAxis(table) && table.scalar.settings?.length ? table.scalar : undefined
 
@@ -147,7 +149,6 @@ export function AxisControls({ axis, params, resolved, axes, present, onParamCha
     if (value === current) return
     const chosen = axes.find(o => layoutAxisKey(o) === value)
     if (!chosen) return
-    setSettingsOpen(false)
     // A new axis starts from the taxonomy: the declared bands on a mapping's
     // buckets, or the declared extent as a scalar's span (nothing stored).
     onRelayout(tuningPatch(axis, chosen.kind === 'scalar'
@@ -244,7 +245,7 @@ function ScalarSettings({ id, scalar, values, onChange }: {
       <span id={titleId} className="gv-axis-label">{s.scalarSettingsTitle(scalar.label ?? scalar.id)}</span>
       {scalar.settings!.map(st => (
         <div key={st.id} className="gv-scalar-setting">
-          <label className="gv-axis-label">{st.label ?? st.id}</label>
+          <span className="gv-axis-label">{st.label ?? st.id}</span>
           <Slider min={st.min} max={st.max} step={st.step} value={values[st.id]} onChange={v => onChange(st.id, v)}
             ariaLabel={st.label ?? st.id} title={st.description} />
           <span className="gv-axis-note">{st.description}</span>

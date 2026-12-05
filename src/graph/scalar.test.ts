@@ -23,4 +23,9 @@ describe('reach', () => {
     expect(sharp.get('c')).toBe(0)
     expect(sharp.get('top')).toBe(1)
   })
+
+  it('clamps a contrast outside its slider to the range, so 0 behaves as 1', () => {
+    expect(at(0)).toEqual(at(1))
+    expect(at(99)).toEqual(at(6))
+  })
 })

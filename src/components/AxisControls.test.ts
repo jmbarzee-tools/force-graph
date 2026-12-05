@@ -209,14 +209,22 @@ describe('a scalar\'s Settings', () => {
     expect(onParamChange).toHaveBeenCalledWith({ bandY: { scalar: 'reach', span: { zero: 10, one: -10 }, settings: { contrast: 3 } } })
   })
 
-  it('closes when the axis keys on another value', async () => {
-    const el = await mountOn({ scalar: 'reach' })
+  it('stays closed when the value changes from outside the dropdown', async () => {
+    const el = document.createElement('div')
+    const root = createRoot(el)
+    const render = (bandY: ForceParams['bandY']) => {
+      const params = { ...defaultParamsFor(taxonomy), bandX: { mapping: team, overrides: new Map() }, bandY }
+      return act(async () => root.render(React.createElement(TaxonomyContext.Provider, { value: taxonomy },
+        React.createElement(AxisControls, {
+          axis: 'y', params, resolved: resolvePhysics(params, taxonomy), axes: layoutAxisOptions(axes, taxonomy),
+          present: new Set<string>(['ta', 'tb']), onParamChange: () => {}, onRelayout: () => {}, hovered: null, onHover: () => {},
+        }))))
+    }
+    await render({ scalar: 'reach' })
     await click(button(el)!)
-    const select = el.querySelector('select')!
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(select, 'scalar:degree')
-      select.dispatchEvent(new Event('change', { bubbles: true }))
-    })
+    await render({ scalar: 'degree' })
+    await render({ scalar: 'reach' })
     expect(el.querySelector('.gv-scalar-settings')).toBeNull()
+    expect(button(el)!.getAttribute('aria-expanded')).toBe('false')
   })
 })

@@ -273,8 +273,17 @@ export function retunedFor(params: ForceParams, taxonomy: Taxonomy, graph: Graph
   // A scalar the taxonomy does not know falls back whatever the graph holds:
   // the check reads only the taxonomy, so a stored layout naming a scalar
   // since renamed never reaches the kernels, even while the graph is empty.
-  const knownScalar = (t: BandAxisTuning): BandAxisTuning =>
-    isScalarTuning(t) && !engineOf(taxonomy).scalars.some(sc => sc.id === t.scalar) ? identityTuning<BandRange>(taxonomy) : t
+  // A setting the scalar no longer declares is dropped, so a held tuning still reads strictly.
+  const knownScalar = (t: BandAxisTuning): BandAxisTuning => {
+    if (!isScalarTuning(t)) return t
+    const scalar = engineOf(taxonomy).scalars.find(sc => sc.id === t.scalar)
+    if (!scalar) return identityTuning<BandRange>(taxonomy)
+    const held = Object.entries(t.settings ?? {})
+    const kept = held.filter(([id]) => scalar.settings?.some(st => st.id === id))
+    if (kept.length === held.length) return t
+    const { settings: _, ...rest } = t
+    return kept.length > 0 ? { ...rest, settings: Object.fromEntries(kept) } : rest
+  }
   if (graph.nodes.length === 0) {
     const bandX = knownScalar(params.bandX)
     const bandY = knownScalar(params.bandY)

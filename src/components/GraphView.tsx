@@ -634,7 +634,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   }, [hostOverridden?.key]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Visible subgraph derived from the live sim (filter + edge graduation +
-  // summaries + downstream-depth scores), recomputed on filter / sim-rebuild.
+  // summaries), recomputed on filter / sim-rebuild.
   const { visibleNodes, visibleEdges, visibleIds, edgeTypes, undirected, origins, nodeSummaries } =
     useVisibleGraph(simRef, simVersion, filter, filterAxes, taxonomy)
   visibleNodesRef.current = visibleNodes
