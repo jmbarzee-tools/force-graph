@@ -400,6 +400,12 @@ export function createTaxonomy(spec: TaxonomySpec): Taxonomy {
   for (const sc of scalars) {
     if (scalarIds.has(sc.id)) problems.push(`scalar ${JSON.stringify(sc.id)} is declared twice (the built-ins are reach, degree and depth)`)
     scalarIds.add(sc.id)
+    const settingIds = new Set<string>()
+    for (const st of sc.settings ?? []) {
+      if (settingIds.has(st.id)) problems.push(`scalar ${JSON.stringify(sc.id)} declares setting ${JSON.stringify(st.id)} twice`)
+      settingIds.add(st.id)
+      if (!(st.default >= st.min && st.default <= st.max)) problems.push(`scalar ${JSON.stringify(sc.id)}'s setting ${JSON.stringify(st.id)} defaults to ${st.default}, outside [${st.min}, ${st.max}]`)
+    }
   }
   if (problems.length > 0) throw new Error(`taxonomy is incoherent: ${problems.join('; ')}`)
 

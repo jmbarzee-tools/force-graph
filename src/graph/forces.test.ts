@@ -121,6 +121,29 @@ describe('layoutFrame', () => {
       expect(compute).toHaveBeenCalledTimes(1)
     })
 
+    describe('with settings', () => {
+      const setting = (id: string, def: number) => ({ id, description: id, min: 0, max: 10, step: 1, default: def })
+      const compute = vi.fn(answering(0.5))
+      const rank: Scalar = { id: 'rank', settings: [setting('p', 2), setting('q', 5)], compute, normalize: 'none' }
+      const framed = (x?: Record<string, number>, y?: Record<string, number>) => {
+        const taxonomy = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind' }], scalars: [rank] })
+        compute.mockClear()
+        layoutFrame(graph, resolvePhysics({ ...defaultParamsFor(taxonomy), bandX: { scalar: 'rank', settings: x }, bandY: { scalar: 'rank', settings: y } }, taxonomy))
+      }
+
+      it('hands compute every setting, the tuned value or the default', () => {
+        framed({ p: 3 }, { p: 3 })
+        expect(compute).toHaveBeenCalledWith(expect.anything(), { p: 3, q: 5 })
+      })
+
+      it('computes once for equal settings and twice for different ones', () => {
+        framed({ p: 3 }, { p: 3, q: 5 })
+        expect(compute).toHaveBeenCalledTimes(1)
+        framed({ p: 3 }, { p: 4 })
+        expect(compute).toHaveBeenCalledTimes(2)
+      })
+    })
+
     it('reports one scalar\'s throw once', () => {
       const rank = { id: 'rank', compute: () => { throw new Error('no rank') } }
       expect(frameOnBoth(rank, rank).diagnostics).toMatchObject([said('scalar-compute-threw', 'rank')])

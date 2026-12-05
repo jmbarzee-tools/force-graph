@@ -7,7 +7,8 @@
 import React from 'react'
 import type { ForceParams, LayoutAxisOption, AxisTuning, BandRange, BandAxisTuning } from '../graph/simulation'
 import { TOKEN_CEILING, layoutAxisKey, mappedTuning, withOverride } from '../graph/simulation'
-import type { ScalarSpan } from '../graph/scalar'
+import type { Scalar, ScalarSpan } from '../graph/scalar'
+import { isScalarTuning } from '../graph/scalar'
 import type { ResolvedAxis, ResolvedPhysics } from '../graph/forces'
 import { bandRangeFor, isScalarAxis } from '../graph/forces'
 import { useTaxonomy } from './graph-view/useTaxonomy'
@@ -136,6 +137,13 @@ export function AxisControls({ axis, params, resolved, axes, present, onParamCha
   const label = axis.toUpperCase()
   const ignored = axis === 'x' && params.radial
   const current = layoutAxisKey(tuning)
+  // The tuned half of a scalar axis: what a span or setting change keeps of the other.
+  const scalarTuning = isScalarTuning(tuning) ? tuning : undefined
+  // Closed again whenever the value changes, picked here or set from outside.
+  const [settingsOpen, setSettingsOpen] = React.useState(false)
+  React.useEffect(() => setSettingsOpen(false), [current])
+  const settingsId = React.useId()
+  const settingsOf = isScalarAxis(table) && table.scalar.settings?.length ? table.scalar : undefined
 
   const onAxisChange = (value: string) => {
     if (value === current) return
@@ -170,6 +178,10 @@ export function AxisControls({ axis, params, resolved, axes, present, onParamCha
                 {o.mapping.buckets.length > TOKEN_CEILING ? s.layoutTooMany(o.mapping.label, o.mapping.buckets.length, TOKEN_CEILING) : `${o.mapping.label} (${o.mapping.buckets.length})`}
               </option>)}
         </select>
+        {settingsOf && (
+          <button type="button" className="gv-axis-settings" aria-expanded={settingsOpen} aria-controls={settingsId}
+            onClick={() => setSettingsOpen(open => !open)}>{s.scalarSettings}</button>
+        )}
         {ignored && <span className="gv-axis-note">{s.layoutIgnoredRadial}</span>}
         {axis === 'y' && (
           <label className={`gv-switch${params.radial ? ' on' : ''}`} title={s.gravityRadialTitle}>
@@ -179,6 +191,11 @@ export function AxisControls({ axis, params, resolved, axes, present, onParamCha
           </label>
         )}
       </div>
+
+      {settingsOf && settingsOpen && isScalarAxis(table) && (
+        <ScalarSettings id={settingsId} scalar={settingsOf} values={table.settings}
+          onChange={(id, v) => onParamChange(tuningPatch(axis, { scalar: settingsOf.id, ...scalarTuning, settings: { ...scalarTuning?.settings, [id]: v } }))} />
+      )}
 
       {/* The resolved axis decides the kind; the tuning is narrowed to match, loudly. */}
       {isScalarAxis(table) ? (
@@ -190,7 +207,7 @@ export function AxisControls({ axis, params, resolved, axes, present, onParamCha
           span={table.span}
           strength={strength}
           onStrength={v => onParamChange(strengthPatch(axis, v))}
-          onSpan={span => onParamChange(tuningPatch(axis, { scalar: table.scalar.id, span }))}
+          onSpan={span => onParamChange(tuningPatch(axis, { scalar: table.scalar.id, ...scalarTuning, span }))}
         />
       ) : (
         <AxisPlot
@@ -210,6 +227,30 @@ export function AxisControls({ axis, params, resolved, axes, present, onParamCha
       )}
 
       <AxisCurve axis={axis} params={params} onParamChange={onParamChange} />
+    </div>
+  )
+}
+
+// A scalar's settings: a plain slider per setting, each with its one-line description.
+function ScalarSettings({ id, scalar, values, onChange }: {
+  id: string
+  scalar: Scalar
+  values: Readonly<Record<string, number>>
+  onChange: (setting: string, value: number) => void
+}) {
+  const s = useStrings()
+  const titleId = React.useId()
+  return (
+    <div id={id} className="gv-scalar-settings" role="group" aria-labelledby={titleId}>
+      <span id={titleId} className="gv-axis-label">{s.scalarSettingsTitle(scalar.label ?? scalar.id)}</span>
+      {scalar.settings!.map(st => (
+        <div key={st.id} className="gv-scalar-setting">
+          <span className="gv-axis-label">{st.label ?? st.id}</span>
+          <Slider min={st.min} max={st.max} step={st.step} value={values[st.id]} onChange={v => onChange(st.id, v)}
+            ariaLabel={st.label ?? st.id} title={st.description} />
+          <span className="gv-axis-note">{st.description}</span>
+        </div>
+      ))}
     </div>
   )
 }

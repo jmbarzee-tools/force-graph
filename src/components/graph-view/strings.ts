@@ -167,7 +167,7 @@ export interface GraphViewStrings {
   curveDistance: string
   /** A force-curve plot's y axis. */
   curveForce: string
-  /** An exponent slider's label: a force-curve plot's, and the Topological sub-tab's. */
+  /** An exponent slider's label: a force-curve plot's. */
   exp: string
   /** An axis menu's label: a layout axis's, and a colour tab's. */
   axis: string
@@ -231,20 +231,14 @@ export interface GraphViewStrings {
   gravityX: string
   /** A Gravity sub-tab. */
   gravityY: string
-  /** A Gravity sub-tab. */
-  gravityTopological: string
   /** The radial switch's label. */
   gravityRadial: string
   /** The radial switch's title. */
   gravityRadialTitle: string
-  /** The Topological sub-tab's strength slider. */
-  topoStrength: string
-  /** The Topological curve's `aria-label`. */
-  topoCurve: string
-  /** The Topological curve's x axis. */
-  topoDepth: string
-  /** The Topological curve's y axis. */
-  topoPull: string
+  /** The button beside a computed value that has settings; it opens them. */
+  scalarSettings: string
+  /** The title of a computed value's settings section. */
+  scalarSettingsTitle: (scalar: string) => string
   /** A layout axis's menu's title. */
   layoutAxisTitle: (axis: string) => string
   /** A computed scalar's entry in a layout axis's menu. */
@@ -445,13 +439,10 @@ export const DEFAULT_STRINGS: GraphViewStrings = {
 
   gravityX: 'X Axis',
   gravityY: 'Y Axis',
-  gravityTopological: 'Topological',
   gravityRadial: 'Radial',
   gravityRadialTitle: 'Radial layout: Y as distance from the centre',
-  topoStrength: 'strength',
-  topoCurve: 'Depth-to-pull contrast curve',
-  topoDepth: 'depth',
-  topoPull: 'pull',
+  scalarSettings: 'Settings',
+  scalarSettingsTitle: scalar => `${scalar} settings`,
   layoutAxisTitle: axis => `What the ${axis} axis keys on: a rest band per bucket of a mapping, or a computed scalar as a gradient`,
   layoutComputed: scalar => `${scalar} — computed`,
   layoutTooMany: (mapping, columns, max) => `${mapping} — ${columns} columns (max ${max})`,

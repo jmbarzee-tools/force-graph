@@ -1,5 +1,5 @@
 // The Push/Pull tab: Push and Pull as sub-tabs — styled like Gravity's
-// Band/Topological, without the switches, since neither force has an off.
+// X/Y, without the switches, since neither force has an off.
 // Each body is its equation, its 2D map, and its force-curve read-out.
 
 import React from 'react'

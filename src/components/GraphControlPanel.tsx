@@ -107,8 +107,8 @@ interface NodeScaleSliderDef extends RangeDef {
 // --- GRAVITY section ---
 //
 // The Gravity tab's controls live in GravityControls: X Axis and Y Axis (the
-// same per-axis surface, Y's body carrying the Radial switch) and Topological. Center
-// gravity is the unexplained baseline.
+// same per-axis surface, Y's body carrying the Radial switch). Center gravity is
+// the unexplained baseline.
 
 const FRICTION: SliderDef = { key: 'velocityDecay', text: 'friction', min: 0.05, max: 0.95, step: 0.05 }
 const COOLING: SliderDef = { key: 'alphaDecay', text: 'cooling', min: 0.0005, max: 0.02, step: 0.0005 }

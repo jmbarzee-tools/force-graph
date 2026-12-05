@@ -1,9 +1,9 @@
 /* Gravity controls. */
 @layer gv {
 /* ── Gravity tab ────────────────────────────────────────────────────────────
-   Three sub-tabs: X Axis and Y Axis (the same per-axis surface: a mapping, a
+   Two sub-tabs: X Axis and Y Axis (the same per-axis surface: a mapping, a
    column (X: row) per bucket with its rest band as two handles, the strength, the force
-   curve) and Topological. */
+   curve). */
 .gv-gravity-controls {
   margin-top: 8px;
   display: flex;
@@ -42,37 +42,6 @@
 .gv-gravity-band-dot { cursor: ns-resize; stroke: var(--gv-color-surface); stroke-width: 1; }
 .gv-gravity-band-label { font-family: var(--gv-font-sans); font-size: 11px; }
 .gv-gravity-band-col.dim { opacity: 0.35; }
-
-.gv-gravity-topo {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.gv-gravity-slider-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.gv-gravity-topo-curve {
-  display: block;
-  width: 100%;
-  height: auto;
-  margin-top: 2px;
-}
-
-.gv-gravity-topo-curve-line {
-  fill: none;
-  stroke: var(--gv-accent);
-  stroke-width: 1.5;
-}
-
-.gv-gravity-topo-curve-axis {
-  font-family: var(--gv-font-sans);
-  font-size: 10px;
-  fill: var(--gv-color-text-muted);
-}
 
 .gv-gravity-band-x .gv-gravity-band-dot { cursor: ew-resize; }
 

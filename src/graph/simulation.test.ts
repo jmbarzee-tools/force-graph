@@ -57,8 +57,7 @@ const velocities = (patch: Partial<ForceParams>) => {
 describe('the band exponents', () => {
   const vs = (key: 'vx' | 'vy', patch: Partial<ForceParams>) => velocities(patch).map(v => v[key])
   // Weak enough that the pull stays under the |d| cap, which would hide the exponent.
-  const strong = { gravityX: 0.02, gravityY: 0.02 }
-  const base = (patch: Partial<ForceParams> = {}) => ({ ...strong, ...patch })
+  const base = (patch: Partial<ForceParams> = {}) => ({ gravityX: 0.02, gravityY: 0.02, ...patch })
 
   it('act independently: X’s moves only the horizontal pull, Y’s only the vertical', () => {
     expect(vs('vx', base({ gravityXExp: 1.5 }))).not.toEqual(vs('vx', base()))
@@ -69,8 +68,7 @@ describe('the band exponents', () => {
 
   it('in radial, Y’s shapes the ring pull and X’s changes nothing', () => {
     const radial = base({ radial: true })
-    const same = (patch: Partial<ForceParams>) => expect(velocities({ ...radial, ...patch })).toEqual(velocities(radial))
-    same({ gravityXExp: 1.5 })
+    expect(velocities({ ...radial, gravityXExp: 1.5 })).toEqual(velocities(radial))
     expect(velocities({ ...radial, gravityYExp: 1.5 })).not.toEqual(velocities(radial))
   })
 })

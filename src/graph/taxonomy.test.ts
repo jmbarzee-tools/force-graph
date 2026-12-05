@@ -165,6 +165,14 @@ describe('axes', () => {
     expect(() => createTaxonomy({ styleAxis, axes: [...axes, ...extra] })).toThrow(message)
   })
 
+  it.each([
+    ['a repeated setting id', [{ id: 'a', description: 'd', min: 0, max: 1, step: 0.1, default: 0 }, { id: 'a', description: 'd', min: 0, max: 1, step: 0.1, default: 0 }], /scalar "rank" declares setting "a" twice/],
+    ['a default out of range', [{ id: 'a', description: 'd', min: 0, max: 1, step: 0.1, default: 2 }], /scalar "rank"'s setting "a" defaults to 2, outside \[0, 1\]/],
+  ])('refuses a scalar with %s', (_, settings, message) => {
+    expect(() => createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind' }], scalars: [{ id: 'rank', settings, compute: () => new Map() }] }))
+      .toThrow(new RegExp(`taxonomy is incoherent: .*${message.source}`))
+  })
+
   it('refuses an edge end naming a style sub-group, and says to name its leaves', () => {
     expect(() => createTaxonomy({
       styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind', values: [{ id: 'group' }, { id: 'leaf', parent: 'group' }] }],

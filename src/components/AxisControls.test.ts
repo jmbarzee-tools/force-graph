@@ -108,6 +108,20 @@ describe('the Radial switch', () => {
   })
 })
 
+describe('the Gravity tab', () => {
+  it('holds X and Y sub-tabs only', async () => {
+    const el = document.createElement('div')
+    const defaults = defaultParamsFor(taxonomy)
+    const noop = () => {}
+    await act(async () => createRoot(el).render(React.createElement(TaxonomyContext.Provider, { value: taxonomy },
+      React.createElement(GravityControls, {
+        params: defaults, resolved: resolvePhysics(defaults, taxonomy), axes: layoutAxisOptions(axes, taxonomy),
+        present: { bandX: new Set<string>(), bandY: new Set<string>() }, onParamChange: noop, onRelayout: noop, hovered: null, onHover: noop,
+      }))))
+    expect([...el.querySelectorAll('[role="tab"]')].map(t => t.textContent)).toEqual(['X Axis', 'Y Axis'])
+  })
+})
+
 describe('the exponent slider', () => {
   async function mountWithExps(axis: LayoutAxis, onParamChange: (patch: Partial<ForceParams>) => void): Promise<HTMLElement> {
     const params = {
@@ -141,5 +155,76 @@ describe('the exponent slider', () => {
       input.dispatchEvent(new Event('input', { bubbles: true }))
     })
     expect(onParamChange).toHaveBeenCalledWith({ [field]: 1.5 })
+  })
+})
+
+describe('a scalar\'s Settings', () => {
+  async function mountOn(bandY: ForceParams['bandY'], onParamChange: (patch: Partial<ForceParams>) => void = () => {}): Promise<HTMLElement> {
+    const params = { ...defaultParamsFor(taxonomy), bandX: { mapping: team, overrides: new Map() }, bandY }
+    const el = document.createElement('div')
+    await act(async () => createRoot(el).render(React.createElement(TaxonomyContext.Provider, { value: taxonomy },
+      React.createElement(AxisControls, {
+        axis: 'y', params, resolved: resolvePhysics(params, taxonomy), axes: layoutAxisOptions(axes, taxonomy),
+        present: new Set<string>(['ta', 'tb']), onParamChange, onRelayout: () => {}, hovered: null, onHover: () => {},
+      }))))
+    return el
+  }
+  const button = (el: HTMLElement) => [...el.querySelectorAll('button')].find(b => b.textContent === 'Settings')
+  const click = (b: Element) => act(async () => { (b as HTMLButtonElement).click() })
+
+  it.each([
+    ['Degree', { scalar: 'degree' }],
+    ['Depth', { scalar: 'depth' }],
+    ['a mapped axis', { mapping: team, overrides: new Map() }],
+  ] as const)('shows no button on %s', async (_, bandY) => {
+    expect(button(await mountOn(bandY))).toBeUndefined()
+  })
+
+  it('opens, on Reach, a labelled group of one slider with its description, and closes again', async () => {
+    const el = await mountOn({ scalar: 'reach' })
+    const b = button(el)!
+    expect(b.getAttribute('aria-expanded')).toBe('false')
+    expect(el.querySelector('.gv-scalar-settings')).toBeNull()
+    await click(b)
+    expect(b.getAttribute('aria-expanded')).toBe('true')
+    const group = el.querySelector('.gv-scalar-settings')!
+    expect(b.getAttribute('aria-controls')).toBe(group.id)
+    expect(group.querySelector(`[id="${group.getAttribute('aria-labelledby')}"]`)?.textContent).toBe('Reach settings')
+    const sliders = group.querySelectorAll<HTMLInputElement>('input[type="range"]')
+    expect([...sliders].map(i => [i.getAttribute('aria-label'), i.min, i.max, i.value])).toEqual([['Contrast', '1', '6', '1']])
+    expect(group.textContent).toContain('Reach raised to this power')
+    await click(b)
+    expect(el.querySelector('.gv-scalar-settings')).toBeNull()
+  })
+
+  it('patches the setting beside the span already dragged to', async () => {
+    const onParamChange = vi.fn()
+    const el = await mountOn({ scalar: 'reach', span: { zero: 10, one: -10 } }, onParamChange)
+    await click(button(el)!)
+    const input = el.querySelector<HTMLInputElement>('.gv-scalar-settings input')!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '3')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(onParamChange).toHaveBeenCalledWith({ bandY: { scalar: 'reach', span: { zero: 10, one: -10 }, settings: { contrast: 3 } } })
+  })
+
+  it('stays closed when the value changes from outside the dropdown', async () => {
+    const el = document.createElement('div')
+    const root = createRoot(el)
+    const render = (bandY: ForceParams['bandY']) => {
+      const params = { ...defaultParamsFor(taxonomy), bandX: { mapping: team, overrides: new Map() }, bandY }
+      return act(async () => root.render(React.createElement(TaxonomyContext.Provider, { value: taxonomy },
+        React.createElement(AxisControls, {
+          axis: 'y', params, resolved: resolvePhysics(params, taxonomy), axes: layoutAxisOptions(axes, taxonomy),
+          present: new Set<string>(['ta', 'tb']), onParamChange: () => {}, onRelayout: () => {}, hovered: null, onHover: () => {},
+        }))))
+    }
+    await render({ scalar: 'reach' })
+    await click(button(el)!)
+    await render({ scalar: 'degree' })
+    await render({ scalar: 'reach' })
+    expect(el.querySelector('.gv-scalar-settings')).toBeNull()
+    expect(button(el)!.getAttribute('aria-expanded')).toBe('false')
   })
 })

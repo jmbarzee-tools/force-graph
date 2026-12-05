@@ -90,9 +90,7 @@
 .gv-ctl-curve-mark { stroke: var(--gv-color-text-muted); stroke-width: 1; stroke-dasharray: 2 2; opacity: 0.6; }
 .gv-ctl-curve-mark-label { font-family: var(--gv-font-mono); font-size: 10px; fill: var(--gv-color-text-muted); }
 
-/* Sub-groups: a faint backdrop behind a sub-group's columns or rows, and a row of
-   toggles under the plot behind a visible lead, one per drawn sub-group,
-   pressed while collapsed. */
+/* Sub-groups: a faint backdrop behind a sub-group's buckets, and its toggles under the plot. */
 .gv-ctl-subgroup-backdrop { fill: var(--gv-color-text-muted); opacity: 0.08; }
 .gv-ctl-subgroup-label { font-size: 10px; fill: var(--gv-color-text-muted); }
 .gv-ctl-subgroup-toggles { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; align-items: center; margin-top: 4px; }
@@ -168,7 +166,7 @@
 }
 
 /* An axis menu: a native select beside its label, centred. */
-.gv-axis-row { display: flex; justify-content: center; align-items: center; gap: 6px; }
+.gv-axis-row { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 6px; }
 .gv-axis-label { font-size: 12px; color: var(--gv-color-text-muted); font-family: var(--gv-font-sans); }
 .gv-axis-select {
   font-size: 12px;
@@ -179,6 +177,22 @@
   border-radius: var(--gv-radius);
   padding: 3px 8px;
 }
+.gv-axis-settings {
+  font-size: 12px;
+  font-family: var(--gv-font-sans);
+  color: var(--gv-color-text);
+  background: transparent;
+  border: 1px solid var(--gv-color-border);
+  border-radius: var(--gv-radius);
+  padding: 3px 8px;
+  cursor: pointer;
+}
+.gv-axis-settings[aria-expanded="true"] { border-color: var(--gv-accent); }
+
+/* A scalar's settings, between the axis row and the plot: a slider row each, its description beneath. */
+.gv-scalar-settings { display: flex; flex-direction: column; gap: 4px; }
+.gv-scalar-setting { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 2px 6px; }
+.gv-scalar-setting .gv-axis-note { grid-column: 1 / -1; }
 
 /* ── Sub-tabs inside a force tab (Push/Pull, Gravity) ───────────────────────── */
 .gv-force-subtabs {

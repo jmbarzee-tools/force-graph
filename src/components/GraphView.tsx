@@ -634,8 +634,8 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   }, [hostOverridden?.key]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Visible subgraph derived from the live sim (filter + edge graduation +
-  // summaries + downstream-depth scores), recomputed on filter / sim-rebuild.
-  const { visibleNodes, visibleEdges, visibleIds, edgeTypes, undirected, origins, nodeSummaries, downstreamScores } =
+  // summaries), recomputed on filter / sim-rebuild.
+  const { visibleNodes, visibleEdges, visibleIds, edgeTypes, undirected, origins, nodeSummaries } =
     useVisibleGraph(simRef, simVersion, filter, filterAxes, taxonomy)
   visibleNodesRef.current = visibleNodes
   const visibleEdgesRef = useLatest(visibleEdges)
@@ -721,7 +721,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   const unheld = useStable(controlledSelection ? unheldBy(rawSelected, hostIndex) : defaultUnheld, setsEqual)
   // Compared by content: inline presets are a new list each render, and a
   // host that re-renders on `onDiagnostics` would otherwise hear it forever.
-  const ignored = useStable(React.useMemo(() => ignoredDiagnostics(taxonomy, handedTuning, presetMenu.choices), [taxonomy, handedTuning, presetMenu.choices]),
+  const ignored = useStable(React.useMemo(() => ignoredDiagnostics(handedTuning, presetMenu.choices), [handedTuning, presetMenu.choices]),
     (a, b) => listEqual(a.map(d => d.message), b.map(d => d.message)))
   // The filter's entries, not its choices: a toggle does not recompute the list.
   const entries = useStable(axesOf(filter), listEqual)
@@ -825,7 +825,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   const { fps } = useSimulationLoop({
     simRef, running, setRunning,
     onSettled: () => onSettledRef.current?.(positions()),
-    visibleIds, downstreamScores,
+    visibleIds,
     filter, axes: filterAxes,
     hoveredNodeId,
     requestFrame, tickFrame, settleFrame,

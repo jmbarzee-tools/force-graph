@@ -30,8 +30,8 @@ import { engineOf } from './taxonomy'
  * (`coloring-axis-unknown`), a layout scalar's answer not finite or outside
  * [0, 1] (`scalar-answer-refused`), a layout scalar that threw
  * (`scalar-compute-threw`), a selected id the graph does not hold
- * (`selected-node-missing`), a push axis or mapping a tuning or preset
- * names, which the reader ignored (`tuning-field-ignored`), and a filter
+ * (`selected-node-missing`), a clause of a tuning or preset
+ * the reader ignored (`tuning-field-ignored`), and a filter
  * entry no axis filters on, which hides nothing (`filter-entry-ignored`).
  */
 export type GraphDiagnosticCode =

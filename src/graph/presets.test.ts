@@ -3,7 +3,7 @@ import { createTaxonomy } from './taxonomy'
 import { createTuning } from './tuning'
 import type { TuningJSON } from './tuning'
 import { defaultTuningFor, makeTuning, openTuning, tuningsEqual } from './tuning-internal'
-import { presetChoices, presetIndex, presetTarget, tweenTuning, TUNING_PRESETS } from './presets'
+import { ignoredDiagnostics, presetChoices, presetIndex, presetTarget, tweenTuning, TUNING_PRESETS } from './presets'
 import type { PresetChoice } from './presets'
 import { DEFAULT_NODE_SCALE } from './node-scale'
 
@@ -37,12 +37,25 @@ describe('presetChoices', () => {
 
   it('lists a preset naming a push axis, the axis ignored and recorded on its tuning', () => {
     const [c] = presetChoices([{ label: 'By team', tuning: { forces: { pair: { axis: 'teem' } } } as TuningJSON }], bare, empty)
-    expect(openTuning(readable(c).tuning).ignored).toEqual(['forces.pair.axis "teem"'])
+    expect(openTuning(readable(c).tuning).ignored).toEqual(['forces.pair.axis "teem" is ignored with its overrides: push and pull key on the style axis "kind"'])
   })
 
   it('lists a preset naming a pair mapping, the mapping ignored and recorded on its tuning', () => {
     const [c] = presetChoices([{ label: 'By role', tuning: { forces: { pair: { mapping: 'role' } } } as TuningJSON }], bare, empty)
-    expect(openTuning(readable(c).tuning).ignored).toEqual(['forces.pair.mapping "role"'])
+    expect(openTuning(readable(c).tuning).ignored).toEqual(['forces.pair.mapping "role" is ignored with its overrides: push and pull key on the style axis "kind"'])
+  })
+
+  it('reports a retired topological pull as a warning naming the tuning', () => {
+    const old = createTuning({ forces: { gravityTopological: 0.4 } } as TuningJSON, bare)
+    expect(ignoredDiagnostics(old, [])).toEqual([{
+      severity: 'warning', code: 'tuning-field-ignored',
+      message: `the tuning's forces.gravityTopological 0.4 is ignored: topological gravity is retired; key X or Y on Reach and raise its contrast`,
+    }])
+  })
+
+  it('lists a preset holding a topological pull, the pull ignored and recorded on its tuning', () => {
+    const [c] = presetChoices([{ label: 'Old', tuning: { forces: { gravityTopological: 0.4 } } as TuningJSON }], bare, empty)
+    expect(openTuning(readable(c).tuning).ignored).toEqual(['forces.gravityTopological 0.4 is ignored: topological gravity is retired; key X or Y on Reach and raise its contrast'])
   })
 
   it('lists a malformed preset with why', () => {
