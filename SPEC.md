@@ -35,7 +35,7 @@ the energy (alpha) cools, and ticking pauses below a threshold.
   finite, or outside [0, 1] once normalized), or every node when the scalar
   throws; the pane's diagnostics name each, never a throw to the host. A
   filter change moves no band.
-- **Radial**, a switch on Y: Y's buckets become rings about the origin, the
+- **Radial**, a switch in Y's body: Y's buckets become rings about the origin, the
   lowest innermost; X is ignored; the topological pull draws to the centre
   instead of the top. Charge spreads a ring's nodes; nothing acts on angle.
 - **Seeding.** A node starts inside its bands, low in its Y band and at its
@@ -199,7 +199,7 @@ Each sub-tab is its equation, a 2D map and a curve:
   that coincide fan out on a small ring; a drag still writes the token's own
   value. The `push` and `coreRadiusMultiplier` sliders run along the axes they
   scale. Two or more shown leaves of one sub-group are joined by a faint line
-  in tree order; its toggle under the map, named by its label, collapses them
+  in tree order; its toggle under the map, after *Tune as one* and named by its label, collapses them
   to one ringed token at their centroid, named by its abbreviation, which moves
   every shown leaf alike, as far as all stay in range, and links no hover.
 - **Push curve** — each value's falloff against distance, its core radius
@@ -220,20 +220,22 @@ brightens its curve and dims the rest, and the reverse.
 
 ### Gravity
 
-Sub-tabs **X Axis**, **Y Axis** (carrying the Radial switch) and
+Sub-tabs **X Axis**, **Y Axis** and
 **Topological**. Each force is off at a strength of 0, with no switch of its
-own. The Radial switch never changes which body shows.
+own. Y's body carries the **Radial** switch beside its axis dropdown; it never
+changes which body shows.
 
 - **X Axis / Y Axis** — `F = strength × dᵉˣᵖ`, an axis dropdown (a node axis
   within the ceiling, or a scalar), a plot with one column per leaf the nodes
-  carry, declared leaves first in tree order, its rest band drawn as a stripe
+  carry, declared leaves first in tree order (columns on Y, rows on X), its
+  rest band drawn as a stripe
   with two drag handles, the axis's strength slider, its response curve
   (normalised to the stronger axis) and the `exp` slider shared by both axes.
   On a scalar axis the plot is a gradient whose two ends are the handles, and
   dragging them past each other flips the axis; until the user drags, the
-  span follows the taxonomy. 1 sits at the top of both plots. On any
+  span follows the taxonomy. 1 sits at the top of the Y plot and the right of the X plot. On any
   declared axis, two or more shown leaves of one sub-group stand side by side
-  on a faint backdrop under its label; its toggle under the plot collapses
+  on a faint backdrop under its label; its toggle under the plot, after *Tune as one*, collapses
   them to one column of their stripes, whose handles shift every min, or
   every max, alike, as far as none leaves the plot or inverts its band, and
   which links no hover. Each plot collapses on its own, and a

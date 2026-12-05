@@ -171,6 +171,8 @@ export interface GraphViewStrings {
   exp: string
   /** An axis menu's label: a layout axis's, and a colour tab's. */
   axis: string
+  /** The lead of a row of sub-group toggles. */
+  subGroupToggles: string
   /** A sub-group's toggle title, given its label. */
   subGroupToggle: (subGroup: string) => string
   /** A collapsed sub-group's token title on a map, given its label. */
@@ -231,8 +233,10 @@ export interface GraphViewStrings {
   gravityY: string
   /** A Gravity sub-tab. */
   gravityTopological: string
-  /** The radial switch's label and title. */
+  /** The radial switch's label. */
   gravityRadial: string
+  /** The radial switch's title. */
+  gravityRadialTitle: string
   /** The Topological sub-tab's strength slider. */
   topoStrength: string
   /** The Topological curve's `aria-label`. */
@@ -410,6 +414,7 @@ export const DEFAULT_STRINGS: GraphViewStrings = {
   curveForce: 'force',
   exp: 'exp',
   axis: 'axis',
+  subGroupToggles: 'Tune as one',
   subGroupToggle: subGroup => `Tune ${subGroup}'s values as one`,
   subGroupToken: subGroup => `${subGroup}: dragging moves each of its values alike`,
   subGroupColumn: subGroup => `${subGroup}: each handle moves each of its values alike`,
@@ -441,12 +446,13 @@ export const DEFAULT_STRINGS: GraphViewStrings = {
   gravityX: 'X Axis',
   gravityY: 'Y Axis',
   gravityTopological: 'Topological',
-  gravityRadial: 'Radial layout: Y as distance from the centre',
+  gravityRadial: 'Radial',
+  gravityRadialTitle: 'Radial layout: Y as distance from the centre',
   topoStrength: 'strength',
   topoCurve: 'Depth-to-pull contrast curve',
   topoDepth: 'depth',
   topoPull: 'pull',
-  layoutAxisTitle: axis => `What the ${axis} axis keys on: one column per bucket of a mapping, or a computed scalar as a gradient`,
+  layoutAxisTitle: axis => `What the ${axis} axis keys on: a rest band per bucket of a mapping, or a computed scalar as a gradient`,
   layoutComputed: scalar => `${scalar} — computed`,
   layoutTooMany: (mapping, columns, max) => `${mapping} — ${columns} columns (max ${max})`,
   layoutIgnoredRadial: 'ignored in radial',
@@ -455,7 +461,7 @@ export const DEFAULT_STRINGS: GraphViewStrings = {
   bandStrengthTitle: axis => `${axis} band-pull strength (scale all); ${removesAxis}`,
   bandPosition: axis => `${axis} position`,
   bandRing: 'ring: the band centre, innermost first',
-  bandPlot: axis => `${axis} axis: one column per bucket, its rest band as two handles`,
+  bandPlot: axis => `${axis} axis: one ${axis === 'X' ? 'row' : 'column'} per bucket, its rest band as two handles`,
   bandCurve: axis => `${axis} band force-response curve`,
   bandExpTitle: 'Band falloff exponent, shared by both axes. 1 = linear (Hooke); higher = softer just outside the band, stiffer far out.',
   scalarStrengthTitle: axis => `${axis} pull strength (scale all); ${removesAxis}`,

@@ -84,6 +84,14 @@ describe('a sub-group on the force tabs', () => {
     expect(all(el, '.gv-ctl-subgroup-toggle[aria-pressed="false"]')).toBe(3)
   })
 
+  it('leads each row of toggles with "Tune as one", and draws no lead where no sub-group is', async () => {
+    const lead = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>('[role="group"]')]
+      .filter(g => g.querySelector('.gv-ctl-subgroup-toggle'))
+      .map(g => el.querySelector(`[id="${g.getAttribute('aria-labelledby')}"]`)?.textContent)
+    expect(lead(await forceTabs({ grouped: true }))).toEqual(Array(3).fill('Tune as one'))
+    expect(all(await forceTabs(), '.gv-ctl-subgroup-lead')).toBe(0)
+  })
+
   it('collapses to one row on its own surface', async () => {
     const el = await forceTabs({ grouped: true })
     const columns = all(el, '.gv-gravity-band-col')

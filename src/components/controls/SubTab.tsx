@@ -9,17 +9,11 @@ export function SubTabs({ label, children }: { label: string; children: React.Re
   return <div className="gv-force-subtabs" role="tablist" aria-label={label}>{children}</div>
 }
 
-/**
- * One sub-tab: a selectable label, optionally led by a control that belongs to
- * the tab itself (Gravity puts each force's on/off switch there). Selecting
- * and the leading control are independent, so a tab's state stays legible
- * while another's body is shown.
- */
-export function SubTab({ label, active, onSelect, leading }: {
+/** One sub-tab: a selectable label. */
+export function SubTab({ label, active, onSelect }: {
   label: string
   active: boolean
   onSelect: () => void
-  leading?: React.ReactNode
 }) {
   return (
     <div
@@ -30,7 +24,6 @@ export function SubTab({ label, active, onSelect, leading }: {
       onClick={onSelect}
       onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect() } }}
     >
-      {leading}
       <span className="gv-force-subtab-label">{label}</span>
     </div>
   )

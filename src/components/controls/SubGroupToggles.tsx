@@ -13,16 +13,18 @@ export function useCollapsed(): [ReadonlySet<string>, (id: string) => void] {
   return [collapsed, toggle]
 }
 
-/** One toggle per drawn sub-group, pressed while it is collapsed; nothing when there are none. */
+/** One toggle per drawn sub-group under a lead, pressed while it is collapsed; nothing when there are none. */
 export function SubGroupToggles({ groups, collapsed, onToggle }: {
   groups: readonly SubGroup[]
   collapsed: ReadonlySet<string>
   onToggle: (id: string) => void
 }) {
   const s = useStrings()
+  const leadId = React.useId()
   if (groups.length === 0) return null
   return (
-    <div className="gv-ctl-subgroup-toggles">
+    <div className="gv-ctl-subgroup-toggles" role="group" aria-labelledby={leadId}>
+      <span id={leadId} className="gv-ctl-subgroup-lead">{s.subGroupToggles}</span>
       {groups.map(g => (
         <button
           key={g.id}
