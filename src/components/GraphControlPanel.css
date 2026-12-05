@@ -10,24 +10,44 @@
   border-radius: 8px;
   box-shadow: var(--gv-panel-shadow);
   z-index: 10;
+  /* One width collapsed and open, so the header never moves. */
+  width: 330px;
   max-width: calc(100vw - 24px);
   max-height: calc(100% - 70px);
   display: flex;
   flex-direction: column;
 }
 
-/* Widen only when open so the collapsed toggle stays compact. The spring map
-   needs more horizontal room than the old slider stack. */
-.gv-graph-control-panel.open {
-  width: 330px;
+/* In a pane too narrow for the panel beside the bottom-centre buttons, the
+   collapsed panel is its header's width. */
+@container (max-width: 880px) {
+  .gv-graph-control-panel:not(:has(.gv-graph-control-panel-body)) { width: auto; }
+}
+
+/* Toggle left, preset picker right on the body's gutter. The picker shrinks
+   before the toggle does. */
+.gv-graph-control-panel-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 12px;
+  flex-shrink: 0;
+}
+
+.gv-graph-control-panel-header .gv-preset-row {
+  min-width: 0;
+  justify-content: flex-end;
+}
+
+.gv-graph-control-panel-header .gv-axis-select {
+  min-width: 0;
 }
 
 .gv-graph-control-panel-toggle {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  padding: 6px 12px;
+  flex: 1 0 auto;
+  padding: 6px 0 6px 12px;
   border: none;
   background: transparent;
   color: var(--gv-color-text-muted);
@@ -36,7 +56,6 @@
   cursor: pointer;
   text-align: left;
   font-family: var(--gv-font-sans);
-  flex-shrink: 0;
 }
 
 .gv-graph-control-panel-toggle:hover {
@@ -283,59 +302,8 @@
   margin-top: 4px;
 }
 
-/* ── Sub-tabs inside a force tab (Push/Pull, Gravity) ───────────────────────── */
-.gv-force-subtabs {
-  display: flex;
-  gap: 2px;
-  border-bottom: 1px solid var(--gv-color-border);
-}
-
-.gv-force-subtab {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 5px 4px;
-  border: none;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
-  background: transparent;
-  color: var(--gv-color-text-muted);
-  font-size: 12px;
-  font-family: var(--gv-font-sans);
-  cursor: pointer;
-  user-select: none;
-}
-
-.gv-force-subtab:hover { color: var(--gv-color-text); }
-
-.gv-force-subtab.active {
-  color: var(--gv-color-text);
-  border-bottom-color: var(--gv-accent);
-}
-
-.gv-force-subtab-label { font-weight: 600; }
-
-/* Both sub-tab bodies stack in one grid cell so the panel sizes to the taller
-   body and never resizes when switching sub-tabs (mirrors .gv-graph-control-sections). */
-.gv-force-bodies { display: grid; }
-
-/* Stack both bodies; only hide the *inactive* one. Crucially we do NOT force the
-   active body `visibility: visible` — that would override the inherited `hidden`
-   from an inactive parent major-tab slot and paint the body over whatever
-   tab is actually showing. Instead the active body inherits visibility from its
-   major-tab slot (visible only when its tab is active). */
-.gv-force-body {
-  grid-area: 1 / 1;
-  min-width: 0;
-}
-
-.gv-force-body:not(.active) {
-  visibility: hidden;
-  pointer-events: none;
-}
-
 .gv-pushpull-controls { display: flex; flex-direction: column; gap: 6px; }
-.gv-preset-row { margin-top: 8px; }
+
+/* The strip owns the gap below it, so Gravity's wrapper starts flush. */
+.gv-graph-control-section-slot > .gv-graph-control-equation-section { margin-top: 0; }
 }

@@ -113,26 +113,29 @@
   border-color: color-mix(in srgb, var(--gv-accent) var(--gv-accent-tint-ring), transparent);
 }
 
-/* A panel's tabs, one slot visible at a time. */
+/* A panel's tabs, one slot visible at a time: a segmented control, one track
+   with the active segment raised on it. */
 .gv-graph-control-tabs {
   display: flex;
   gap: 2px;
-  margin-top: 8px;
-  border-bottom: 1px solid var(--gv-color-border);
+  margin: 8px 0;
+  padding: 2px;
+  background: color-mix(in srgb, var(--gv-color-text-muted) 7%, transparent);
+  border: 1px solid var(--gv-color-border);
+  border-radius: var(--gv-radius);
 }
 
 .gv-graph-control-tab {
   flex: 1;
-  padding: 5px 4px;
-  border: none;
+  padding: 4px;
+  border: 1px solid transparent;
+  border-radius: var(--gv-radius);
   background: transparent;
   color: var(--gv-color-text-muted);
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   font-family: var(--gv-font-sans);
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
 }
 
 .gv-graph-control-tab:hover {
@@ -141,7 +144,8 @@
 
 .gv-graph-control-tab.active {
   color: var(--gv-color-text);
-  border-bottom-color: var(--gv-color-text);
+  background: var(--gv-color-surface);
+  border-color: var(--gv-color-border);
 }
 
 /* Every slot shares the grid's one cell (1 / 1), so the panel sizes to the
@@ -173,5 +177,58 @@
   border: 1px solid var(--gv-color-border);
   border-radius: var(--gv-radius);
   padding: 3px 8px;
+}
+
+/* ── Sub-tabs inside a force tab (Push/Pull, Gravity) ───────────────────────── */
+.gv-force-subtabs {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--gv-color-border);
+}
+
+.gv-force-subtab {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 5px 4px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  background: transparent;
+  color: var(--gv-color-text-muted);
+  font-size: 12px;
+  font-family: var(--gv-font-sans);
+  cursor: pointer;
+  user-select: none;
+}
+
+.gv-force-subtab:hover { color: var(--gv-color-text); }
+
+.gv-force-subtab.active {
+  color: var(--gv-color-text);
+  border-bottom-color: var(--gv-accent);
+}
+
+.gv-force-subtab-label { font-weight: 500; }
+
+/* Both sub-tab bodies stack in one grid cell so the panel sizes to the taller
+   body and never resizes when switching sub-tabs (mirrors .gv-graph-control-sections). */
+.gv-force-bodies { display: grid; }
+
+/* Stack both bodies; only hide the *inactive* one. Crucially we do NOT force the
+   active body `visibility: visible` — that would override the inherited `hidden`
+   from an inactive parent major-tab slot and paint the body over whatever
+   tab is actually showing. Instead the active body inherits visibility from its
+   major-tab slot (visible only when its tab is active). */
+.gv-force-body {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.gv-force-body:not(.active) {
+  visibility: hidden;
+  pointer-events: none;
 }
 }

@@ -9,6 +9,7 @@
   min-height: 0;
   height: 100%;
   position: relative;
+  container-type: inline-size;
   background: var(--gv-color-bg-gradient);
   overflow: hidden;
 }
