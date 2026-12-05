@@ -127,7 +127,7 @@ export interface TaxonomyEngine {
   /**
    * Which declared edge type an edge is, given the style values of its two
    * ORIGINAL endpoints, by [the classification
-   * table](https://github.com/jmbarzee/force-graph#classifying-an-edge);
+   * table](https://github.com/jmbarzee-tools/force-graph#classifying-an-edge);
    * undefined when it is untyped. Classified once, on the original
    * endpoints; the type is carried through graduation, so a re-pointed edge
    * keeps its stroke and its spring.
@@ -170,7 +170,7 @@ export interface TaxonomySpec {
    * The host's say in classifying an edge, given the style values of its
    * original endpoints and `declared`, the declarations' answer by [the
    * classification
-   * table](https://github.com/jmbarzee/force-graph#classifying-an-edge): an
+   * table](https://github.com/jmbarzee-tools/force-graph#classifying-an-edge): an
    * id to use, `null` to leave the edge untyped, or undefined to keep
    * `declared`. Required only when two declared types share an edge they
    * cannot tell apart.
