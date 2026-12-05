@@ -193,20 +193,23 @@ export function GraphControlPanel({
   }, [onParamChange, onAdjust])
 
   return (
-    <div className={`gv-graph-control-panel ${open ? 'open' : ''}`}>
-      <button
-        className="gv-graph-control-panel-toggle"
-        onClick={() => setOpen(!open)}
-        title={s.controlsTitle}
-      >
-        {open ? '▼' : '▶'} {s.controls}
-      </button>
+    <div className="gv-graph-control-panel">
+      <div className="gv-graph-control-panel-header">
+        <button
+          type="button"
+          className="gv-graph-control-panel-toggle"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          title={s.controlsTitle}
+        >
+          {open ? '▼' : '▶'} {s.controls}
+        </button>
+        <PresetRow menu={presets} onPreset={onPreset} />
+      </div>
 
       {open && (
         <PopProvider>
         <div className="gv-graph-control-panel-body">
-          <PresetRow menu={presets} onPreset={onPreset} />
-
           {/* Control tabs — only one section is shown at a time. */}
           <Tabs tabs={CONTROL_TABS.map(t => ({ id: t.id, label: s[t.label] }))} active={activeTab} onSelect={setActiveTab} />
 
