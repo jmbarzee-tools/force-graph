@@ -1,10 +1,7 @@
 import React from 'react'
 import './controls.css'
 
-// A sub-level of tabs inside one force tab: underline tabs under the main
-// strip's segments, marked by an accent underline. Bodies stack in one grid cell
-// with only the active one visible, so switching never resizes the panel — the
-// same trick the main tabs use.
+// A sub-level of tabs inside one force tab: underline tabs marked by an accent underline.
 
 export function SubTabs({ label, children }: { label: string; children: React.ReactNode }) {
   return <div className="gv-force-subtabs" role="tablist" aria-label={label}>{children}</div>

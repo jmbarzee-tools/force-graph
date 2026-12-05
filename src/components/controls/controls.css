@@ -217,16 +217,13 @@
    body and never resizes when switching sub-tabs (mirrors .gv-graph-control-sections). */
 .gv-force-bodies { display: grid; }
 
-/* Stack both bodies; only hide the *inactive* one. Crucially we do NOT force the
-   active body `visibility: visible` — that would override the inherited `hidden`
-   from an inactive parent major-tab slot and paint the body over whatever
-   tab is actually showing. Instead the active body inherits visibility from its
-   major-tab slot (visible only when its tab is active). */
 .gv-force-body {
   grid-area: 1 / 1;
   min-width: 0;
 }
 
+/* Hide only the inactive body; the active one inherits visibility from its tab
+   slot, so a hidden tab's body never paints over the shown one. */
 .gv-force-body:not(.active) {
   visibility: hidden;
   pointer-events: none;

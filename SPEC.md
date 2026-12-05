@@ -151,13 +151,13 @@ equations are notation, and stay.
 ## The control panel
 
 Collapsed by default behind **Controls**, in a header that also holds the
-**Presets** picker, so the panel is as wide collapsed as open. Three tabs —
-**Push/Pull**, **Gravity**, **Misc** — a segmented control, one shown at a time,
-in a body sized to the tallest so switching never resizes the panel. In a pane
-under 880px wide the collapsed panel is its header's width, clear of the bottom
-buttons. A force tab shows its underlined sub-tabs, then its equation in a card,
-then the controls for every term in it; hovering a symbol in the equation
-lights the global slider it names. Every control is live.
+**Presets** picker. The panel is 330px wide collapsed and open; in a pane
+under 880px wide the collapsed panel shrinks to its header, clear of the bottom
+buttons. Three tabs — **Push/Pull**, **Gravity**, **Misc** — a segmented
+control, one shown at a time, in a body sized to the tallest so switching never
+resizes the panel. A force tab shows its underlined sub-tabs, then its equation
+in a card, then the controls for every term in it; hovering a symbol in the
+equation lights the global slider it names. Every control is live.
 
 **Presets** sit at the header's right, a dropdown styled as the axis dropdowns:
 the library's `TUNING_PRESETS` (Balanced, Tight clusters, Spread out, Free
