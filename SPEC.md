@@ -232,10 +232,10 @@ changes which body shows.
   within the ceiling, or a scalar), a plot with one column per leaf the nodes
   carry (columns on Y, rows on X), declared leaves first in tree order, its
   rest band drawn as a stripe with two drag handles, the axis's strength
-  slider, its response curve (normalised to the stronger axis) and the `exp`
-  slider shared by both axes. On a scalar axis the plot is a gradient whose
-  two ends are the handles, and dragging them past each other flips the axis;
-  until the user drags, the span follows the taxonomy. 1 sits at the top of
+  slider, its response curve (normalised to the stronger axis) and its own `exp`
+  slider (in radial, Y's shapes the ring pull). On a scalar axis the plot is a
+  gradient whose two ends are the handles, and dragging them past each other
+  flips the axis; until the user drags, the span follows the taxonomy. 1 sits at the top of
   the Y plot and the right of the X plot. On any declared axis, two or more
   shown leaves of one sub-group stand side by side (stacked on X) on a faint
   backdrop under its label; its toggle under the plot, after *Tune as one*,

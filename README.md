@@ -357,7 +357,8 @@ the console. Everything else is optional.
   and names its path (`forces.bandY.scalar: no scalar "credit"`). A
   `forces.pair.axis` or `forces.pair.mapping` an older tuning names is
   ignored with its overrides, unless it names the style axis, and reported
-  as `'tuning-field-ignored'`.
+  as `'tuning-field-ignored'`. A `forces.gravityBandExp` from an older tuning
+  loads onto both `gravityXExp` and `gravityYExp`; either one named wins on its axis.
   `tuningToJSON(tuning)` carries a tuning to a store and
   `tuningFromJSON(json, taxonomy)` back, answering undefined, never a throw,
   for stored data that is not its shape.

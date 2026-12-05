@@ -106,3 +106,36 @@ describe('the Radial switch', () => {
     expect(el.querySelector('[role="tablist"] input')).toBeNull()
   })
 })
+
+describe('the exponent slider', () => {
+  async function mountWithExps(axis: LayoutAxis, onParamChange: (patch: Partial<ForceParams>) => void): Promise<HTMLElement> {
+    const params = {
+      ...defaultParamsFor(taxonomy), gravityXExp: 2, gravityYExp: 1,
+      bandX: { mapping: team, overrides: new Map() }, bandY: { mapping: team, overrides: new Map() },
+    }
+    const el = document.createElement('div')
+    await act(async () => createRoot(el).render(React.createElement(TaxonomyContext.Provider, { value: taxonomy },
+      React.createElement(AxisControls, {
+        axis, params, resolved: resolvePhysics(params, taxonomy), axes: layoutAxisOptions(axes, taxonomy),
+        present: new Set<string>(['ta', 'tb']), onParamChange, onRelayout: () => {}, hovered: null, onHover: () => {},
+      }))))
+    return el
+  }
+  const slider = (el: HTMLElement, id: string) => el.querySelector<HTMLInputElement>(`input[data-pop-id="${id}"]`)!
+
+  it.each([
+    ['x', 'bandExpX', '2', 'gravityXExp'],
+    ['y', 'bandExpY', '1', 'gravityYExp'],
+  ] as const)('on %s shows its own exponent under %s and sets %s', async (axis, id, shown, field) => {
+    const onParamChange = vi.fn()
+    const el = await mountWithExps(axis, onParamChange)
+    const input = slider(el, id)
+    expect(input.value).toBe(shown)
+    expect(el.querySelector(`[data-pop-id="bandExp${axis === 'x' ? 'Y' : 'X'}"]`)).toBeNull()
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '1.5')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(onParamChange).toHaveBeenCalledWith({ [field]: 1.5 })
+  })
+})

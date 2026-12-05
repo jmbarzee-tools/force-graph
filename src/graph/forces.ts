@@ -750,8 +750,8 @@ export function applyBandGravity(
     return
   }
   // The same rule on both axes: a strength of zero is an axis switched off.
-  if (params.gravityX > 0) pullToRest(active, 'x', frame, params.gravityX, params.gravityBandExp, alpha)
-  if (params.gravityY > 0) pullToRest(active, 'y', frame, params.gravityY, params.gravityBandExp, alpha)
+  if (params.gravityX > 0) pullToRest(active, 'x', frame, params.gravityX, params.gravityXExp, alpha)
+  if (params.gravityY > 0) pullToRest(active, 'y', frame, params.gravityY, params.gravityYExp, alpha)
 }
 
 // Pull every node outside its rest interval on one axis back toward the
@@ -816,7 +816,7 @@ function applyBandGravityRadial(
       }
       continue
     }
-    const f = bandForce(r - targetR, params.gravityBandExp, alpha * gy)
+    const f = bandForce(r - targetR, params.gravityYExp, alpha * gy)
     node.vx -= (node.x / r) * f
     node.vy -= (node.y / r) * f
   }

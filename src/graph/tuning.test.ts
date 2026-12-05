@@ -61,6 +61,7 @@ describe('createTuning', () => {
     ['forces.bandY.scalar: no scalar "credit"', { forces: { bandY: { scalar: 'credit' } } }],
     ['forces.bandY.scalar: not a scalar id', { forces: { bandY: { scalar: 3 } } }],
     ['forces.bandY.span.one: not a finite number', { forces: { bandY: { scalar: 'depth', span: { zero: 0 } } } }],
+    ['forces.gravityBandExp: not a finite number', { forces: { gravityBandExp: 'steep' } }],
     ['nodeScale.baseMul: not a finite number', { nodeScale: { baseMul: Infinity } }],
   ])('throws "%s"', (message, json) => {
     expect(() => createTuning(mistaken(json), taxonomy)).toThrow(message)
@@ -80,6 +81,27 @@ describe.each([
     const tuning = openTuning(read({ forces: { pair } }))
     expect(tuning.ignored).toEqual([path])
     expect(tuningToJSON(tuning).forces?.pair).toEqual({})
+  })
+})
+
+describe.each([
+  ['createTuning', (json: unknown) => createTuning(mistaken(json), taxonomy)],
+  ['tuningFromJSON', (json: unknown) => tuningFromJSON(json, taxonomy)!],
+])('%s on a retired gravityBandExp', (_, read) => {
+  const exps = (json: unknown) => {
+    const forces = tuningToJSON(read(json)).forces
+    return [forces?.gravityXExp, forces?.gravityYExp]
+  }
+
+  it('loads it onto both axes, silently, and writes only the new names', () => {
+    const tuning = read({ forces: { gravityBandExp: 2 } })
+    expect(exps({ forces: { gravityBandExp: 2 } })).toEqual([2, 2])
+    expect(openTuning(tuning).ignored).toEqual([])
+    expect(tuningToJSON(tuning).forces).not.toHaveProperty('gravityBandExp')
+  })
+
+  it('yields to an exponent named for an axis', () => {
+    expect(exps({ forces: { gravityBandExp: 2, gravityYExp: 1.5 } })).toEqual([2, 1.5])
   })
 })
 

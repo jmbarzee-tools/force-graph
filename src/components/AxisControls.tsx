@@ -49,12 +49,15 @@ interface AxisControlsProps {
 
 const tuningKey = (axis: LayoutAxis): 'bandX' | 'bandY' => (axis === 'x' ? 'bandX' : 'bandY')
 const strengthKey = (axis: LayoutAxis): 'gravityX' | 'gravityY' => (axis === 'x' ? 'gravityX' : 'gravityY')
+const expKey = (axis: LayoutAxis): 'gravityXExp' | 'gravityYExp' => (axis === 'x' ? 'gravityXExp' : 'gravityYExp')
 // Patches spelled out per axis, so the compiler checks the value against the
 // field — a computed key under a cast would let a tuning land in a strength.
 const tuningPatch = (axis: LayoutAxis, tuning: BandAxisTuning): Partial<ForceParams> =>
   axis === 'x' ? { bandX: tuning } : { bandY: tuning }
 const strengthPatch = (axis: LayoutAxis, value: number): Partial<ForceParams> =>
   axis === 'x' ? { gravityX: value } : { gravityY: value }
+const expPatch = (axis: LayoutAxis, value: number): Partial<ForceParams> =>
+  axis === 'x' ? { gravityXExp: value } : { gravityYExp: value }
 
 // ── Axis plot geometry ─────────────────────────────────────────────────────────
 // Both plots draw in one frame: *across* the buckets, and *along* the axis's
@@ -152,8 +155,8 @@ export function AxisControls({ axis, params, resolved, axes, present, onParamCha
     <div className={`gv-gravity-section-tools${strength > 0 && !ignored ? '' : ' inactive'}`}>
       {/* The equation varies by kind: outside a band, or away from the scalar's point. */}
       <Equation>{isScalarAxis(table)
-        ? <>F = <FormulaValue id={`bandStrength${label}`}>strength</FormulaValue> × d<sup><FormulaValue id="bandExp">exp</FormulaValue></sup>, d = |p − p<sub>0</sub> − s·(p<sub>1</sub> − p<sub>0</sub>)|</>
-        : <>F = <FormulaValue id={`bandStrength${label}`}>strength</FormulaValue> × d<sup><FormulaValue id="bandExp">exp</FormulaValue></sup></>}</Equation>
+        ? <>F = <FormulaValue id={`bandStrength${label}`}>strength</FormulaValue> × d<sup><FormulaValue id={`bandExp${label}`}>exp</FormulaValue></sup>, d = |p − p<sub>0</sub> − s·(p<sub>1</sub> − p<sub>0</sub>)|</>
+        : <>F = <FormulaValue id={`bandStrength${label}`}>strength</FormulaValue> × d<sup><FormulaValue id={`bandExp${label}`}>exp</FormulaValue></sup></>}</Equation>
 
       <div className="gv-axis-row">
         <label className="gv-axis-label" htmlFor={`gravity-axis-${axis}`}>{s.axis}</label>
@@ -475,7 +478,7 @@ function AxisPlot({ axis, radial, tuning, table, present, strength, onStrength, 
 }
 
 // The band force-response curve for this axis — how the pull grows with
-// distance outside the rest band — with the (shared) falloff exponent beneath.
+// distance outside the rest band — with this axis's falloff exponent beneath.
 const CURVE_TOP_PAD = 4
 function AxisCurve({ axis, params, onParamChange }: {
   axis: LayoutAxis
@@ -483,7 +486,7 @@ function AxisCurve({ axis, params, onParamChange }: {
   onParamChange: (patch: Partial<ForceParams>) => void
 }) {
   const s = useStrings()
-  const exp = params.gravityBandExp
+  const exp = params[expKey(axis)]
   const strength = params[strengthKey(axis)]
   const scale = Math.max(params.gravityX, params.gravityY, 1e-6)
   const points = Array.from({ length: CURVE_SAMPLES + 1 }, (_, i) => {
@@ -503,9 +506,9 @@ function AxisCurve({ axis, params, onParamChange }: {
       ariaLabel={s.bandCurve(axis.toUpperCase())}
       exp={{
         value: exp, min: 0.5, max: 3, step: 0.1,
-        onChange: v => onParamChange({ gravityBandExp: v }),
+        onChange: v => onParamChange(expPatch(axis, v)),
         title: s.bandExpTitle,
-        popId: 'bandExp',
+        popId: `bandExp${axis.toUpperCase()}`,
       }}
     />
   )

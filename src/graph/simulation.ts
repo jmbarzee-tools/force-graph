@@ -357,10 +357,12 @@ export interface GravityParams {
   bandY: BandAxisTuning
   gravityX: number
   gravityY: number
-  // Band falloff exponent applied to the displacement outside the rest band
-  // (force = strength × d^exp). 1 = linear (Hooke); higher = softer just outside
-  // the band, stiffer far out. Mirrors the Pull tab's linkExponent.
-  gravityBandExp: number
+  // Band falloff exponent per axis, applied to the displacement outside the
+  // rest band (force = strength × d^exp). 1 = linear (Hooke); higher = softer
+  // just outside the band, stiffer far out. Mirrors the Pull tab's linkExponent.
+  // Radial's ring pull takes Y's.
+  gravityXExp: number
+  gravityYExp: number
   /**
    * Radial layout: the Y axis's bands become rings about the origin (uppermost
    * bucket innermost) and X is ignored; topological gravity's focal point moves
@@ -445,7 +447,8 @@ export function defaultParamsFor(taxonomy: Taxonomy): ForceParams {
     // the horizontal spread, gently (gravityX = 0.05): wide fan-outs may spread.
     gravityX: 0.05,
     gravityY: 0.145,
-    gravityBandExp: 1,
+    gravityXExp: 1,
+    gravityYExp: 1,
     radial: false,
     // Off by default — the experiment lives behind a slider. When non-zero,
     // every node with a positive downstream score gets an additional pull
