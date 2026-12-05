@@ -186,7 +186,7 @@ export function firstLine(items: readonly { top: number; bottom: number }[]): nu
   return onIt.length ? Math.max(...onIt.map(i => i.bottom)) : 0
 }
 
-/** A row's first line of chips, down to the foot of any sub-group box that ends before the next line starts, and how many of its chips lie below it. */
+/** A row's first line of chips, down to the foot of any sub-group that ends before the next line starts, and how many of its chips lie below it. */
 export function rowLine(items: readonly { top: number; bottom: number }[], chips: readonly { top: number; bottom: number }[]): { height: number; rest: number } {
   const line = firstLine(chips)
   const next = Math.min(...chips.filter(c => c.top >= line).map(c => c.top))
@@ -221,14 +221,14 @@ function ChipRow({ className, open, onOpenChange, children }: {
   // change widths, and again whenever the pane's width moves the wrap.
   const measure = React.useCallback(() => {
     const row = ref.current!
-    const box = row.querySelector<HTMLElement>(':scope > .gv-header-axis-label + .gv-chip-subgroup')
-    if (box) {
-      delete box.dataset.breaks
-      box.style.flexBasis = ''
-      const label = box.previousElementSibling as HTMLElement
-      if (box.offsetTop > label.offsetTop + label.offsetHeight) {
-        box.dataset.breaks = ''
-        box.style.flexBasis = `${row.offsetLeft + row.offsetWidth - label.offsetLeft - label.offsetWidth - parseFloat(getComputedStyle(row).columnGap)}px`
+    const group = row.querySelector<HTMLElement>(':scope > .gv-header-axis-label + .gv-chip-subgroup')
+    if (group) {
+      delete group.dataset.breaks
+      group.style.flexBasis = ''
+      const label = group.previousElementSibling as HTMLElement
+      if (group.offsetTop > label.offsetTop + label.offsetHeight) {
+        group.dataset.breaks = ''
+        group.style.flexBasis = `${row.offsetLeft + row.offsetWidth - label.offsetLeft - label.offsetWidth - parseFloat(getComputedStyle(row).columnGap)}px`
       }
     }
     const at = (items: Iterable<Element>) => [...items].map(item => {

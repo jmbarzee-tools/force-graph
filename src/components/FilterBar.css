@@ -208,9 +208,7 @@
   min-width: 0;
 }
 
-/* A sub-group: a box around its name and its children's chips. The name is
-   the box's head, unbordered; the box's border wears the head's state (see
-   the end of this file). */
+/* A sub-group: a box around its name and its children's chips. */
 .gv-chip-subgroup {
   display: inline-flex;
   flex-wrap: wrap;
@@ -479,17 +477,13 @@
   background: color-mix(in srgb, var(--gv-color-text-muted) 28%, var(--gv-color-surface));
 }
 
-/* A sub-group with some of its leaves chosen, not all: dashed, unfilled. */
+/* A sub-group's head with some of its leaves chosen, not all: unfilled. */
 .gv-chip.active[aria-pressed='mixed'],
 .gv-tag.selected[aria-pressed='mixed'] {
-  border-style: dashed;
-  border-color: var(--gv-chip-tint, var(--gv-color-text-muted));
   background: transparent;
 }
 
-/* A sub-group's head, last so it outranks every look's state: the box's
-   name, unbordered, its state worn by the box — tinted while on, dashed while
-   mixed, ringed while all is included, and lit while the head is hovered. */
+/* Last, to outrank every look's state: the head's state is worn by the box. */
 .gv-chip-subgroup > [aria-pressed]:first-child {
   border-color: transparent;
 }

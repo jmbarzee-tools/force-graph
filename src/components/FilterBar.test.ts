@@ -29,7 +29,7 @@ describe('firstLine', () => {
 })
 
 describe('rowLine', () => {
-  // A label, then a sub-group's box 2 px proud of its chips.
+  // A label, then a sub-group's box proud of its chips.
   const label = { top: 4, bottom: 21 }
 
   it('takes its height from a box taller than its chips', () => {
