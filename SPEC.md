@@ -153,8 +153,9 @@ equations are notation, and stay.
 Collapsed by default behind **Controls**, in a header that also holds the
 **Presets** picker, so the panel is as wide collapsed as open. Three tabs —
 **Push/Pull**, **Gravity**, **Misc** — a segmented control, one shown at a time,
-in a body sized to the tallest so switching never resizes the panel. A force
-tab's sub-tabs are underlined beneath it, and shows its equation in a card,
+in a body sized to the tallest so switching never resizes the panel. In a pane
+under 880px wide the collapsed panel is its header's width, clear of the bottom
+buttons. A force tab shows its underlined sub-tabs, then its equation in a card,
 then the controls for every term in it; hovering a symbol in the equation
 lights the global slider it names. Every control is live.
 

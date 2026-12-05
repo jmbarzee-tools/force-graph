@@ -73,6 +73,7 @@ it('carries the tuning to a chosen preset over frames, telling the host each one
 it('shows the presets collapsed, and a choice leaves the panel collapsed', async () => {
   const view = await mount()
   const picker = view.select()!
+  await act(async () => picker.click())
   expect(view.toggle().getAttribute('aria-expanded')).toBe('false')
   await view.choose(SPREAD)
   await frame(1000)

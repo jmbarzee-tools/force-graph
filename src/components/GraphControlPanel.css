@@ -18,6 +18,12 @@
   flex-direction: column;
 }
 
+/* In a pane too narrow for the panel beside the bottom-centre buttons, the
+   collapsed panel is its header's width. */
+@container (max-width: 880px) {
+  .gv-graph-control-panel:not(:has(.gv-graph-control-panel-body)) { width: auto; }
+}
+
 /* Toggle left, preset picker right on the body's gutter. The picker shrinks
    before the toggle does. */
 .gv-graph-control-panel-header {

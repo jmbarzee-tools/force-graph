@@ -112,8 +112,8 @@
   border-color: color-mix(in srgb, var(--gv-accent) var(--gv-accent-tint-ring), transparent);
 }
 
-/* A panel's tabs, one slot visible at a time. */
-/* A segmented control: one track, the active segment raised on it. */
+/* A panel's tabs, one slot visible at a time: a segmented control, one track
+   with the active segment raised on it. */
 .gv-graph-control-tabs {
   display: flex;
   gap: 2px;
