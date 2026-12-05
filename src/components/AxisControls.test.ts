@@ -83,28 +83,40 @@ describe('the axis plot frame', () => {
 
 describe('the Radial switch', () => {
   const switches = (el: HTMLElement) => [...el.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
-
-  it('sits in Y’s body under the name Radial, and calls for a relayout', async () => {
-    const onRelayout = vi.fn()
-    const el = await mount('y', { onRelayout })
-    const [radial, ...rest] = switches(el)
-    expect(rest).toHaveLength(0)
-    expect(radial!.closest('label')?.textContent).toBe('Radial')
-    await act(async () => { radial!.click() })
-    expect(onRelayout).toHaveBeenCalledWith({ radial: true })
-  })
-
-  it('is not in X’s body or the tablist', async () => {
-    expect(switches(await mount('x'))).toHaveLength(0)
+  const gravity = async (params: ForceParams, onRelayout: (p: Partial<ForceParams>) => void = () => {}) => {
     const el = document.createElement('div')
-    const defaults = defaultParamsFor(taxonomy)
     const noop = () => {}
     await act(async () => createRoot(el).render(React.createElement(TaxonomyContext.Provider, { value: taxonomy },
       React.createElement(GravityControls, {
-        params: defaults, resolved: resolvePhysics(defaults, taxonomy), axes: layoutAxisOptions(axes, taxonomy),
-        present: { bandX: new Set<string>(), bandY: new Set<string>() }, onParamChange: noop, onRelayout: noop, hovered: null, onHover: noop,
+        params, resolved: resolvePhysics(params, taxonomy), axes: layoutAxisOptions(axes, taxonomy),
+        present: { bandX: new Set<string>(), bandY: new Set<string>() }, onParamChange: noop, onRelayout, hovered: null, onHover: noop,
       }))))
-    expect(el.querySelector('[role="tablist"] input')).toBeNull()
+    return el
+  }
+  const tabs = (el: HTMLElement) => [...el.querySelectorAll('[role="tab"]')]
+
+  it('is in neither axis body', async () => {
+    expect(switches(await mount('x'))).toHaveLength(0)
+    expect(switches(await mount('y'))).toHaveLength(0)
+  })
+
+  it('sits in the Y tab, and calls for a relayout without selecting it', async () => {
+    const onRelayout = vi.fn()
+    const el = await gravity(defaultParamsFor(taxonomy), onRelayout)
+    const [x, y] = tabs(el)
+    await act(async () => { (x as HTMLElement).click() })
+    const [radial, ...rest] = switches(el)
+    expect(rest).toHaveLength(0)
+    expect(radial!.closest('[role="tab"]')).toBe(y)
+    await act(async () => { radial!.click() })
+    expect(onRelayout).toHaveBeenCalledWith({ radial: true })
+    expect(x!.getAttribute('aria-selected')).toBe('true')
+  })
+
+  it('names the Y tab Radial while on', async () => {
+    const defaults = defaultParamsFor(taxonomy)
+    expect(tabs(await gravity(defaults))[1]!.textContent).toBe('Y Axis')
+    expect(tabs(await gravity({ ...defaults, radial: true }))[1]!.textContent).toBe('Radial')
   })
 })
 

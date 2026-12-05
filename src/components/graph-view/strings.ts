@@ -231,7 +231,7 @@ export interface GraphViewStrings {
   gravityX: string
   /** A Gravity sub-tab. */
   gravityY: string
-  /** The radial switch's label. */
+  /** The Y tab's title in radial layout. */
   gravityRadial: string
   /** The radial switch's title. */
   gravityRadialTitle: string

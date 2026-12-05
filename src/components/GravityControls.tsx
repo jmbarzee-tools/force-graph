@@ -42,7 +42,14 @@ export function GravityControls({ params, resolved, axes, onParamChange, onRelay
     <div className="gv-gravity-controls">
       <SubTabs label={s.tabGravity}>
         <SubTab label={s.gravityX} active={sub === 'x'} onSelect={() => setSub('x')} />
-        <SubTab label={s.gravityY} active={sub === 'y'} onSelect={() => setSub('y')} />
+        <SubTab label={params.radial ? s.gravityRadial : s.gravityY} active={sub === 'y'} onSelect={() => setSub('y')}
+          leading={
+            <label className={`gv-switch${params.radial ? ' on' : ''}`} title={s.gravityRadialTitle}>
+              <input type="checkbox" checked={params.radial} aria-label={s.gravityRadialTitle}
+                onChange={e => onRelayout({ radial: e.target.checked })} />
+              <span className="gv-switch-track"><span className="gv-switch-knob" /></span>
+            </label>
+          } />
       </SubTabs>
 
       <SubTabBodies>

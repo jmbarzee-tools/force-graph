@@ -5,10 +5,13 @@ export function SubTabs({ label, children }: { label: string; children: React.Re
   return <div className="gv-force-subtabs" role="tablist" aria-label={label}>{children}</div>
 }
 
-export function SubTab({ label, active, onSelect }: {
+// `leading` sits before the label, inside the tab: a control there acts on its
+// own and doesn't select the tab.
+export function SubTab({ label, active, onSelect, leading }: {
   label: string
   active: boolean
   onSelect: () => void
+  leading?: React.ReactNode
 }) {
   return (
     <div
@@ -19,6 +22,11 @@ export function SubTab({ label, active, onSelect }: {
       onClick={onSelect}
       onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect() } }}
     >
+      {leading && (
+        <span className="gv-force-subtab-leading" onClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()}>
+          {leading}
+        </span>
+      )}
       <span className="gv-force-subtab-label">{label}</span>
     </div>
   )
