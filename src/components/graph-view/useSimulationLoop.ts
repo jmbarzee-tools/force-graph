@@ -19,7 +19,6 @@ export interface SimulationLoopParams {
   /** The simulation came to rest on its own: not a pause, which stops the loop without it. */
   onSettled: () => void
   visibleIds: Set<string>
-  downstreamScores: Map<string, number>
   filter: FilterState
   /** The axes the view filters on — its chain; a change elsewhere in the filter moves nothing here. */
   axes: readonly FilterAxis[]
@@ -31,7 +30,7 @@ export interface SimulationLoopParams {
 
 export function useSimulationLoop({
   simRef, running, setRunning, onSettled,
-  visibleIds, downstreamScores,
+  visibleIds,
   filter, axes,
   hoveredNodeId,
   requestFrame, tickFrame, settleFrame,
@@ -54,7 +53,7 @@ export function useSimulationLoop({
       const sim = simRef.current
       if (!sim) return
 
-      sim.tick(visibleIds, downstreamScores)
+      sim.tick(visibleIds)
 
       tickFrame()
 

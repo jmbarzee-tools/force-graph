@@ -10,6 +10,7 @@ import { isFiniteNumber, isPlainRecord } from '../json'
 import type { TuningJSON, Tuning, BandAxisJSON } from './tuning'
 import type { NodeScaleParams } from './node-scale'
 import { DEFAULT_NODE_SCALE } from './node-scale'
+import type { ScalarSpan } from './scalar'
 import { isScalarTuning } from './scalar'
 import type { SpringPhysics } from './shapes'
 import type { BandRange, ForceParams, BandAxisTuning, PairTuning, PushPhysics } from './simulation'
@@ -21,7 +22,7 @@ import { engineOf } from './taxonomy'
 export interface OpenTuning extends Tuning {
   readonly forces: ForceParams
   readonly nodeScale: NodeScaleParams
-  /** Each ignored path with the value it named, `forces.pair.axis "team"`. */
+  /** Each ignored clause, `forces.pair.axis "team" is ignored with its overrides: …`. */
   readonly ignored: readonly string[]
 }
 
@@ -43,11 +44,11 @@ export function defaultTuningFor(taxonomy: Taxonomy): OpenTuning {
 const NUMBER_FIELDS = [
   'pushMultiplier', 'coreRadiusMultiplier', 'chargeExponent',
   'pullMultiplier', 'distanceMultiplier', 'linkExponent',
-  'gravityX', 'gravityY', 'gravityXExp', 'gravityYExp', 'gravityTopological', 'gravityTopologicalExp', 'gravityCenter',
+  'gravityX', 'gravityY', 'gravityXExp', 'gravityYExp', 'gravityCenter',
   'alphaDecay', 'alphaMin', 'velocityDecay',
 ] as const
-// A retired field loads onto the fields it became; each of those wins where named.
-const RENAMED = { gravityBandExp: ['gravityXExp', 'gravityYExp'] } as const
+// Fields no longer written, which an older tuning may still hold: read, checked and dropped.
+const RETIRED = ['gravityTopological', 'gravityTopologicalExp'] as const
 const BOOLEAN_FIELDS = ['radial'] as const
 const SCALE_FIELDS = ['baseMul', 'minZoomMul', 'maxZoomMul'] as const
 
@@ -55,7 +56,7 @@ const SCALE_FIELDS = ['baseMul', 'minZoomMul', 'maxZoomMul'] as const
 export function forcesToJSON(forces: ForceParams): NonNullable<TuningJSON['forces']> {
   const band = (t: BandAxisTuning): BandAxisJSON =>
     isScalarTuning(t)
-      ? { scalar: t.scalar, ...(t.span ? { span: { ...t.span } } : {}) }
+      ? { scalar: t.scalar, ...(t.span ? { span: { ...t.span } } : {}), ...(t.settings ? { settings: { ...t.settings } } : {}) }
       : { axis: t.mapping.axis, ...(t.overrides.size > 0 ? { overrides: Object.fromEntries(t.overrides) } : {}) }
   const out: NonNullable<TuningJSON['forces']> = {
     pair: {
@@ -116,14 +117,16 @@ class Reader {
   }
 
   forces(value: unknown, base: ForceParams): ForceParams {
-    const json = this.record(value, 'forces', [...NUMBER_FIELDS, ...BOOLEAN_FIELDS, ...Object.keys(RENAMED), 'pair', 'bandX', 'bandY'])
+    const json = this.record(value, 'forces', [...NUMBER_FIELDS, ...BOOLEAN_FIELDS, ...RETIRED, 'gravityBandExp', 'pair', 'bandX', 'bandY'])
     const forces = { ...base }
-    for (const [old, keys] of Object.entries(RENAMED)) {
-      if (json[old] === undefined) continue
-      const v = this.number(json[old], at('forces', old))
-      for (const key of keys) forces[key] = v
-    }
+    // The one exponent an older tuning held loads onto both axes; each axis's own, where named, wins.
+    if (json.gravityBandExp !== undefined) forces.gravityXExp = forces.gravityYExp = this.number(json.gravityBandExp, 'forces.gravityBandExp')
     for (const key of NUMBER_FIELDS) if (json[key] !== undefined) forces[key] = this.number(json[key], at('forces', key))
+    for (const key of RETIRED) if (json[key] !== undefined) this.number(json[key], at('forces', key))
+    // A strength of 0 was off: nothing the layout did is lost, so only a pull is said.
+    if (typeof json.gravityTopological === 'number' && json.gravityTopological > 0) {
+      this.ignored.push(`forces.gravityTopological ${json.gravityTopological} is ignored: topological gravity is retired; key X or Y on Reach and raise its contrast`)
+    }
     for (const key of BOOLEAN_FIELDS) {
       const v = json[key]
       if (v === undefined) continue
@@ -156,7 +159,7 @@ class Reader {
     const json = this.record(value, path, ['axis', 'mapping', 'push', 'spring'])
     const named = json.mapping !== undefined ? 'mapping' : json.axis !== undefined && json.axis !== this.taxonomy.styleAxis() ? 'axis' : undefined
     if (named) {
-      this.ignored.push(`${at(path, named)} ${JSON.stringify(json[named])}`)
+      this.ignored.push(`${at(path, named)} ${JSON.stringify(json[named])} is ignored with its overrides: push and pull key on the style axis ${JSON.stringify(this.taxonomy.styleAxis())}`)
       return { push: new Map(), spring: new Map() }
     }
     const push = new Map<string, PushPhysics>()
@@ -182,12 +185,27 @@ class Reader {
     const json = this.record(value, path)
     if (this.strict && json.scalar !== undefined && typeof json.scalar !== 'string') this.fail(at(path, 'scalar'), 'not a scalar id')
     if (typeof json.scalar === 'string') {
-      this.record(json, path, ['scalar', 'span'])
+      this.record(json, path, ['scalar', 'span', 'settings'])
       const scalar = json.scalar
-      if (this.strict && !engineOf(this.taxonomy).scalars.some(sc => sc.id === scalar)) this.fail(at(path, 'scalar'), `no scalar "${scalar}"`)
-      if (json.span === undefined) return { scalar }
-      const span = this.record(json.span, at(path, 'span'), ['zero', 'one'])
-      return { scalar, span: { zero: this.number(span.zero, at(path, 'span.zero')), one: this.number(span.one, at(path, 'span.one')) } }
+      const known = engineOf(this.taxonomy).scalars.find(sc => sc.id === scalar)
+      if (this.strict && !known) this.fail(at(path, 'scalar'), `no scalar "${scalar}"`)
+      const tuning: { scalar: string; span?: ScalarSpan; settings?: Record<string, number> } = { scalar }
+      if (json.span !== undefined) {
+        const span = this.record(json.span, at(path, 'span'), ['zero', 'one'])
+        tuning.span = { zero: this.number(span.zero, at(path, 'span.zero')), one: this.number(span.one, at(path, 'span.one')) }
+      }
+      if (json.settings !== undefined) {
+        const settings: Record<string, number> = {}
+        for (const [id, v] of Object.entries(this.record(json.settings, at(path, 'settings')))) {
+          if (!known?.settings?.some(st => st.id === id)) {
+            if (this.strict) this.fail(at(at(path, 'settings'), id), `no setting "${id}" on scalar "${scalar}"`)
+            continue
+          }
+          settings[id] = this.number(v, at(at(path, 'settings'), id))
+        }
+        if (Object.keys(settings).length > 0) tuning.settings = settings
+      }
+      return tuning
     }
     this.record(json, path, ['axis', 'overrides'])
     const mapping = this.mapping(json.axis, at(path, 'axis'))

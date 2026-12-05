@@ -156,12 +156,14 @@ spreading the built object.
   among them, none on a narrowing axis), `presentation` is `'chip'` or
   `'tag'`.
 - **Scalars and hooks.** `scalars` adds computed scalars (`id`, `label` and
-  `tooltip` — defaults the id and the label — and `compute(graph)` answering a
-  number per node; `normalize` maps
+  `tooltip` — defaults the id and the label — and `compute(graph, settings)`
+  answering a number per node; `settings` lists the sliders its Settings button
+  opens, each a `ScalarSetting` (`id`, `label`, `description`, `min`, `max`,
+  `step`, `default`), and `compute` is handed every one's value; `normalize` maps
   the answers onto [0, 1]: `'max'` divides by the largest and refuses a
   negative, `'range'` puts the smallest at 0 and the largest at 1, `'none'`
   trusts them) to the built-in
-  reach, degree and depth. `contextLine(node, parent)` is the hover box's
+  reach (topological order, with a *contrast* setting), degree and depth. `contextLine(node, parent)` is the hover box's
   line or lines under the name, text or elements (default the parent's
   name), and `edgeContextLine(edge, source, target)` an edge's (default
   none); `searchText(node)` is
@@ -262,8 +264,8 @@ one.
   whose `compute` throws, which rests every node there;
   `'selected-node-missing'`, once per id of `selectedIds` the graph does not
   hold, or of `defaultSelectedIds` the first graph does not, which is not
-  selected; and `'tuning-field-ignored'`, once per push axis or mapping the
-  tuning or a preset names, which is ignored. A host that wants to refuse a
+  selected; and `'tuning-field-ignored'`, once per clause of the
+  tuning or a preset the reader ignores. A host that wants to refuse a
   bad graph calls it first.
 
 ## The view
@@ -344,7 +346,7 @@ the console. Everything else is optional.
   makes each ask new.
 - **Tuning.** `tuning` is the forces and the node scale as the user set
   them: the style values and edge types they changed on push and pull, the
-  two layout axes (an axis's bands, or a computed scalar's span), the
+  two layout axes (an axis's bands, or a computed scalar's span and settings), the
   multipliers, gravities and dynamics. `onTuningChange` hears every change —
   the control panel's and the view's own retune for a new graph or taxonomy
   (a tuning on an axis the graph no longer carries returns to the style
@@ -357,8 +359,13 @@ the console. Everything else is optional.
   and names its path (`forces.bandY.scalar: no scalar "credit"`). A
   `forces.pair.axis` or `forces.pair.mapping` an older tuning names is
   ignored with its overrides, unless it names the style axis, and reported
-  as `'tuning-field-ignored'`. A `forces.gravityBandExp` from an older tuning
-  loads onto both `gravityXExp` and `gravityYExp`; either one named wins on its axis.
+  as `'tuning-field-ignored'`, as is a `forces.gravityTopological` above 0
+  (topological gravity is retired: key an axis on reach and raise its
+  contrast); a 0 and `gravityTopologicalExp` load silently. A
+  `forces.gravityBandExp` from an older tuning loads onto both `gravityXExp`
+  and `gravityYExp`; either one named wins on its axis. A setting the scalar
+  does not declare throws (`forces.bandY.settings.contras: no setting
+  "contras" on scalar "reach"`).
   `tuningToJSON(tuning)` carries a tuning to a store and
   `tuningFromJSON(json, taxonomy)` back, answering undefined, never a throw,
   for stored data that is not its shape.

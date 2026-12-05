@@ -179,6 +179,22 @@
   border-radius: var(--gv-radius);
   padding: 3px 8px;
 }
+.gv-axis-settings {
+  font-size: 12px;
+  font-family: var(--gv-font-sans);
+  color: var(--gv-color-text);
+  background: transparent;
+  border: 1px solid var(--gv-color-border);
+  border-radius: var(--gv-radius);
+  padding: 3px 8px;
+  cursor: pointer;
+}
+.gv-axis-settings[aria-expanded="true"] { border-color: var(--gv-accent); }
+
+/* A scalar's settings, between the axis row and the plot: a slider row each, its description beneath. */
+.gv-scalar-settings { display: flex; flex-direction: column; gap: 4px; }
+.gv-scalar-setting { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 2px 6px; }
+.gv-scalar-setting .gv-axis-note { grid-column: 1 / -1; }
 
 /* ── Sub-tabs inside a force tab (Push/Pull, Gravity) ───────────────────────── */
 .gv-force-subtabs {

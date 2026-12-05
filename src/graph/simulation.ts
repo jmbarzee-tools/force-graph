@@ -6,11 +6,9 @@ import {
   applyChargeForce,
   applyLinkForce,
   applyBandGravity,
-  applyTopologicalGravity,
   applyCenterGravity,
   bandAxesActing,
   styleIdentityMapping,
-  topologicalActing,
   springFor,
 } from './forces'
 import type { Rng } from './rng'
@@ -346,12 +344,12 @@ export interface LinkParams {
 // scalar's points (no force
 // inside, pull toward the nearest edge outside), re-centred on the median of
 // the bands present so the stack sits on the origin without canvas-side
-// compensation. Plus the optional topological pull and the center baseline.
+// compensation. Plus the center baseline.
 export interface GravityParams {
   /**
    * The two layout axes' rest bands — the same shape, each on its own mapping.
-   * A strength of zero switches an axis off; when both are off and
-   * topological gravity is too, center gravity is the baseline.
+   * A strength of zero switches an axis off; when both are off, center
+   * gravity is the baseline.
    */
   bandX: BandAxisTuning
   bandY: BandAxisTuning
@@ -365,19 +363,11 @@ export interface GravityParams {
   gravityYExp: number
   /**
    * Radial layout: the Y axis's bands become rings about the origin (uppermost
-   * bucket innermost) and X is ignored; topological gravity's focal point moves
-   * from the top to the centre. Entered from the Y axis's switch.
+   * bucket innermost) and X is ignored. Entered from the Y axis's switch.
    */
   radial: boolean
-  // Topological gravity strength: scales the single-sided inward pull on each
-  // node by its (shaped) downstream-reach score. Default 0 (off).
-  gravityTopological: number
-  // Topological contrast: exponent applied to the reach score (score^exp) so
-  // high-reach roots dominate. 1 = linear; higher = sharper tiering (only the
-  // biggest hubs pull hard).
-  gravityTopologicalExp: number
   // Center gravity strength: radial pull toward the world origin — the baseline
-  // cohesion/anchor force used when neither band axis nor Topological is active.
+  // cohesion/anchor force used when no band axis is active.
   gravityCenter: number
 }
 
@@ -450,11 +440,6 @@ export function defaultParamsFor(taxonomy: Taxonomy): ForceParams {
     gravityXExp: 1,
     gravityYExp: 1,
     radial: false,
-    // Off by default — the experiment lives behind a slider. When non-zero,
-    // every node with a positive downstream score gets an additional pull
-    // toward the focal point, layered additively on top of the bands.
-    gravityTopological: 0,
-    gravityTopologicalExp: 3,
     gravityCenter: 0.05,
 
     // Dynamics. alphaMin is well below the d3 default (0.001) so the
@@ -627,7 +612,7 @@ export class Simulation {
     ]
   }
 
-  tick(visibleIds?: Set<string>, downstreamScores?: Map<string, number>): void {
+  tick(visibleIds?: Set<string>): void {
     if (this.isStable()) return
 
     const active = visibleIds
@@ -639,16 +624,11 @@ export class Simulation {
     // Forces — each scaled by the current alpha, mutating node velocities.
     // (Implemented in ./forces, one function per category.) Center gravity is
     // the baseline when nothing else anchors: no band axis acting (mode-aware —
-    // in radial only Y acts) and topological off or at zero strength.
+    // in radial only Y acts).
     applyChargeForce(active, this.params, this.resolved, this.alpha, this.rng)
     applyLinkForce(activeEdges, this.nodeMap, this.params, this.edgeCategory, this.alpha, this.rng)
-    const bands = bandAxesActing(this.params)
-    const topo = topologicalActing(this.params)
-    if (bands) applyBandGravity(active, this.params, this.frame, this.alpha, this.rng)
-    if (topo) applyTopologicalGravity(active, this.params, this.alpha, downstreamScores)
-    if (!bands && !topo) {
-      applyCenterGravity(active, this.params, this.alpha)
-    }
+    if (bandAxesActing(this.params)) applyBandGravity(active, this.params, this.frame, this.alpha, this.rng)
+    else applyCenterGravity(active, this.params, this.alpha)
 
     // Apply velocity and damping with stability guards.
     //

@@ -19,8 +19,7 @@ the energy (alpha) cools, and ticking pauses below a threshold.
 | Push | every pair of visible nodes | `F = charge / (d² + r²)^exp`, a charge and a core radius `r` per value of the style axis |
 | Pull | every sprung edge | `F = α × stiffness × Δ^exp / d`, `Δ = d − length` (signed), a stiffness and a rest length per spring category; `glowCohesion` multiplies the stiffness of an edge whose ends share a glow value |
 | Band | every node, on X and on Y | none inside its rest band; outside it, `strength × dᵉˣᵖ` back toward it |
-| Topological | every node | an inward pull scaled by reach, the depth of its dependency chain, propagated up containment so no node is pulled above its container |
-| Center | every node | a pull to the origin, only while no band axis and no topological pull acts |
+| Center | every node | a pull to the origin, only while no band axis acts |
 
 - **Push and pull key on the style axis**, one bucket per value, each
   starting from its value's declared physics. The spring categories are the
@@ -36,8 +35,7 @@ the energy (alpha) cools, and ticking pauses below a threshold.
   throws; the pane's diagnostics name each, never a throw to the host. A
   filter change moves no band.
 - **Radial**, a switch in Y's body: Y's buckets become rings about the origin, the
-  lowest innermost; X is ignored; the topological pull draws to the centre
-  instead of the top. Charge spreads a ring's nodes; nothing acts on angle.
+  lowest innermost; X is ignored. Charge spreads a ring's nodes; nothing acts on angle.
 - **Seeding.** A node starts inside its bands, low in its Y band and at its
   parent's X (in radial, on its ring near its parent's angle). A node with a
   kept position (`defaultPositions`, or the last graph's layout) starts there.
@@ -224,8 +222,7 @@ brightens its curve and dims the rest, and the reverse.
 
 ### Gravity
 
-Sub-tabs **X Axis**, **Y Axis** and
-**Topological**. Each force is off at a strength of 0, with no switch of its
+Sub-tabs **X Axis** and **Y Axis**. Each force is off at a strength of 0, with no switch of its
 own. Y's body carries the **Radial** switch beside its axis dropdown; it never
 changes which body shows.
 
@@ -236,7 +233,12 @@ changes which body shows.
   slider, its response curve (normalised to the stronger axis) and its own `exp`
   slider (in radial, Y's shapes the ring pull). On a scalar axis the plot is a
   gradient whose two ends are the handles, and dragging them past each other
-  flips the axis; until the user drags, the span follows the taxonomy. 1 sits
+  flips the axis; until the user drags, the span follows the taxonomy. A
+  scalar that declares settings (reach: *contrast*, its power) shows a
+  **Settings** button after the dropdown. It opens, between the row and the
+  plot, a slider per setting with a one-line description; the values are
+  the axis's, saved in the tuning, and picking another value resets them and
+  closes the section. 1 sits
   at the top of the Y plot and the right of the X plot. On any declared axis,
   two or more shown leaves of one sub-group stand side by side (stacked on X) on a faint
   backdrop under its label; its toggle under the plot, after *Tune as one*,
@@ -244,8 +246,6 @@ changes which body shows.
   shift every min, or every max, alike, as far as none leaves the plot or
   inverts its band, and which links no hover. Each plot collapses on its own,
   and a collapse is never saved.
-- **Topological** — `F = strength × depthᵉˣᵖ × d`, a depth-to-pull curve, and
-  its strength and `exp` sliders.
 
 A body whose force does nothing — zero strength, X in radial — stays shown,
 dimmed. Center gravity has no control.

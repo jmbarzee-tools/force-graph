@@ -17,7 +17,6 @@
 // two edges between the same two visible nodes are two facts, and the
 // payload is not read here or anywhere else in the library.
 
-import { computeDownstreamReach } from '../../graph/scalar'
 import { isContainment, relationOf } from '../../graph/model'
 import type { SimNode } from '../../graph/simulation'
 import type { GraphEdge, ReadableGraph } from '../../graph/model'
@@ -44,7 +43,6 @@ export interface VisibleGraph {
   /** Each visible edge's original: the host's edge it is, or the one a graduated edge stands for. */
   origins: Map<string, string>
   nodeSummaries: Map<string, string>
-  downstreamScores: Map<string, number>
 }
 
 /**
@@ -65,7 +63,6 @@ export const EMPTY_VISIBLE_GRAPH: VisibleGraph = {
   undirected: new Set<string>(),
   origins: new Map<string, string>(),
   nodeSummaries: new Map<string, string>(),
-  downstreamScores: new Map<string, number>(),
 }
 
 // Walk parentId chain to find nearest ancestor that is in visibleIds.
@@ -304,9 +301,5 @@ export function computeVisibleGraph(
     if (s) nodeSummaries.set(node.id, s)
   }
 
-  // Reach over the VISIBLE subgraph, for topological gravity; the same scalar
-  // over the whole graph is a layout axis (graph/scalar.ts).
-  const downstreamScores = computeDownstreamReach({ nodes: vNodes, edges: vEdges, getNode: id => vNodeMap.get(id) })
-
-  return { visibleNodes: vNodes, visibleEdges: vEdges, visibleIds: ids, edgeTypes, undirected, origins, nodeSummaries, downstreamScores }
+  return { visibleNodes: vNodes, visibleEdges: vEdges, visibleIds: ids, edgeTypes, undirected, origins, nodeSummaries }
 }

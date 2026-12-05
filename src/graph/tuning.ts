@@ -30,10 +30,10 @@ export interface Tuning {
   readonly [TUNING]: true
 }
 
-/** One layout axis as plain data: a node axis with the bands the user changed, or a computed scalar with the span they dragged. */
+/** One layout axis as plain data: a node axis with the bands the user changed, or a computed scalar with the span and settings they changed. */
 export type BandAxisJSON =
   | { axis: AxisId; overrides?: Record<string, { min: number; max: number }> }
-  | { scalar: string; span?: ScalarSpan }
+  | { scalar: string; span?: ScalarSpan; settings?: Record<string, number> }
 
 /**
  * A tuning as plain data, for a store, a URL or a host's own hand: what
@@ -73,10 +73,6 @@ export interface TuningJSON {
     gravityYExp?: number
     /** Radial layout: the vertical axis's bands become rings about the origin. */
     radial?: boolean
-    /** The inward pull on a node by its downstream reach; 0 is off. */
-    gravityTopological?: number
-    /** The power of the reach score; higher makes the biggest hubs pull hardest. */
-    gravityTopologicalExp?: number
     /** The pull toward the origin — the baseline when no band axis acts. */
     gravityCenter?: number
     /** How fast the simulation cools per tick. */
@@ -102,11 +98,15 @@ export function tuningToJSON(tuning: Tuning): TuningJSON {
  * that is not its shape or a field the JSON has no place for
  * (`forces.bandy: no such field`), an axis the taxonomy does not declare
  * (`forces.bandX.axis: no axis "teem"`), a scalar it does not know
- * (`forces.bandY.scalar: no scalar "credit"`). A `forces.pair.axis` or
+ * (`forces.bandY.scalar: no scalar "credit"`), a setting the scalar does
+ * not declare (`forces.bandY.settings.contras: no setting "contras" on scalar
+ * "reach"`). A `forces.pair.axis` or
  * `forces.pair.mapping` from an older tuning is ignored with its overrides,
  * unless it names the style axis; the view reports it as `tuning-field-ignored`.
  * A `forces.gravityBandExp` from an older tuning loads onto both `gravityXExp`
- * and `gravityYExp`; either one named wins on its axis.
+ * and `gravityYExp`; either one named wins on its axis. A `forces.gravityTopological`
+ * above 0 is ignored, reported as `tuning-field-ignored`; a 0 and a
+ * `gravityTopologicalExp` are dropped silently.
  */
 export function createTuning(json: TuningJSON, taxonomy: Taxonomy): Tuning {
   return readTuning(json, taxonomy, true)
@@ -117,10 +117,11 @@ export function createTuning(json: TuningJSON, taxonomy: Taxonomy): Tuning {
  * when a part present is not its shape: stored data is not trusted to be,
  * and a host falls back to the default rather than to a tuning that means
  * something else. A field it has no place for is passed over, a push axis
- * or mapping is ignored as `createTuning` ignores it, and an axis or scalar
- * the taxonomy no longer names is the view's to retune. A layout axis other
- * than the style axis is built without buckets and completed by the view
- * when the graph arrives, its overrides kept where their values survive. A
+ * or mapping is ignored as `createTuning` ignores it, an axis or scalar
+ * the taxonomy no longer names is the view's to retune, and a setting the
+ * scalar does not declare is passed over. A layout axis other than the style
+ * axis is built without buckets and completed by the view when the graph
+ * arrives, its overrides kept where their values survive. A
  * `forces.gravityBandExp` loads as `createTuning` loads it.
  */
 export function tuningFromJSON(value: unknown, taxonomy: Taxonomy): Tuning | undefined {

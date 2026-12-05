@@ -86,10 +86,11 @@ export interface ResolvedAxis<T> {
   readonly byBucket: ReadonlyMap<string, T>
 }
 
-/** A layout axis backed by a scalar: the scalar itself, and where its 0 and 1 rest. */
+/** A layout axis backed by a scalar: the scalar itself, its settings (every one declared), and where its 0 and 1 rest. */
 export interface ResolvedScalarLayout {
   readonly scalar: ResolvedScalar
   readonly span: ScalarSpan
+  readonly settings: Readonly<Record<string, number>>
 }
 
 /** A layout axis as the kernels see it: per-bucket bands, or a scalar over a span. */
@@ -194,7 +195,8 @@ export function resolvePhysics(params: ChargeParams & GravityParams & LinkParams
     // (`retunedFor` falls the axis back on a swap), so this is unreachable
     // from the UI and fires only for a host that built the tuning by hand.
     if (!scalar) throw new Error(`layout axis names scalar ${JSON.stringify(t.scalar)}, which the taxonomy does not declare`)
-    return { scalar, span: t.span ?? defaultSpan(taxonomy, axis) }
+    const settings = Object.fromEntries((scalar.settings ?? []).map(st => [st.id, t.settings?.[st.id] ?? st.default]))
+    return { scalar, span: t.span ?? defaultSpan(taxonomy, axis), settings }
   }
   return {
     push: resolveAxis(styleIdentityMapping(taxonomy, labels), params.pair.push, value => declaredPush(taxonomy, value)),
@@ -322,10 +324,10 @@ const AT_CENTRE = { lo: 0, hi: 0 }
 // as one the scalar left out does, and a diagnostic names it — a value outside
 // the contract would become a rest point or a ring radius that nothing
 // downstream could tell from a real one, and a throw would leave the pane.
-function checkedScores(scalar: Scalar, graph: ReadableGraph, out: GraphDiagnostic[]): Map<string, number> {
+function checkedScores(scalar: Scalar, settings: Readonly<Record<string, number>>, graph: ReadableGraph, out: GraphDiagnostic[]): Map<string, number> {
   let raw: Map<string, number>
   try {
-    raw = scalar.compute(graph)
+    raw = scalar.compute(graph, settings)
   } catch (e) {
     out.push({ severity: 'warning', code: 'scalar-compute-threw', message: `scalar ${JSON.stringify(scalar.id)} threw: ${e instanceof Error ? e.message : String(e)}; every node rests at the axis's centre` })
     return new Map()
@@ -351,11 +353,13 @@ export function layoutFrame(graph: ReadableGraph, resolved: ResolvedPhysics): La
   const all = [...graph.nodes]
   const centerFor = (a: ResolvedBandAxis) => (isScalarAxis(a) ? 0 : medianBandCenter(all, a))
   const diagnostics: GraphDiagnostic[] = []
-  const checked = new Map<Scalar, Map<string, number>>()
+  // By scalar and settings: both axes on one scalar at one setting compute once.
+  const checked = new Map<string, Map<string, number>>()
   const scoresFor = (a: ResolvedBandAxis) => {
     if (!isScalarAxis(a)) return undefined
-    let scores = checked.get(a.scalar)
-    if (!scores) checked.set(a.scalar, scores = checkedScores(a.scalar, graph, diagnostics))
+    const key = JSON.stringify([a.scalar.id, a.settings])
+    let scores = checked.get(key)
+    if (!scores) checked.set(key, scores = checkedScores(a.scalar, a.settings, graph, diagnostics))
     return scores
   }
   const centerX = centerFor(resolved.bandX)
@@ -397,10 +401,6 @@ export function layoutFrame(graph: ReadableGraph, resolved: ResolvedPhysics): La
 /** Whether any band axis is pulling, mode-aware: in radial only Y acts. */
 export function bandAxesActing(params: GravityParams): boolean {
   return params.radial ? params.gravityY > 0 : params.gravityX > 0 || params.gravityY > 0
-}
-
-export function topologicalActing(params: GravityParams): boolean {
-  return params.gravityTopological > 0
 }
 
 /**
@@ -822,46 +822,9 @@ function applyBandGravityRadial(
   }
 }
 
-// Topological gravity. A single-sided inward pull whose strength scales with a
-// node's downstream-depth score, drawing the orchestrators atop deep call chains
-// toward the focal point while leaving leaves (score 0) untouched —
-// charge handles spreading those outward. Origin-relative, so it is independent
-// of the band layout. In the cartesian interpretation the focal point is "up",
-// toward the top of the world; in radial mode (focal = origin) it is the centre.
-const TOPOLOGICAL_FOCAL_Y = -350
-
-export function applyTopologicalGravity(
-  active: SimNode[],
-  params: GravityParams,
-  alpha: number,
-  scores?: Map<string, number>,
-): void {
-  const gt = params.gravityTopological
-  if (gt <= 0 || !scores) return
-  const exp = params.gravityTopologicalExp
-  const radial = params.radial
-  for (const node of active) {
-    if (node.pinned) continue
-    const score = scores.get(node.id) ?? 0
-    if (score <= 0) continue
-    // Shape the depth score so the deepest roots dominate (score^exp keeps the
-    // deepest root at full pull while mid/low scores fall off fast). Leaves
-    // (score 0) feel nothing — charge spreads those outward.
-    const weight = Math.pow(score, exp)
-    if (radial) {
-      // Focal point is the origin: well-connected nodes pulled inward.
-      node.vx -= node.x * alpha * gt * weight
-      node.vy -= node.y * alpha * gt * weight
-    } else {
-      // Focal point is "up" toward the top of the world.
-      node.vy -= (node.y - TOPOLOGICAL_FOCAL_Y) * alpha * gt * weight
-    }
-  }
-}
-
 // Center gravity. A radial pull toward the world origin — the standard cohesion
-// force for force-directed charts. It is the baseline anchor when neither band
-// nor topological gravity is shaping the layout; off (strength 0) by default.
+// force for force-directed charts. It is the baseline anchor when no band
+// axis is shaping the layout; off (strength 0) by default.
 export function applyCenterGravity(active: SimNode[], params: GravityParams, alpha: number): void {
   const gc = params.gravityCenter
   if (gc <= 0) return

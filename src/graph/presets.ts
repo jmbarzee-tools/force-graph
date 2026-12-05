@@ -51,12 +51,12 @@ export function presetChoices(presets: readonly TuningPreset[], taxonomy: Taxono
   })
 }
 
-/** A warning per push axis or mapping the reader ignored: on the tuning the view was handed, and on each preset. */
-export function ignoredDiagnostics(taxonomy: Taxonomy, handed: Tuning | undefined, choices: readonly PresetChoice[]): GraphDiagnostic[] {
-  const said = (whose: string, tuning: Tuning): GraphDiagnostic[] => openTuning(tuning).ignored.map(path => ({
+/** A warning per clause the reader ignored: on the tuning the view was handed, and on each preset. */
+export function ignoredDiagnostics(handed: Tuning | undefined, choices: readonly PresetChoice[]): GraphDiagnostic[] {
+  const said = (whose: string, tuning: Tuning): GraphDiagnostic[] => openTuning(tuning).ignored.map(clause => ({
     severity: 'warning',
     code: 'tuning-field-ignored',
-    message: `${whose} ${path} is ignored with its overrides: push and pull key on the style axis ${JSON.stringify(taxonomy.styleAxis())}`,
+    message: `${whose} ${clause}`,
   }))
   return [
     ...(handed ? said("the tuning's", handed) : []),
