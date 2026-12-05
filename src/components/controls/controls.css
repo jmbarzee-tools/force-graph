@@ -91,7 +91,8 @@
 .gv-ctl-curve-mark-label { font-family: var(--gv-font-mono); font-size: 10px; fill: var(--gv-color-text-muted); }
 
 /* Sub-groups: a faint backdrop behind a sub-group's columns or rows, and a row of
-   toggles under the plot, one per drawn sub-group, pressed while collapsed. */
+   toggles under the plot behind a visible lead, one per drawn sub-group,
+   pressed while collapsed. */
 .gv-ctl-subgroup-backdrop { fill: var(--gv-color-text-muted); opacity: 0.08; }
 .gv-ctl-subgroup-label { font-size: 10px; fill: var(--gv-color-text-muted); }
 .gv-ctl-subgroup-toggles { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; align-items: center; margin-top: 4px; }

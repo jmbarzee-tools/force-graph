@@ -23,8 +23,7 @@
   .gv-graph-control-panel:not(:has(.gv-graph-control-panel-body)) { width: auto; }
 }
 
-/* On the body's gutter. The picker shrinks
-   before the toggle does. */
+/* On the body's gutter. The picker shrinks before the toggle does. */
 .gv-graph-control-panel-header {
   display: flex;
   align-items: center;

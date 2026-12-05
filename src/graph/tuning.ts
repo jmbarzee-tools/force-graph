@@ -67,8 +67,10 @@ export interface TuningJSON {
     gravityX?: number
     /** The vertical band gravity; 0 switches it off. */
     gravityY?: number
-    /** The power of the displacement outside a rest band; 1 is linear. */
-    gravityBandExp?: number
+    /** The power of the displacement outside an X rest band; 1 is linear. */
+    gravityXExp?: number
+    /** The power of the displacement outside a Y rest band, and of the ring pull in radial; 1 is linear. */
+    gravityYExp?: number
     /** Radial layout: the vertical axis's bands become rings about the origin. */
     radial?: boolean
     /** The inward pull on a node by its downstream reach; 0 is off. */
@@ -103,6 +105,8 @@ export function tuningToJSON(tuning: Tuning): TuningJSON {
  * (`forces.bandY.scalar: no scalar "credit"`). A `forces.pair.axis` or
  * `forces.pair.mapping` from an older tuning is ignored with its overrides,
  * unless it names the style axis; the view reports it as `tuning-field-ignored`.
+ * A `forces.gravityBandExp` from an older tuning loads onto both `gravityXExp`
+ * and `gravityYExp`; either one named wins on its axis.
  */
 export function createTuning(json: TuningJSON, taxonomy: Taxonomy): Tuning {
   return readTuning(json, taxonomy, true)
@@ -116,7 +120,8 @@ export function createTuning(json: TuningJSON, taxonomy: Taxonomy): Tuning {
  * or mapping is ignored as `createTuning` ignores it, and an axis or scalar
  * the taxonomy no longer names is the view's to retune. A layout axis other
  * than the style axis is built without buckets and completed by the view
- * when the graph arrives, its overrides kept where their values survive.
+ * when the graph arrives, its overrides kept where their values survive. A
+ * `forces.gravityBandExp` loads as `createTuning` loads it.
  */
 export function tuningFromJSON(value: unknown, taxonomy: Taxonomy): Tuning | undefined {
   try {

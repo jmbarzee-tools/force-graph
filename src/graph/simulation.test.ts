@@ -44,6 +44,37 @@ describe('Simulation.setCohesion', () => {
   })
 })
 
+// Nodes far from the rest band on both axes, so every band pull acts.
+const spread = new Map([['a', { x: -250, y: -500 }], ['b', { x: 250, y: -500 }], ['c', { x: -250, y: 500 }], ['d', { x: 250, y: 500 }]])
+
+// Each node's velocity after one tick under the given params, from `spread`.
+const velocities = (patch: Partial<ForceParams>) => {
+  const sim = new Simulation(graph, layoutOf(patch), () => 0.5, spread)
+  sim.tick()
+  return sim.nodes.map(n => ({ vx: n.vx, vy: n.vy }))
+}
+
+describe('the band exponents', () => {
+  const vs = (key: 'vx' | 'vy', patch: Partial<ForceParams>) => velocities(patch).map(v => v[key])
+  // Weak enough that the pull stays under the |d| cap, which would hide the exponent.
+  const strong = { gravityX: 0.02, gravityY: 0.02 }
+  const base = (patch: Partial<ForceParams> = {}) => ({ ...strong, ...patch })
+
+  it('act independently: X’s moves only the horizontal pull, Y’s only the vertical', () => {
+    expect(vs('vx', base({ gravityXExp: 1.5 }))).not.toEqual(vs('vx', base()))
+    expect(vs('vy', base({ gravityXExp: 1.5 }))).toEqual(vs('vy', base()))
+    expect(vs('vy', base({ gravityYExp: 1.5 }))).not.toEqual(vs('vy', base()))
+    expect(vs('vx', base({ gravityYExp: 1.5 }))).toEqual(vs('vx', base()))
+  })
+
+  it('in radial, Y’s shapes the ring pull and X’s changes nothing', () => {
+    const radial = base({ radial: true })
+    const same = (patch: Partial<ForceParams>) => expect(velocities({ ...radial, ...patch })).toEqual(velocities(radial))
+    same({ gravityXExp: 1.5 })
+    expect(velocities({ ...radial, gravityYExp: 1.5 })).not.toEqual(velocities(radial))
+  })
+})
+
 // A simulation that cools fast to the given threshold, from the start or cool.
 const simAt = (alphaMin: number, cool = false): Simulation => {
   const sim = new Simulation(graph, layoutOf({ alphaDecay: 0.25, alphaMin }), () => 0.5)

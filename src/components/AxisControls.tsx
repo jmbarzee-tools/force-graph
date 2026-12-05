@@ -49,12 +49,15 @@ interface AxisControlsProps {
 
 const tuningKey = (axis: LayoutAxis): 'bandX' | 'bandY' => (axis === 'x' ? 'bandX' : 'bandY')
 const strengthKey = (axis: LayoutAxis): 'gravityX' | 'gravityY' => (axis === 'x' ? 'gravityX' : 'gravityY')
+const expKey = (axis: LayoutAxis): 'gravityXExp' | 'gravityYExp' => (axis === 'x' ? 'gravityXExp' : 'gravityYExp')
 // Patches spelled out per axis, so the compiler checks the value against the
 // field — a computed key under a cast would let a tuning land in a strength.
 const tuningPatch = (axis: LayoutAxis, tuning: BandAxisTuning): Partial<ForceParams> =>
   axis === 'x' ? { bandX: tuning } : { bandY: tuning }
 const strengthPatch = (axis: LayoutAxis, value: number): Partial<ForceParams> =>
   axis === 'x' ? { gravityX: value } : { gravityY: value }
+const expPatch = (axis: LayoutAxis, value: number): Partial<ForceParams> =>
+  axis === 'x' ? { gravityXExp: value } : { gravityYExp: value }
 
 // ── Axis plot geometry ─────────────────────────────────────────────────────────
 // Both plots draw in one frame: *across* the buckets, and *along* the axis's
@@ -70,7 +73,6 @@ const W_MAX = 600
 const W_STEP = 10
 const DOT_R = 5
 
-// The frame's extents: buckets between a0 and a1, the world between p0 and p1.
 // Along's head is padded for the labels over Y's columns and beside X's rows.
 const frameOf = (axis: LayoutAxis) => {
   const across = axis === 'y' ? AP_W : AP_H
@@ -83,8 +85,7 @@ const valOf = (f: Frame, p: number) => W_MIN + ((p - f.p0) / (f.p1 - f.p0)) * (W
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
 const snap = (v: number, step: number) => Math.round(v / step) * step
 
-// A plot's svg and the frame `<g>` in it, with the pointer read in the frame:
-// `along` is the world coordinate's position for either axis.
+// A plot's svg and the frame `<g>` in it, with the pointer read in the frame.
 function usePlotPointer() {
   const svgRef = React.useRef<SVGSVGElement>(null)
   const frameRef = React.useRef<SVGGElement>(null)
@@ -122,7 +123,6 @@ function FrameLabel({ axis, across, along, anchor, dy = 0, className, style, chi
     : <text x={along} y={across} dy={dy} textAnchor={anchor} transform={TRANSPOSE} className={className} style={style}>{children}</text>
 }
 
-// A bucket's label: over its column on Y, left of its row on X.
 const headLabel = (axis: LayoutAxis) => axis === 'y' ? { anchor: 'middle', dy: 0 } as const : { anchor: 'end', dy: 4 } as const
 
 export function AxisControls({ axis, params, resolved, axes, present, onParamChange, onRelayout, hovered, onHover }: AxisControlsProps) {
@@ -152,8 +152,8 @@ export function AxisControls({ axis, params, resolved, axes, present, onParamCha
     <div className={`gv-gravity-section-tools${strength > 0 && !ignored ? '' : ' inactive'}`}>
       {/* The equation varies by kind: outside a band, or away from the scalar's point. */}
       <Equation>{isScalarAxis(table)
-        ? <>F = <FormulaValue id={`bandStrength${label}`}>strength</FormulaValue> × d<sup><FormulaValue id="bandExp">exp</FormulaValue></sup>, d = |p − p<sub>0</sub> − s·(p<sub>1</sub> − p<sub>0</sub>)|</>
-        : <>F = <FormulaValue id={`bandStrength${label}`}>strength</FormulaValue> × d<sup><FormulaValue id="bandExp">exp</FormulaValue></sup></>}</Equation>
+        ? <>F = <FormulaValue id={`bandStrength${label}`}>strength</FormulaValue> × d<sup><FormulaValue id={`bandExp${label}`}>exp</FormulaValue></sup>, d = |p − p<sub>0</sub> − s·(p<sub>1</sub> − p<sub>0</sub>)|</>
+        : <>F = <FormulaValue id={`bandStrength${label}`}>strength</FormulaValue> × d<sup><FormulaValue id={`bandExp${label}`}>exp</FormulaValue></sup></>}</Equation>
 
       <div className="gv-axis-row">
         <label className="gv-axis-label" htmlFor={`gravity-axis-${axis}`}>{s.axis}</label>
@@ -293,10 +293,10 @@ function ScalarPlot({ axis, radial, label, tooltip, span, strength, onStrength, 
           <rect x={f.a0} y={f.p0} width={f.a1 - f.a0} height={f.p1 - f.p0} className="gv-gravity-band-bg" />
           <title>{tooltip}</title>
           <rect x={f.a0 + 24} y={Math.min(y0, y1)} width={f.a1 - f.a0 - 48} height={Math.abs(y1 - y0)} fill={`url(#${gradientId})`} className="gv-gravity-scalar-gradient" />
-          {/* Y names the scalar over its track; X keeps its left pad for bucket labels and names it along the top. */}
-        {axis === 'y'
-          ? <FrameLabel axis={axis} across={x} along={f.p0 - 6} {...headLabel(axis)} className="gv-gravity-band-label">{label}</FrameLabel>
-          : <FrameLabel axis={axis} across={f.a0 + 10} along={(f.p0 + f.p1) / 2} anchor="middle" dy={4} className="gv-gravity-band-label">{label}</FrameLabel>}
+          {/* X names the scalar in the bottom strip, opposite the handle labels. */}
+          {axis === 'y'
+            ? <FrameLabel axis={axis} across={x} along={f.p0 - 6} {...headLabel(axis)} className="gv-gravity-band-label">{label}</FrameLabel>
+            : <FrameLabel axis={axis} across={f.a1 - 10} along={(f.p0 + f.p1) / 2} anchor="middle" dy={4} className="gv-gravity-band-label">{label}</FrameLabel>}
           <line x1={x} y1={f.p0} x2={x} y2={f.p1} className="gv-gravity-band-track" />
           {handle('zero', y0)}
           {handle('one', y1)}
@@ -475,7 +475,7 @@ function AxisPlot({ axis, radial, tuning, table, present, strength, onStrength, 
 }
 
 // The band force-response curve for this axis — how the pull grows with
-// distance outside the rest band — with the (shared) falloff exponent beneath.
+// distance outside the rest band — with this axis's falloff exponent beneath.
 const CURVE_TOP_PAD = 4
 function AxisCurve({ axis, params, onParamChange }: {
   axis: LayoutAxis
@@ -483,7 +483,7 @@ function AxisCurve({ axis, params, onParamChange }: {
   onParamChange: (patch: Partial<ForceParams>) => void
 }) {
   const s = useStrings()
-  const exp = params.gravityBandExp
+  const exp = params[expKey(axis)]
   const strength = params[strengthKey(axis)]
   const scale = Math.max(params.gravityX, params.gravityY, 1e-6)
   const points = Array.from({ length: CURVE_SAMPLES + 1 }, (_, i) => {
@@ -503,9 +503,9 @@ function AxisCurve({ axis, params, onParamChange }: {
       ariaLabel={s.bandCurve(axis.toUpperCase())}
       exp={{
         value: exp, min: 0.5, max: 3, step: 0.1,
-        onChange: v => onParamChange({ gravityBandExp: v }),
+        onChange: v => onParamChange(expPatch(axis, v)),
         title: s.bandExpTitle,
-        popId: 'bandExp',
+        popId: `bandExp${axis.toUpperCase()}`,
       }}
     />
   )

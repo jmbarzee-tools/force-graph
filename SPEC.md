@@ -151,7 +151,7 @@ equations are notation, and stay.
 ## The control panel
 
 Collapsed by default behind **Controls**, in a header that also holds the
-**Presets** picker. The panel is 330px wide collapsed and open; in a pane
+**Presets** picker. The panel is as wide collapsed as open; in a pane
 under 880px wide the collapsed panel shrinks to its header, clear of the bottom
 buttons. Three tabs — **Push/Pull**, **Gravity**, **Misc** — a segmented
 control, one shown at a time, in a body sized to the tallest so switching never
@@ -203,8 +203,9 @@ Each sub-tab is its equation, a 2D map and a curve:
   value. The `push` and `coreRadiusMultiplier` sliders run along the axes they
   scale. Two or more shown leaves of one sub-group are joined by a faint line
   in tree order; its toggle under the map, after *Tune as one* and named by
-  its label, collapses them to one ringed token at their centroid, named by its abbreviation, which moves
-  every shown leaf alike, as far as all stay in range, and links no hover.
+  its label, collapses them to one ringed token at their centroid, named by
+  its abbreviation, which moves every shown leaf alike, as far as all stay in
+  range, and links no hover.
 - **Push curve** — each value's falloff against distance, its core radius
   marked; the `exp` slider (0.5 to 1.0, default 0.7) beneath.
 - **Pull map** — x is rest length, y is stiffness. One token per spring
@@ -232,12 +233,12 @@ changes which body shows.
   within the ceiling, or a scalar), a plot with one column per leaf the nodes
   carry (columns on Y, rows on X), declared leaves first in tree order, its
   rest band drawn as a stripe with two drag handles, the axis's strength
-  slider, its response curve (normalised to the stronger axis) and the `exp`
-  slider shared by both axes. On a scalar axis the plot is a gradient whose
-  two ends are the handles, and dragging them past each other flips the axis;
-  until the user drags, the span follows the taxonomy. 1 sits at the top of
-  the Y plot and the right of the X plot. On any declared axis, two or more
-  shown leaves of one sub-group stand side by side (stacked on X) on a faint
+  slider, its response curve (normalised to the stronger axis) and its own `exp`
+  slider (in radial, Y's shapes the ring pull). On a scalar axis the plot is a
+  gradient whose two ends are the handles, and dragging them past each other
+  flips the axis; until the user drags, the span follows the taxonomy. 1 sits
+  at the top of the Y plot and the right of the X plot. On any declared axis,
+  two or more shown leaves of one sub-group stand side by side (stacked on X) on a faint
   backdrop under its label; its toggle under the plot, after *Tune as one*,
   collapses them to one column (on X, row) of their stripes, whose handles
   shift every min, or every max, alike, as far as none leaves the plot or
@@ -275,7 +276,7 @@ and the nodes, and drops it when the pointer leaves. There is no toggle.
 | Pull | Every edge coloured by tension: `--gv-tension-rest` near rest length, `--gv-tension-stretch` stretched, `--gv-tension-compress` compressed |
 | a pull token | That category's edges only, in a tension-coloured casing under their own stroke |
 | Gravity | While an axis acts, a stripe per band some node of the whole graph falls in, median-centred like the force (in radial, a ring per Y band); a scalar axis draws one gradient stripe, and a scalar Y in radial draws nothing |
-| an axis-plot column | That bucket's stripe or ring, the rest faded; a bucket no visible node falls in dims nothing |
+| an axis-plot bucket | That bucket's stripe or ring, the rest faded; a bucket no visible node falls in dims nothing |
 | Misc | Nothing |
 
 ## Search

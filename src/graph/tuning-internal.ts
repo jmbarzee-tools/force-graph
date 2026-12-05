@@ -43,9 +43,11 @@ export function defaultTuningFor(taxonomy: Taxonomy): OpenTuning {
 const NUMBER_FIELDS = [
   'pushMultiplier', 'coreRadiusMultiplier', 'chargeExponent',
   'pullMultiplier', 'distanceMultiplier', 'linkExponent',
-  'gravityX', 'gravityY', 'gravityBandExp', 'gravityTopological', 'gravityTopologicalExp', 'gravityCenter',
+  'gravityX', 'gravityY', 'gravityXExp', 'gravityYExp', 'gravityTopological', 'gravityTopologicalExp', 'gravityCenter',
   'alphaDecay', 'alphaMin', 'velocityDecay',
 ] as const
+// A retired field loads onto the fields it became; each of those wins where named.
+const RENAMED = { gravityBandExp: ['gravityXExp', 'gravityYExp'] } as const
 const BOOLEAN_FIELDS = ['radial'] as const
 const SCALE_FIELDS = ['baseMul', 'minZoomMul', 'maxZoomMul'] as const
 
@@ -114,8 +116,13 @@ class Reader {
   }
 
   forces(value: unknown, base: ForceParams): ForceParams {
-    const json = this.record(value, 'forces', [...NUMBER_FIELDS, ...BOOLEAN_FIELDS, 'pair', 'bandX', 'bandY'])
+    const json = this.record(value, 'forces', [...NUMBER_FIELDS, ...BOOLEAN_FIELDS, ...Object.keys(RENAMED), 'pair', 'bandX', 'bandY'])
     const forces = { ...base }
+    for (const [old, keys] of Object.entries(RENAMED)) {
+      if (json[old] === undefined) continue
+      const v = this.number(json[old], at('forces', old))
+      for (const key of keys) forces[key] = v
+    }
     for (const key of NUMBER_FIELDS) if (json[key] !== undefined) forces[key] = this.number(json[key], at('forces', key))
     for (const key of BOOLEAN_FIELDS) {
       const v = json[key]
