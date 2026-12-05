@@ -220,10 +220,11 @@
   padding: 3px;
   border: 1px solid var(--gv-color-border);
   border-radius: calc(var(--gv-radius) + 3px);
+  transition: border-color 0.15s ease;
 }
 
 /* A first sub-group too wide to sit whole beside the axis name wraps within
-   its ground on the name's line, its basis the room the bar measured there. */
+   its box on the name's line, its basis the room the bar measured there. */
 .gv-chip-subgroup[data-breaks] {
   box-sizing: border-box;
   min-width: min-content;
@@ -496,11 +497,15 @@
 .gv-chip-subgroup:has(> .gv-chip.active:first-child) {
   border-color: var(--gv-chip-tint, var(--gv-color-text-muted));
 }
+.gv-chip-subgroup:has(> .gv-tag:first-child:hover),
 .gv-chip-subgroup:has(> .gv-tag.selected:first-child) {
   border-color: var(--gv-accent);
 }
 .gv-chip-subgroup:has(> .all-included:first-child) {
   border-color: color-mix(in srgb, var(--gv-accent) var(--gv-accent-tint-ring), transparent);
+}
+.gv-chip-subgroup:has(> .all-included:first-child:hover) {
+  border-color: var(--gv-accent);
 }
 .gv-chip-subgroup:has(> [aria-pressed='mixed']:first-child) {
   border-style: dashed;
