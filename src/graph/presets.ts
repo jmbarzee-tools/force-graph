@@ -10,6 +10,7 @@ import type { Taxonomy } from './taxonomy'
 import { createTuning } from './tuning'
 import type { Tuning, TuningJSON } from './tuning'
 import { makeTuning, openTuning, tuningsEqual, TuningJSONError } from './tuning-internal'
+import type { GraphDiagnostic } from './validate'
 
 /**
  * A named tuning the control panel offers. Chosen, the tuning becomes
@@ -42,12 +43,25 @@ export function presetChoices(presets: readonly TuningPreset[], taxonomy: Taxono
   return presets.map(({ label, tuning }) => {
     try {
       const read = openTuning(createTuning(tuning, taxonomy))
-      return { label, tuning: makeTuning(retunedFor(read.forces, taxonomy, graph), read.nodeScale), keepsScale: tuning.nodeScale === undefined }
+      return { label, tuning: makeTuning(retunedFor(read.forces, taxonomy, graph), read.nodeScale, read.ignored), keepsScale: tuning.nodeScale === undefined }
     } catch (e) {
       if (e instanceof TuningJSONError) return { label, reason: e.message }
       throw e
     }
   })
+}
+
+/** A warning per clause the reader ignored: on the tuning the view was handed, and on each preset. */
+export function ignoredDiagnostics(handed: Tuning | undefined, choices: readonly PresetChoice[]): GraphDiagnostic[] {
+  const said = (whose: string, tuning: Tuning): GraphDiagnostic[] => openTuning(tuning).ignored.map(clause => ({
+    severity: 'warning',
+    code: 'tuning-field-ignored',
+    message: `${whose} ${clause}`,
+  }))
+  return [
+    ...(handed ? said("the tuning's", handed) : []),
+    ...choices.flatMap(c => ('tuning' in c ? said(`the preset ${JSON.stringify(c.label)}'s`, c.tuning) : [])),
+  ]
 }
 
 /** Where choosing a preset takes `current`: its forces, and its node scale or `current`'s. */

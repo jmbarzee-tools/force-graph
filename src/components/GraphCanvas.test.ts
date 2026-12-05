@@ -110,7 +110,7 @@ describe('GraphCanvas', () => {
     const props = { nodes: [], edges: [], onHoverNode, onHoverEdge } as unknown as React.ComponentProps<typeof GraphCanvas>
     const el = document.body.appendChild(document.createElement('div'))
     const root = createRoot(el)
-    act(() => root.render(React.createElement(TaxonomyContext.Provider, { value: createTaxonomy({ styleAxis: 'kind', values: [] }) },
+    act(() => root.render(React.createElement(TaxonomyContext.Provider, { value: createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind' }] }) },
       React.createElement(GraphCanvas, props))))
     act(() => { el.querySelector('canvas')!.dispatchEvent(new PointerEvent('pointerout', { bubbles: true })) })
     expect(onHoverNode).toHaveBeenCalledWith(null)
@@ -139,11 +139,11 @@ describe('GraphCanvas', () => {
       edges: [], viewport: { x: 200, y: 200, scale: 1 }, nodeScale: DEFAULT_NODE_SCALE, theme: 'light',
       selectedNodeIds: new Set(), focusedNodeId: null, highlightedNodes: null, highlightedEdges: null, hoveredNodeId: null,
       hoveredEdgeId: null, flashNode: null, searchMatchIds: null, running: false, edgeStrokes: new Map(), edgeOffsets: new Map(),
-      undirectedEdges: new Set(), activeSection: null, groupGlows: [], markedEdges: new Set(), ...props,
+      undirectedEdges: new Set(), activeSection: null, glows: [], markedEdges: new Set(), ...props,
     } as unknown as React.ComponentProps<typeof GraphCanvas>
     const el = document.body.appendChild(document.createElement('div'))
     const root = createRoot(el)
-    act(() => root.render(React.createElement(TaxonomyContext.Provider, { value: createTaxonomy({ styleAxis: 'kind', values: [] }) },
+    act(() => root.render(React.createElement(TaxonomyContext.Provider, { value: createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind' }] }) },
       React.createElement(GraphCanvas, all))))
     act(() => frame!(0))
     act(() => root.unmount())

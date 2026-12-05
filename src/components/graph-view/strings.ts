@@ -143,6 +143,20 @@ export interface GraphViewStrings {
   tabGravity: string
   /** A control panel tab. */
   tabMisc: string
+  /** The colour panel's label. */
+  colorPanel: string
+  /** A colour panel tab. */
+  tabFill: string
+  /** A colour panel tab. */
+  tabRing: string
+  /** A colour panel tab. */
+  tabGlow: string
+  /** The colour panel's axis menu entry that turns a ring or glow off. */
+  colorNone: string
+  /** A sub-group's caret's label. */
+  colorChildren: (label: string) => string
+  /** A value's box's title while the sub-group above it decides for it. */
+  colorDormant: (label: string) => string
   /** The preset menu's label. */
   preset: string
   /** The preset menu's title. */
@@ -153,25 +167,21 @@ export interface GraphViewStrings {
   curveDistance: string
   /** A force-curve plot's y axis. */
   curveForce: string
-  /** An exponent slider's label: a force-curve plot's, and the Topological sub-tab's. */
+  /** An exponent slider's label: a force-curve plot's. */
   exp: string
-  /** An axis menu's label: the Push/Pull tab's, and each layout axis's. */
+  /** An axis menu's label: a layout axis's, and a colour tab's. */
   axis: string
-  /** A ladder's toggle title. */
-  ladderToggle: (ladder: string) => string
-  /** A collapsed ladder's token title, on a map. */
-  ladderToken: (ladder: string) => string
-  /** A collapsed ladder's column title, on a band plot. */
-  ladderColumn: (ladder: string) => string
-  /** A force tab's line when the legend's groups hide every node. */
-  nothingVisibleLegend: string
+  /** The lead of a row of sub-group toggles. */
+  subGroupToggles: string
+  /** A sub-group's toggle title, given its label. */
+  subGroupToggle: (subGroup: string) => string
+  /** A collapsed sub-group's token title on a map, given its label. */
+  subGroupToken: (subGroup: string) => string
+  /** A collapsed sub-group's column title on a band plot, given its label. */
+  subGroupColumn: (subGroup: string) => string
   /** A force tab's line when the chips hide every node. */
   nothingVisibleChips: string
 
-  /** The Push/Pull tab's axis menu's title. */
-  pushPullAxisTitle: string
-  /** A disabled entry in the Push/Pull tab's axis menu. */
-  pushPullTooMany: (axis: string, tokens: number, max: number) => string
   /** The Push/Pull sub-tabs' label. */
   pairForce: string
   /** A Push/Pull sub-tab. */
@@ -221,18 +231,14 @@ export interface GraphViewStrings {
   gravityX: string
   /** A Gravity sub-tab. */
   gravityY: string
-  /** A Gravity sub-tab. */
-  gravityTopological: string
-  /** The radial switch's label and title. */
+  /** The Y tab's title in radial layout. */
   gravityRadial: string
-  /** The Topological sub-tab's strength slider. */
-  topoStrength: string
-  /** The Topological curve's `aria-label`. */
-  topoCurve: string
-  /** The Topological curve's x axis. */
-  topoDepth: string
-  /** The Topological curve's y axis. */
-  topoPull: string
+  /** The radial switch's title. */
+  gravityRadialTitle: string
+  /** The button beside a computed value that has settings; it opens them. */
+  scalarSettings: string
+  /** The title of a computed value's settings section. */
+  scalarSettingsTitle: (scalar: string) => string
   /** A layout axis's menu's title. */
   layoutAxisTitle: (axis: string) => string
   /** A computed scalar's entry in a layout axis's menu. */
@@ -388,6 +394,13 @@ export const DEFAULT_STRINGS: GraphViewStrings = {
   tabPushPull: 'Push/Pull',
   tabGravity: 'Gravity',
   tabMisc: 'Misc',
+  colorPanel: 'Colours',
+  tabFill: 'Fill',
+  tabRing: 'Ring',
+  tabGlow: 'Glow',
+  colorNone: 'None',
+  colorChildren: label => `Show or hide the values under ${label}`,
+  colorDormant: label => `${label} decides: split it to set this value`,
   preset: 'preset',
   presetTitle: 'A named tuning: choosing one carries every control to its values',
   presetCustom: 'custom',
@@ -395,14 +408,12 @@ export const DEFAULT_STRINGS: GraphViewStrings = {
   curveForce: 'force',
   exp: 'exp',
   axis: 'axis',
-  ladderToggle: ladder => `Tune the ${ladder} ladder's rungs as one`,
-  ladderToken: ladder => `The ${ladder} ladder: dragging moves every rung alike`,
-  ladderColumn: ladder => `The ${ladder} ladder: each handle moves every rung alike`,
-  nothingVisibleLegend: 'Nothing visible — turn a group on in the legend.',
+  subGroupToggles: 'Tune as one',
+  subGroupToggle: subGroup => `Tune ${subGroup}'s values as one`,
+  subGroupToken: subGroup => `${subGroup}: dragging moves each of its values alike`,
+  subGroupColumn: subGroup => `${subGroup}: each handle moves each of its values alike`,
   nothingVisibleChips: 'Nothing visible on this axis — turn a chip on.',
 
-  pushPullAxisTitle: "The axis push and pull key on. Tokens are the visible set's: a push token per bucket some visible node falls in, a pull token per spring category some sprung edge falls in; the counts measure the whole graph",
-  pushPullTooMany: (axis, tokens, max) => `${axis} — ${tokens} tokens (max ${max})`,
   pairForce: 'Pair force',
   push: 'Push',
   pull: 'Pull',
@@ -428,13 +439,11 @@ export const DEFAULT_STRINGS: GraphViewStrings = {
 
   gravityX: 'X Axis',
   gravityY: 'Y Axis',
-  gravityTopological: 'Topological',
-  gravityRadial: 'Radial layout: Y as distance from the centre',
-  topoStrength: 'strength',
-  topoCurve: 'Depth-to-pull contrast curve',
-  topoDepth: 'depth',
-  topoPull: 'pull',
-  layoutAxisTitle: axis => `What the ${axis} axis keys on: one column per bucket of a mapping, or a computed scalar as a gradient`,
+  gravityRadial: 'Radial',
+  gravityRadialTitle: 'Radial layout: Y as distance from the centre',
+  scalarSettings: 'Settings',
+  scalarSettingsTitle: scalar => `${scalar} settings`,
+  layoutAxisTitle: axis => `What the ${axis} axis keys on: a rest band per bucket of a mapping, or a computed scalar as a gradient`,
   layoutComputed: scalar => `${scalar} — computed`,
   layoutTooMany: (mapping, columns, max) => `${mapping} — ${columns} columns (max ${max})`,
   layoutIgnoredRadial: 'ignored in radial',
@@ -443,9 +452,9 @@ export const DEFAULT_STRINGS: GraphViewStrings = {
   bandStrengthTitle: axis => `${axis} band-pull strength (scale all); ${removesAxis}`,
   bandPosition: axis => `${axis} position`,
   bandRing: 'ring: the band centre, innermost first',
-  bandPlot: axis => `${axis} axis: one column per bucket, its rest band as two handles`,
+  bandPlot: axis => `${axis} axis: one rest band per bucket, as two handles`,
   bandCurve: axis => `${axis} band force-response curve`,
-  bandExpTitle: 'Band falloff exponent, shared by both axes. 1 = linear (Hooke); higher = softer just outside the band, stiffer far out.',
+  bandExpTitle: 'Band falloff exponent. 1 = linear (Hooke); higher = softer just outside the band, stiffer far out.',
   scalarStrengthTitle: axis => `${axis} pull strength (scale all); ${removesAxis}`,
   scalarPosition: (axis, scalar) => `${axis} position: ${scalar}, 0 → 1`,
   scalarRing: 'ring: the span’s low end innermost',

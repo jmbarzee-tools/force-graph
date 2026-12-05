@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { ABSENT_EDGE_PHYSICS, layoutFrame, resolvePhysics, resolveSprings, springFor } from './forces'
-import { identityMapping } from './axis'
-import { defaultParamsFor, pairTuning, withSpringOverride } from './simulation'
+import { ABSENT_EDGE_PHYSICS, chargeFor, layoutFrame, resolvePhysics, resolveSprings, springFor } from './forces'
+import { defaultParamsFor, withPushOverride, withSpringOverride } from './simulation'
 import { readableGraph } from './model'
 import type { Scalar } from './scalar'
 import { createTaxonomy } from './taxonomy'
@@ -15,10 +14,10 @@ const spec = (id: string): ValueSpec => ({
 
 describe('springFor', () => {
   const taxonomy = createTaxonomy({
-    styleAxis: 'kind', values: [spec('service'), spec('queue')],
+    styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind', values: [spec('service'), spec('queue')], filter: true }],
     edgeTypes: [{ id: 'calls', relation: 'dependency', sources: 'service', targets: 'service' }],
   })
-  const pair = pairTuning(identityMapping(taxonomy.axisFor('kind')!, taxonomy.styleValues()))
+  const { pair } = defaultParamsFor(taxonomy)
   const edge = { id: 'e', sourceId: 'a', targetId: 'b' }
   const service = { values: { kind: 'service' } }
   const queue = { values: { kind: 'queue' } }
@@ -47,12 +46,35 @@ describe('springFor', () => {
   })
 })
 
+describe('resolvePhysics', () => {
+  const taxonomy = createTaxonomy({
+    styleAxis: 'kind',
+    axes: [{ id: 'kind', label: 'kind', values: [spec('service'), spec('queue')] }, { id: 'team', label: 'team', filter: { emptyMeans: 'all' } }],
+    edgeTypes: [{ id: 'feeds', relation: 'dependency', sources: 'service', targets: 'queue' }],
+  })
+  const service = { values: { kind: 'service', team: 'red' } }
+  const queue = { values: { kind: 'queue', team: 'red' } }
+
+  it('keys push on a node\'s style value, whatever else it carries', () => {
+    const params = { ...defaultParamsFor(taxonomy), pair: withPushOverride(defaultParamsFor(taxonomy).pair, 'service', { charge: -7, coreRadius: 20 }) }
+    const { push } = resolvePhysics(params, taxonomy)
+    expect(push.mapping.axis).toBe('kind')
+    expect(chargeFor(push, service)).toBe(-7)
+    expect(chargeFor(push, queue)).toBe(taxonomy.styleOf('queue').physics.charge)
+  })
+
+  it('springs an edge by the declared table alone', () => {
+    const { spring } = resolvePhysics(defaultParamsFor(taxonomy), taxonomy)
+    expect(springFor(spring, { id: 'e', sourceId: 'a', targetId: 'b' }, service, queue).key).toBe('feeds')
+  })
+})
+
 describe('layoutFrame', () => {
   const nodes = ['a', 'b', 'c'].map(id => ({ id, name: id, values: {} }))
   const graph = readableGraph({ nodes, edges: [] })
   // A frame with `scalar` on one axis, over a span about the centre; `b` answers `answer`, the others 0 and 1.
   const frameOn = (axis: 'x' | 'y', scalar: Omit<Scalar, 'id'>) => {
-    const taxonomy = createTaxonomy({ styleAxis: 'kind', values: [], scalars: [{ id: 'rank', ...scalar }] })
+    const taxonomy = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind' }], scalars: [{ id: 'rank', ...scalar }] })
     const key = axis === 'x' ? 'bandX' : 'bandY'
     return layoutFrame(graph, resolvePhysics({ ...defaultParamsFor(taxonomy), [key]: { scalar: 'rank', span: { zero: -100, one: 100 } } }, taxonomy))
   }
@@ -87,7 +109,7 @@ describe('layoutFrame', () => {
   describe('with scalars on both axes', () => {
     const span = { zero: -100, one: 100 }
     const frameOnBoth = (x: Scalar, y: Scalar) => {
-      const taxonomy = createTaxonomy({ styleAxis: 'kind', values: [], scalars: x === y ? [x] : [x, y] })
+      const taxonomy = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind' }], scalars: x === y ? [x] : [x, y] })
       return layoutFrame(graph, resolvePhysics({ ...defaultParamsFor(taxonomy), bandX: { scalar: x.id, span }, bandY: { scalar: y.id, span } }, taxonomy))
     }
     const said = (code: string, scalar: string, nodeId?: string) => ({ code, ...(nodeId && { nodeId }), message: expect.stringContaining(`scalar "${scalar}"`) })
@@ -97,6 +119,29 @@ describe('layoutFrame', () => {
       const rank = { id: 'rank', compute }
       expect(frameOnBoth(rank, rank).diagnostics).toMatchObject([said('scalar-answer-refused', 'rank', 'b')])
       expect(compute).toHaveBeenCalledTimes(1)
+    })
+
+    describe('with settings', () => {
+      const setting = (id: string, def: number) => ({ id, description: id, min: 0, max: 10, step: 1, default: def })
+      const compute = vi.fn(answering(0.5))
+      const rank: Scalar = { id: 'rank', settings: [setting('p', 2), setting('q', 5)], compute, normalize: 'none' }
+      const framed = (x?: Record<string, number>, y?: Record<string, number>) => {
+        const taxonomy = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind' }], scalars: [rank] })
+        compute.mockClear()
+        layoutFrame(graph, resolvePhysics({ ...defaultParamsFor(taxonomy), bandX: { scalar: 'rank', settings: x }, bandY: { scalar: 'rank', settings: y } }, taxonomy))
+      }
+
+      it('hands compute every setting, the tuned value or the default', () => {
+        framed({ p: 3 }, { p: 3 })
+        expect(compute).toHaveBeenCalledWith(expect.anything(), { p: 3, q: 5 })
+      })
+
+      it('computes once for equal settings and twice for different ones', () => {
+        framed({ p: 3 }, { p: 3, q: 5 })
+        expect(compute).toHaveBeenCalledTimes(1)
+        framed({ p: 3 }, { p: 4 })
+        expect(compute).toHaveBeenCalledTimes(2)
+      })
     })
 
     it('reports one scalar\'s throw once', () => {

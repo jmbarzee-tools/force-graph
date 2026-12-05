@@ -8,6 +8,7 @@ import type React from 'react'
 import type { AxisValue } from './axis'
 import type { Fill } from './coloring'
 import type { Taxonomy } from './taxonomy'
+import { engineOf } from './taxonomy'
 
 /** The two themes every colour is declared in. */
 export type Theme = 'light' | 'dark'
@@ -65,8 +66,9 @@ export function cssSuffix(value: AxisValue): string {
 
 /**
  * The inline custom properties a pane carries for one theme: every style
- * value's fill and border, under its fill's keys. Set on the pane's root,
- * they follow the resolved theme by being recomputed, not overridden.
+ * value's fill and border, under its fill's keys, and its fill again under
+ * `--gv-style-*`, which no fill overwrites. Set on the pane's root, they
+ * follow the resolved theme by being recomputed, not overridden.
  */
 export function schemeVars(taxonomy: Taxonomy, theme: Theme): React.CSSProperties {
   const vars: Record<string, string> = {}
@@ -74,6 +76,7 @@ export function schemeVars(taxonomy: Taxonomy, theme: Theme): React.CSSPropertie
     const c = taxonomy.styleOf(key).color[theme]
     vars[taxonomy.colorVar(key)] = c.fill
     vars[`${taxonomy.colorVar(key)}-border`] = c.border
+    vars[engineOf(taxonomy).styleVar(key)] = c.fill
   }
   return vars
 }
@@ -174,7 +177,7 @@ const REFUSED = new Set<string>()
  * outside the scheme's forms becomes a neutral grey, said once per colour on
  * the console — never a throw, because this runs inside the draw loop.
  * Unreachable for a taxonomy's colours, which are refused at
- * construction; it guards the library's own group palette and any caller
+ * construction; it guards the library's own palette and any caller
  * that bypasses the taxonomy.
  */
 export function withAlpha(color: string, alpha: number): string {

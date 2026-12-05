@@ -3,22 +3,21 @@
 // clears), hands the theme choice in from the URL, asks the view to reveal a
 // node by naming it (`focus`), keeps where the nodes came to rest across a
 // reload, and leaves the axes, the locks and the search to the view. It
-// supplies what only the host can know — findings, programme groups, a preset
-// of its own, and what "Open details" does — glows by programme or campus, and
-// rings by term.
+// supplies what only the host can know — findings, a preset of its own, and
+// what "Open details" does — and opens glowing by programme and ringed by term.
 
 import React from 'react'
 import {
-  ColorLegend, GraphView, TUNING_PRESETS, TaxonomyContext, copyGroups, copyKeyOf, initialFilter, nodesById, payloadNumber, payloadString, useFocusRequest, useScheme, withChosen,
+  GraphView, TUNING_PRESETS, TaxonomyContext, copyGroups, copyKeyOf, initialFilter, nodesById, payloadNumber, payloadString, useFocusRequest, useScheme, withChosen,
 } from '@jmbarzee/force-graph'
 import type {
-  Coloring, FilterState, GraphNode, SetColoring, ThemeChoice, TuningPreset,
+  FilterState, GraphNode, ThemeChoice, TuningPreset,
 } from '@jmbarzee/force-graph'
 import { CAMPUS_LABEL, catalog } from './data'
-import type { Campus, Catalog, Term } from './data'
-import { buildGraph, programmeGroups } from './graph'
+import type { Campus, Catalog } from './data'
+import { buildGraph } from './graph'
 import { loadPositions, savePositions } from './positions'
-import { CAMPUS, ENTITY, taxonomy } from './taxonomy'
+import { CAMPUS, DEFAULT_COLORING, ENTITY, TERM, taxonomy } from './taxonomy'
 import type { Entity } from './taxonomy'
 import './app.css'
 
@@ -26,14 +25,7 @@ const graph = buildGraph(catalog)
 const nodeById = nodesById(graph.nodes)
 const nodeByCode = new Map(graph.nodes.map(n => [payloadString(n, 'code') ?? n.id, n]))
 const copies = copyGroups(graph)
-const groups = programmeGroups(catalog)
 const labels = { [CAMPUS]: CAMPUS_LABEL }
-/** What the glow can follow: the programmes, or the campus axis while the programmes stay declared. */
-const GLOW = { programmes: { by: 'groups' }, campus: { by: 'axis', axis: CAMPUS } } satisfies Record<string, SetColoring>
-type GlowBy = keyof typeof GLOW
-const TERMS: readonly Term[] = ['Autumn', 'Spring', 'Summer']
-/** Each course and lab ringed by its term. */
-const RING: Coloring = { by: 'node', keys: TERMS.map(t => ({ id: t, label: t })), of: n => payloadString(n, 'term') }
 /** Opens selected: ringed by term, dashed (no department owns IDST) and a copy of PHIL 300. */
 const OPENING = [nodeByCode.get('IDST 300')!]
 
@@ -70,21 +62,11 @@ export function App({ initialTheme = 'system', initialFocus }: { initialTheme?: 
   React.useEffect(() => { if (initialFocus) requestFocus(initialFocus) }, [initialFocus, requestFocus])
   // Where the nodes last came to rest: a reload opens there.
   const [kept] = React.useState(() => loadPositions(localStorage))
-  const [glowBy, setGlowBy] = React.useState<GlowBy>('programmes')
 
 
   /** Ask the view to reveal `node`: it widens the filter just enough, frames and selects. */
   const reveal = (node: GraphNode) => requestFocus(node.id)
   const onlyCampus = (campus: string) => setFilter(f => withChosen(f, CAMPUS, new Set([campus])))
-  const glowSwitch = (
-    <label>
-      Glow by{' '}
-      <select value={glowBy} onChange={e => setGlowBy(e.target.value as GlowBy)}>
-        <option value="programmes">Programmes</option>
-        <option value="campus">Campus</option>
-      </select>
-    </label>
-  )
 
   return (
     <TaxonomyContext.Provider value={taxonomy}>
@@ -95,13 +77,7 @@ export function App({ initialTheme = 'system', initialFocus }: { initialTheme?: 
             labels={labels}
             counts="faceted"
             findings={FINDINGS.length > 0 && <Findings messages={FINDINGS} />}
-            groups={groups}
-            coloring={{ glow: GLOW[glowBy], ring: RING }}
-            legend={(channels, control) => (
-              <ColorLegend channels={channels} control={control} titles={{ fill: 'Kind', glow: glowBy === 'programmes' ? 'Degree programmes' : 'Campus', ring: 'Term' }}>
-                {glowSwitch}
-              </ColorLegend>
-            )}
+            defaultColoring={DEFAULT_COLORING}
             presets={PRESETS}
             nodeAction={{ label: 'Open details', onSelect: setDetails }}
             onNodeActivate={setDetails}
@@ -170,7 +146,7 @@ function Details({ node, themeChoice, onReveal, onOnlyCampus, onClose }: {
       <dl>
         {listings.length > 0 && <><dt>Listed as</dt><dd>{listings.map(n => payloadString(n, 'code')).filter(Boolean).join(', ') || '—'}</dd></>}
         {credits !== undefined && <><dt>Credits</dt><dd>{credits}</dd></>}
-        {first && payloadString(first, 'term') && <><dt>Term</dt><dd>{payloadString(first, 'term')}</dd></>}
+        {first?.values[TERM] && <><dt>Term</dt><dd>{first.values[TERM]}</dd></>}
         {first && payloadString(first, 'dean') && <><dt>Dean</dt><dd>{payloadString(first, 'dean')}</dd></>}
         {campus && <><dt>Campus</dt><dd>{CAMPUS_LABEL[campus]}</dd></>}
       </dl>

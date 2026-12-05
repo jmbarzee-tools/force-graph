@@ -11,8 +11,8 @@
 // This module imports only *types* from ./simulation, so there is no runtime
 // import cycle: `simulation -> forces` is the only value dependency.
 
-import type { AxisId, AxisValue } from './axis'
-import { isIdentityMapping } from './axis'
+import type { AxisId, AxisLabels, AxisValue } from './axis'
+import { identityMapping } from './axis'
 import type { GraphEdge } from './model'
 import { relationOf } from './model'
 import type { ChargeParams, LinkParams, GravityParams, SimNode, PairTuning, PushPhysics, BandRange, BandAxisTuning } from './simulation'
@@ -86,10 +86,11 @@ export interface ResolvedAxis<T> {
   readonly byBucket: ReadonlyMap<string, T>
 }
 
-/** A layout axis backed by a scalar: the scalar itself, and where its 0 and 1 rest. */
+/** A layout axis backed by a scalar: the scalar itself, its settings (every one declared), and where its 0 and 1 rest. */
 export interface ResolvedScalarLayout {
   readonly scalar: ResolvedScalar
   readonly span: ScalarSpan
+  readonly settings: Readonly<Record<string, number>>
 }
 
 /** A layout axis as the kernels see it: per-bucket bands, or a scalar over a span. */
@@ -119,41 +120,30 @@ export function bucketOf(on: { readonly mapping: AxisMapping }, node: PhysicsSub
   return on.mapping.bucketFor(node.values[on.mapping.axis])?.id
 }
 
-/**
- * A bucket's declared physics is the fold of its values' declared physics.
- *
- * Mean for charge and core radius, union for the band — both order-independent,
- * so a host reordering a bucket's values for readability moves nothing. With the
- * identity mapping every bucket has one value and the fold is the value.
- */
-function declaredPush(taxonomy: Taxonomy, values: readonly AxisValue[]): PushPhysics {
-  let charge = 0, coreRadius = 0
-  for (const v of values) {
-    const ph = taxonomy.styleOf(v).physics
-    charge += ph.charge; coreRadius += ph.coreRadius
-  }
-  const n = Math.max(values.length, 1)
-  return { charge: charge / n, coreRadius: coreRadius / n }
+/** A style value's declared charge and core radius. */
+function declaredPush(taxonomy: Taxonomy, value: AxisValue): PushPhysics {
+  const { charge, coreRadius } = taxonomy.styleOf(value).physics
+  return { charge, coreRadius }
 }
 
-function declaredBand(taxonomy: Taxonomy, values: readonly AxisValue[], axis: 'x' | 'y'): BandRange {
+/** The union of every style value's declared band on one axis. */
+function declaredExtent(taxonomy: Taxonomy, axis: 'x' | 'y'): BandRange {
   let min = Infinity, max = -Infinity
-  for (const v of values) {
+  for (const v of taxonomy.styleValues()) {
     const b = taxonomy.styleOf(v).physics.band[axis]
     min = Math.min(min, b.min); max = Math.max(max, b.max)
   }
-  return values.length === 0 ? { ...ABSENT_VALUE_PHYSICS.band } : { min, max }
+  return taxonomy.styleValues().length === 0 ? { ...ABSENT_VALUE_PHYSICS.band } : { min, max }
 }
 
 /**
  * The span a scalar axis has until the user drags an end: the declared bands'
- * extent on that axis (the same fold as `declaredBand`, over every declared
- * value) centred on the origin, so the layout keeps its scale when an axis
- * switches kind — and read like a chart: 1 at the top (screen y grows
- * downward) and at the right.
+ * extent on that axis (`declaredExtent`) centred on the origin, so the layout
+ * keeps its scale when an axis switches kind — and read like a chart: 1 at the
+ * top (screen y grows downward) and at the right.
  */
 export function defaultSpan(taxonomy: Taxonomy, axis: 'x' | 'y'): ScalarSpan {
-  const extent = declaredBand(taxonomy, taxonomy.styleValues(), axis)
+  const extent = declaredExtent(taxonomy, axis)
   const half = (extent.max - extent.min) / 2
   return axis === 'y' ? { zero: half, one: -half } : { zero: -half, one: half }
 }
@@ -161,28 +151,42 @@ export function defaultSpan(taxonomy: Taxonomy, axis: 'x' | 'y'): ScalarSpan {
 function resolveAxis<T>(
   mapping: AxisMapping,
   overrides: ReadonlyMap<string, T>,
-  declared: (values: readonly AxisValue[]) => T,
+  declared: (value: AxisValue) => T,
 ): ResolvedAxis<T> {
   const byBucket = new Map<string, T>()
   for (const bucket of mapping.buckets) {
-    byBucket.set(bucket.id, overrides.get(bucket.id) ?? declared(bucket.values))
+    byBucket.set(bucket.id, overrides.get(bucket.id) ?? declared(bucket.id))
   }
   return { mapping, byBucket }
 }
 
-export function resolvePhysics(params: ChargeParams & GravityParams & LinkParams, taxonomy: Taxonomy): ResolvedPhysics {
-  // Declared physics belong to the style axis's values. A bucket on any other
+/** A style value's name: `labels`, then its declared label, then its id. */
+export function styleLabelFor(taxonomy: Taxonomy, labels?: AxisLabels): (value: AxisValue) => string {
+  const style = taxonomy.axis(taxonomy.styleAxis())!
+  return value => style.value(value, labels).label
+}
+
+/** The identity bucketing of the taxonomy's style axis: one bucket per declared value, named by `styleLabelFor`. */
+export function styleIdentityMapping(taxonomy: Taxonomy, labels?: AxisLabels): AxisMapping {
+  return identityMapping({
+    id: taxonomy.styleAxis(),
+    label: taxonomy.axis(taxonomy.styleAxis())!.label,
+    labelFor: styleLabelFor(taxonomy, labels),
+    abbreviationFor: value => engineOf(taxonomy).abbreviationFor(value),
+  }, taxonomy.styleValues())
+}
+
+/** The physics, resolved: push and pull on the style axis by identity, its buckets named by `labels`; the layout axes on their own. */
+export function resolvePhysics(params: ChargeParams & GravityParams & LinkParams, taxonomy: Taxonomy, labels?: AxisLabels): ResolvedPhysics {
+  // Declared physics belong to the style axis's values. A band on any other
   // axis — a file, a kind — is not a style key, so it starts from the host's
-  // TYPICAL declared physics (the same fold, over every declared value) rather
-  // than from a lookup that would miss to the fallback style, once per bucket,
-  // with a warning about placeholder styling that is not even true.
+  // TYPICAL declared band (`declaredExtent`) rather than from a lookup that
+  // would miss to the catch-all style, once per bucket, with a warning about
+  // placeholder styling that is not even true.
   const style = taxonomy.styleAxis()
-  const pushFor = (m: AxisMapping) => m.axis === style
-    ? (values: readonly AxisValue[]) => declaredPush(taxonomy, values)
-    : () => declaredPush(taxonomy, taxonomy.styleValues())
   const bandOn = (m: AxisMapping, axis: 'x' | 'y') => m.axis === style
-    ? (values: readonly AxisValue[]) => declaredBand(taxonomy, values, axis)
-    : () => declaredBand(taxonomy, taxonomy.styleValues(), axis)
+    ? (value: AxisValue) => ({ ...taxonomy.styleOf(value).physics.band[axis] })
+    : () => declaredExtent(taxonomy, axis)
   const layout = (t: BandAxisTuning, axis: 'x' | 'y'): ResolvedBandAxis => {
     if (!isScalarTuning(t)) return resolveAxis(t.mapping, t.overrides, bandOn(t.mapping, axis))
     const scalar = engineOf(taxonomy).scalars.find(sc => sc.id === t.scalar)
@@ -191,13 +195,14 @@ export function resolvePhysics(params: ChargeParams & GravityParams & LinkParams
     // (`retunedFor` falls the axis back on a swap), so this is unreachable
     // from the UI and fires only for a host that built the tuning by hand.
     if (!scalar) throw new Error(`layout axis names scalar ${JSON.stringify(t.scalar)}, which the taxonomy does not declare`)
-    return { scalar, span: t.span ?? defaultSpan(taxonomy, axis) }
+    const settings = Object.fromEntries((scalar.settings ?? []).map(st => [st.id, t.settings?.[st.id] ?? st.default]))
+    return { scalar, span: t.span ?? defaultSpan(taxonomy, axis), settings }
   }
   return {
-    push: resolveAxis(params.pair.mapping, params.pair.push, pushFor(params.pair.mapping)),
+    push: resolveAxis(styleIdentityMapping(taxonomy, labels), params.pair.push, value => declaredPush(taxonomy, value)),
     bandX: layout(params.bandX, 'x'),
     bandY: layout(params.bandY, 'y'),
-    spring: resolveSprings(params.pair, taxonomy),
+    spring: resolveSprings(params.pair, taxonomy, labels),
   }
 }
 
@@ -319,10 +324,10 @@ const AT_CENTRE = { lo: 0, hi: 0 }
 // as one the scalar left out does, and a diagnostic names it — a value outside
 // the contract would become a rest point or a ring radius that nothing
 // downstream could tell from a real one, and a throw would leave the pane.
-function checkedScores(scalar: Scalar, graph: ReadableGraph, out: GraphDiagnostic[]): Map<string, number> {
+function checkedScores(scalar: Scalar, settings: Readonly<Record<string, number>>, graph: ReadableGraph, out: GraphDiagnostic[]): Map<string, number> {
   let raw: Map<string, number>
   try {
-    raw = scalar.compute(graph)
+    raw = scalar.compute(graph, settings)
   } catch (e) {
     out.push({ severity: 'warning', code: 'scalar-compute-threw', message: `scalar ${JSON.stringify(scalar.id)} threw: ${e instanceof Error ? e.message : String(e)}; every node rests at the axis's centre` })
     return new Map()
@@ -348,11 +353,13 @@ export function layoutFrame(graph: ReadableGraph, resolved: ResolvedPhysics): La
   const all = [...graph.nodes]
   const centerFor = (a: ResolvedBandAxis) => (isScalarAxis(a) ? 0 : medianBandCenter(all, a))
   const diagnostics: GraphDiagnostic[] = []
-  const checked = new Map<Scalar, Map<string, number>>()
+  // By scalar and settings: both axes on one scalar at one setting compute once.
+  const checked = new Map<string, Map<string, number>>()
   const scoresFor = (a: ResolvedBandAxis) => {
     if (!isScalarAxis(a)) return undefined
-    let scores = checked.get(a.scalar)
-    if (!scores) checked.set(a.scalar, scores = checkedScores(a.scalar, graph, diagnostics))
+    const key = JSON.stringify([a.scalar.id, a.settings])
+    let scores = checked.get(key)
+    if (!scores) checked.set(key, scores = checkedScores(a.scalar, a.settings, graph, diagnostics))
     return scores
   }
   const centerX = centerFor(resolved.bandX)
@@ -394,10 +401,6 @@ export function layoutFrame(graph: ReadableGraph, resolved: ResolvedPhysics): La
 /** Whether any band axis is pulling, mode-aware: in radial only Y acts. */
 export function bandAxesActing(params: GravityParams): boolean {
   return params.radial ? params.gravityY > 0 : params.gravityX > 0 || params.gravityY > 0
-}
-
-export function topologicalActing(params: GravityParams): boolean {
-  return params.gravityTopological > 0
 }
 
 /**
@@ -505,33 +508,14 @@ export const ABSENT_EDGE_PHYSICS: SpringPhysics = { strength: 0, distance: 0 }
 
 /**
  * What a control token needs of a spring category: its identity, its swatch,
- * its kind and its words. A declared edge type satisfies it; a pair or untyped
+ * its kind and its words. A declared edge type satisfies it; an untyped
  * category synthesises it — and none needs physics or a stroke here (physics
  * is `physicsFor`, and a category is a spring, never a stroke).
  */
 export type EdgeCategoryDescription = Pick<ResolvedEdgeType, 'id' | 'label' | 'swatch' | 'relation' | 'tooltip'>
 
 
-/**
- * The pair rule's category id: the relation and the unordered bucket pair,
- * encoded so a bucket id containing any separator cannot collide with another
- * pair. Ids are keys, never labels; `describe` turns one back into something a
- * token can show.
- */
-function pairId(relation: Relation, a: string, b: string): EdgeTypeId {
-  return JSON.stringify(a <= b ? [relation, a, b] : [relation, b, a])
-}
-
-function parsePairId(id: EdgeTypeId): [Relation, string, string] | undefined {
-  try {
-    const t: unknown = JSON.parse(id)
-    if (Array.isArray(t) && t.length === 3 && (t[0] === 'containment' || t[0] === 'dependency') &&
-      typeof t[1] === 'string' && typeof t[2] === 'string') return [t[0], t[1], t[2]]
-  } catch { /* not a pair id */ }
-  return undefined
-}
-
-/** The category of an edge no declared type claims, one per relation, encoded as `pairId` is so no type id collides with it. */
+/** The category of an edge no declared type claims, one per relation, encoded as JSON so no type id collides with it. */
 function untypedId(relation: Relation): EdgeTypeId {
   return JSON.stringify(['untyped', relation])
 }
@@ -542,74 +526,37 @@ function describeUntyped(id: EdgeTypeId): EdgeCategoryDescription | undefined {
 }
 
 /**
- * The spring table, resolved from the pair tuning and the taxonomy.
- *
- * Two classifiers can fill it, and which one is decided here, once, not per
- * edge. On the style axis bucketed by identity, the host's declared table and
- * its prioritized rule apply verbatim: the hand-tuned springs, and a
- * precedence no pair rule reproduces — two of its categories share endpoint
- * values and differ only on the edge's own kind. On any other
- * (axis, mapping) the library's pair rule applies: one category per unordered
- * bucket pair per relation, each the middling spring until tuned. The
- * pair rule enumerates nothing: a category exists when an edge falls in it,
- * which is what a control surface shows and what the token ceiling counts.
+ * The spring table, resolved from the pair tuning and the taxonomy: the
+ * host's declared table and its prioritized rule, on the style axis bucketed
+ * by identity, with the user's overrides over the declared springs.
  */
 export interface ResolvedSprings {
   readonly mapping: AxisMapping
   /**
    * The category of an edge from its endpoints' bucket ids, or undefined when
-   * an endpoint is unbucketed and no declared type claims it. On the style
-   * axis, a bucketed edge no declared type of its relation claims falls in
-   * its relation's untyped category; the pair rule leaves no edge untyped.
+   * an endpoint is unbucketed and no declared type claims it. A bucketed edge
+   * no declared type of its relation claims falls in its relation's untyped
+   * category.
    */
   classify(edge: GraphEdge, src: string | undefined, tgt: string | undefined): EdgeTypeId | undefined
-  /** Effective physics: the override where one exists, else the declared spring — the middling spring, for an untyped or pair category. */
+  /** Effective physics: the override where one exists, else the declared spring — the middling spring, for an untyped category. */
   physicsFor(id: EdgeTypeId): SpringPhysics
-  /** What a control surface shows for a category — the declared entry, or one synthesized from an untyped or pair id. */
+  /** What a control surface shows for a category — the declared entry, or one synthesized from an untyped id. */
   describe(id: EdgeTypeId): EdgeCategoryDescription | undefined
 }
 
-export function resolveSprings(pair: PairTuning, taxonomy: Taxonomy): ResolvedSprings {
-  const { mapping, spring: overrides } = pair
-  if (mapping.axis === taxonomy.styleAxis() && isIdentityMapping(mapping)) {
-    const table = new Map(taxonomy.edgeTypes().map(e => [e.id, e]))
-    return {
-      mapping,
-      classify: (edge, src, tgt) => {
-        const relation = relationOf(edge)
-        const id = engineOf(taxonomy).edgeTypeOf(edge, src, tgt)
-        if (id !== undefined && table.get(id)?.relation === relation) return id
-        return src === undefined || tgt === undefined ? undefined : untypedId(relation)
-      },
-      physicsFor: id => overrides.get(id) ?? table.get(id)?.physics ?? MIDDLING_SPRING,
-      describe: id => table.get(id) ?? describeUntyped(id),
-    }
-  }
-  // Every pair category starts from the middling spring: the same start a
-  // declared type gets when it leaves its spring out, and no type's declared
-  // spring moves another's.
-  const typical = MIDDLING_SPRING
-  const buckets = new Map(mapping.buckets.map(b => [b.id, b]))
+export function resolveSprings(pair: PairTuning, taxonomy: Taxonomy, labels?: AxisLabels): ResolvedSprings {
+  const table = new Map(taxonomy.edgeTypes().map(e => [e.id, e]))
   return {
-    mapping,
-    classify: (edge, src, tgt) =>
-      src === undefined || tgt === undefined ? undefined : pairId(relationOf(edge), src, tgt),
-    physicsFor: id => overrides.get(id) ?? typical,
-    describe: id => {
-      const parsed = parsePairId(id)
-      if (!parsed) return undefined
-      const [relation, a, b] = parsed
-      const A = buckets.get(a)
-      const B = buckets.get(b)
-      if (!A || !B) return undefined
-      return {
-        id,
-        label: `${A.abbreviation}↔${B.abbreviation}`,
-        swatch: [a, b],
-        relation,
-        tooltip: `${A.label} ↔ ${B.label} ${relation}`,
-      }
+    mapping: styleIdentityMapping(taxonomy, labels),
+    classify: (edge, src, tgt) => {
+      const relation = relationOf(edge)
+      const id = engineOf(taxonomy).edgeTypeOf(edge, src, tgt)
+      if (id !== undefined && table.get(id)?.relation === relation) return id
+      return src === undefined || tgt === undefined ? undefined : untypedId(relation)
     },
+    physicsFor: id => pair.spring.get(id) ?? table.get(id)?.physics ?? MIDDLING_SPRING,
+    describe: id => table.get(id) ?? describeUntyped(id),
   }
 }
 
@@ -632,9 +579,9 @@ export function springFor(spring: ResolvedSprings, edge: GraphEdge, src: Physics
 }
 
 /**
- * The categories some edge of the graph falls in — one token each. Under the
- * pair rule this is the only enumeration there is; under the declared table it
- * is the subset the graph actually uses. O(edges), no table built.
+ * The categories some edge of the graph falls in — one token each: the
+ * subset of the declared table the graph actually uses, and the untyped
+ * categories. O(edges), no table built.
  */
 export function presentSpringCategories(
   spring: ResolvedSprings,
@@ -803,8 +750,8 @@ export function applyBandGravity(
     return
   }
   // The same rule on both axes: a strength of zero is an axis switched off.
-  if (params.gravityX > 0) pullToRest(active, 'x', frame, params.gravityX, params.gravityBandExp, alpha)
-  if (params.gravityY > 0) pullToRest(active, 'y', frame, params.gravityY, params.gravityBandExp, alpha)
+  if (params.gravityX > 0) pullToRest(active, 'x', frame, params.gravityX, params.gravityXExp, alpha)
+  if (params.gravityY > 0) pullToRest(active, 'y', frame, params.gravityY, params.gravityYExp, alpha)
 }
 
 // Pull every node outside its rest interval on one axis back toward the
@@ -869,52 +816,15 @@ function applyBandGravityRadial(
       }
       continue
     }
-    const f = bandForce(r - targetR, params.gravityBandExp, alpha * gy)
+    const f = bandForce(r - targetR, params.gravityYExp, alpha * gy)
     node.vx -= (node.x / r) * f
     node.vy -= (node.y / r) * f
   }
 }
 
-// Topological gravity. A single-sided inward pull whose strength scales with a
-// node's downstream-depth score, drawing the orchestrators atop deep call chains
-// toward the focal point while leaving leaves (score 0) untouched —
-// charge handles spreading those outward. Origin-relative, so it is independent
-// of the band layout. In the cartesian interpretation the focal point is "up",
-// toward the top of the world; in radial mode (focal = origin) it is the centre.
-const TOPOLOGICAL_FOCAL_Y = -350
-
-export function applyTopologicalGravity(
-  active: SimNode[],
-  params: GravityParams,
-  alpha: number,
-  scores?: Map<string, number>,
-): void {
-  const gt = params.gravityTopological
-  if (gt <= 0 || !scores) return
-  const exp = params.gravityTopologicalExp
-  const radial = params.radial
-  for (const node of active) {
-    if (node.pinned) continue
-    const score = scores.get(node.id) ?? 0
-    if (score <= 0) continue
-    // Shape the depth score so the deepest roots dominate (score^exp keeps the
-    // deepest root at full pull while mid/low scores fall off fast). Leaves
-    // (score 0) feel nothing — charge spreads those outward.
-    const weight = Math.pow(score, exp)
-    if (radial) {
-      // Focal point is the origin: well-connected nodes pulled inward.
-      node.vx -= node.x * alpha * gt * weight
-      node.vy -= node.y * alpha * gt * weight
-    } else {
-      // Focal point is "up" toward the top of the world.
-      node.vy -= (node.y - TOPOLOGICAL_FOCAL_Y) * alpha * gt * weight
-    }
-  }
-}
-
 // Center gravity. A radial pull toward the world origin — the standard cohesion
-// force for force-directed charts. It is the baseline anchor when neither band
-// nor topological gravity is shaping the layout; off (strength 0) by default.
+// force for force-directed charts. It is the baseline anchor when no band
+// axis is shaping the layout; off (strength 0) by default.
 export function applyCenterGravity(active: SimNode[], params: GravityParams, alpha: number): void {
   const gc = params.gravityCenter
   if (gc <= 0) return

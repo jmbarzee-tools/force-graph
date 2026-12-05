@@ -1,4 +1,4 @@
-/* Graph control panel: panel chrome, force tabs, equations, sliders, switch, dual-range. */
+/* Graph control panel: panel chrome, equations, sliders, switch, dual-range. */
 @layer gv {
 /* Graph Control Panel */
 .gv-graph-control-panel {
@@ -10,33 +10,49 @@
   border-radius: 8px;
   box-shadow: var(--gv-panel-shadow);
   z-index: 10;
+  width: 330px;
   max-width: calc(100vw - 24px);
   max-height: calc(100% - 70px);
   display: flex;
   flex-direction: column;
 }
 
-/* Widen only when open so the collapsed toggle stays compact. The spring map
-   needs more horizontal room than the old slider stack. */
-.gv-graph-control-panel.open {
-  width: 330px;
+/* In a pane too narrow for the panel beside the bottom-centre buttons, the
+   collapsed panel is its header's width. */
+@container (max-width: 880px) {
+  .gv-graph-control-panel:not(:has(.gv-graph-control-panel-body)) { width: auto; }
+}
+
+/* On the body's gutter. The picker shrinks before the toggle does. */
+.gv-graph-control-panel-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 12px;
+  flex-shrink: 0;
+}
+
+.gv-graph-control-panel-header .gv-preset-row {
+  min-width: 0;
+  justify-content: flex-end;
+}
+
+.gv-graph-control-panel-header .gv-axis-select {
+  min-width: 0;
 }
 
 .gv-graph-control-panel-toggle {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  padding: 6px 12px;
+  flex: 1 0 auto;
+  padding: 6px 0 6px 12px;
   border: none;
   background: transparent;
   color: var(--gv-color-text-muted);
   font-size: 11px;
   font-weight: 500;
   cursor: pointer;
-  text-align: left;
   font-family: var(--gv-font-sans);
-  flex-shrink: 0;
 }
 
 .gv-graph-control-panel-toggle:hover {
@@ -66,55 +82,6 @@
   letter-spacing: 0.5px;
   color: var(--gv-color-text-muted);
   margin-bottom: 4px;
-}
-
-/* Force tabs — one section visible at a time. */
-.gv-graph-control-tabs {
-  display: flex;
-  gap: 2px;
-  margin-top: 8px;
-  border-bottom: 1px solid var(--gv-color-border);
-}
-
-.gv-graph-control-tab {
-  flex: 1;
-  padding: 5px 4px;
-  border: none;
-  background: transparent;
-  color: var(--gv-color-text-muted);
-  font-weight: 600;
-  cursor: pointer;
-  font-family: var(--gv-font-sans);
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
-}
-
-.gv-graph-control-tab:hover {
-  color: var(--gv-color-text);
-}
-
-.gv-graph-control-tab.active {
-  color: var(--gv-color-text);
-  border-bottom-color: var(--gv-color-text);
-}
-
-/* All four force sections are stacked in a single grid cell so the panel
-   sizes to the tallest/widest tab and never resizes on tab switch. Each slot
-   occupies the same cell (1 / 1); only the active one is visible. */
-.gv-graph-control-sections {
-  display: grid;
-}
-
-.gv-graph-control-section-slot {
-  grid-area: 1 / 1;
-  visibility: hidden;
-  pointer-events: none;
-  min-width: 0;
-}
-
-.gv-graph-control-section-slot.active {
-  visibility: visible;
-  pointer-events: auto;
 }
 
 /* Labelled sub-section grouping (used by the Misc tab to separate Dynamics
@@ -188,7 +155,7 @@
   opacity: 0.6;
 }
 
-/* Sliding on/off switch (a styled checkbox), used on each sub-tab. */
+/* Sliding on/off switch (a styled checkbox), used by Radial. */
 .gv-switch { position: relative; display: inline-flex; align-items: center; cursor: pointer; }
 .gv-switch input { position: absolute; width: 1px; height: 1px; opacity: 0; margin: 0; }
 .gv-switch-track {
@@ -219,7 +186,6 @@
    base rules so it wins at equal specificity — the one place to change the
    control-panel font size. */
 .gv-graph-control-panel-toggle,
-.gv-graph-control-tab,
 .gv-graph-control-equation-formula,
 .gv-graph-control-equation-subtitle,
 .gv-graph-control-sub-label,
@@ -333,72 +299,8 @@
   margin-top: 4px;
 }
 
-/* ── Sub-tabs inside a force tab (Push/Pull, Gravity) ───────────────────────── */
-.gv-force-subtabs {
-  display: flex;
-  gap: 2px;
-  border-bottom: 1px solid var(--gv-color-border);
-}
-
-.gv-force-subtab {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 5px 4px;
-  border: none;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
-  background: transparent;
-  color: var(--gv-color-text-muted);
-  font-size: 12px;
-  font-family: var(--gv-font-sans);
-  cursor: pointer;
-  user-select: none;
-}
-
-.gv-force-subtab:hover { color: var(--gv-color-text); }
-
-.gv-force-subtab.active {
-  color: var(--gv-color-text);
-  border-bottom-color: var(--gv-accent);
-}
-
-.gv-force-subtab-label { font-weight: 600; }
-
-/* Both sub-tab bodies stack in one grid cell so the panel sizes to the taller
-   body and never resizes when switching sub-tabs (mirrors .gv-graph-control-sections). */
-.gv-force-bodies { display: grid; }
-
-/* Stack both bodies; only hide the *inactive* one. Crucially we do NOT force the
-   active body `visibility: visible` — that would override the inherited `hidden`
-   from an inactive parent major-tab slot and paint the body over whatever
-   tab is actually showing. Instead the active body inherits visibility from its
-   major-tab slot (visible only when its tab is active). */
-.gv-force-body {
-  grid-area: 1 / 1;
-  min-width: 0;
-}
-
-.gv-force-body:not(.active) {
-  visibility: hidden;
-  pointer-events: none;
-}
-
-/* The axis both pair forces key on — a native select beside its label, centred
-   like Gravity's mode switch so the two force tabs open the same way. */
 .gv-pushpull-controls { display: flex; flex-direction: column; gap: 6px; }
-.gv-axis-row { display: flex; justify-content: center; align-items: center; gap: 6px; }
-.gv-axis-label { font-size: 12px; color: var(--gv-color-text-muted); font-family: var(--gv-font-sans); }
-.gv-preset-row { margin-top: 8px; }
-.gv-axis-select {
-  font-size: 12px;
-  font-family: var(--gv-font-sans);
-  color: var(--gv-color-text);
-  background: transparent;
-  border: 1px solid var(--gv-color-border);
-  border-radius: var(--gv-radius);
-  padding: 3px 8px;
-}
+
+/* The strip owns the gap below it, so Gravity's wrapper starts flush. */
+.gv-graph-control-section-slot > .gv-graph-control-equation-section { margin-top: 0; }
 }

@@ -52,6 +52,8 @@ export interface Course {
 export interface Programme {
   id: string
   name: string
+  /** The faculty that awards the degree. */
+  faculty: string
   /** Catalog codes. */
   courses: string[]
 }
@@ -294,9 +296,9 @@ export const catalog: Catalog = {
     },
   ],
   programmes: [
-    { id: 'bsc-cs', name: 'BSc Computer Science', courses: ['COMP 120', 'COMP 220', 'COMP 240', 'COMP 350', 'MATH 101', 'MATH 210', 'MATH 220', 'MATH 230'] },
-    { id: 'ba-ling', name: 'BA Linguistics', courses: ['LING 101', 'LING 220', 'LING 230', 'LING 340', 'PHIL 140'] },
-    { id: 'bsc-biochem', name: 'BSc Biochemistry', courses: ['CHEM 101', 'CHEM 201', 'CHEM 310', 'BIOL 110', 'BIOL 210', 'MATH 101'] },
-    { id: 'ba-phil', name: 'BA Philosophy', courses: ['PHIL 101', 'PHIL 140', 'PHIL 210', 'PHIL 320'] },
+    { id: 'bsc-cs', name: 'BSc Computer Science', faculty: 'eng', courses: ['COMP 120', 'COMP 220', 'COMP 240', 'COMP 350', 'MATH 101', 'MATH 210', 'MATH 220', 'MATH 230'] },
+    { id: 'ba-ling', name: 'BA Linguistics', faculty: 'arts', courses: ['LING 101', 'LING 220', 'LING 230', 'LING 340', 'PHIL 140'] },
+    { id: 'bsc-biochem', name: 'BSc Biochemistry', faculty: 'sci', courses: ['CHEM 101', 'CHEM 201', 'CHEM 310', 'BIOL 110', 'BIOL 210', 'MATH 101'] },
+    { id: 'ba-phil', name: 'BA Philosophy', faculty: 'arts', courses: ['PHIL 101', 'PHIL 140', 'PHIL 210', 'PHIL 320'] },
   ],
 }

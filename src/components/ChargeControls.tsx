@@ -14,8 +14,8 @@ import { useTaxonomy } from './graph-view/useTaxonomy'
 import { useFill } from './graph-view/useFill'
 import { useStrings } from './graph-view/strings'
 import { bucketColor } from './controls/bucketColor'
-import { alikeShift, laddersOn, rowsOf } from './controls/ladders'
-import { LadderToggles, useCollapsed } from './controls/LadderToggles'
+import { alikeShift, rowsOf, subGroupsOn } from './controls/subGroups'
+import { SubGroupToggles, useCollapsed } from './controls/SubGroupToggles'
 import { ForceMap2D, ForceCurves, CURVE_W, CURVE_H, CURVE_SAMPLES } from './ForceMap'
 import type { MapToken, CurveItem } from './ForceMap'
 
@@ -39,7 +39,7 @@ interface ChargeControlProps {
   /** The push buckets some visible node falls in — the only ones worth a token. */
   present: ReadonlySet<string>
   onParamChange: (patch: Partial<ForceParams>) => void
-  // The hovered/active bucket on the push axis — links the map, the curves, and the canvas.
+  // The hovered/active style value — links the map, the curves, and the canvas.
   hoveredBucket: string | null
   onHoverBucket: (b: string | null) => void
 }
@@ -48,8 +48,8 @@ interface ChargeControlProps {
 //
 // y = charge magnitude, x = core radius. One solid token per bucket of the push
 // axis. Dragging sets both the (negative) charge and the core radius at once.
-// A ladder's rungs are joined by a chain; collapsed, they are one stacked
-// token at their centroid, and dragging it shifts every rung alike.
+// A sub-group's leaves are joined by a chain; collapsed, they are one stacked
+// token at their centroid, and dragging it shifts every leaf alike.
 export function ChargeMap({ params, resolved, present, onParamChange, hoveredBucket, onHoverBucket }: ChargeControlProps) {
   const s = useStrings()
   const taxonomy = useTaxonomy()
@@ -58,10 +58,10 @@ export function ChargeMap({ params, resolved, present, onParamChange, hoveredBuc
   const [collapsed, toggle] = useCollapsed()
   // Only the buckets the visible set holds; the tuning keeps the rest.
   const shown = push.mapping.buckets.filter(b => present.has(b.id))
-  const ladders = laddersOn(taxonomy, push.mapping, shown.map(b => b.id))
-  const rows = rowsOf(shown.map(b => b.id), ladders, collapsed)
+  const groups = subGroupsOn(taxonomy, push.mapping, shown.map(b => b.id))
+  const rows = rowsOf(shown.map(b => b.id), groups, collapsed)
   const at = (id: string) => ({ x: pushForKey(push, id).coreRadius, y: Math.abs(pushForKey(push, id).charge) })
-  const color = (id: string) => bucketColor(fill, push.mapping, id)
+  const color = (id: string) => bucketColor(taxonomy, fill, push.mapping, id)
   const bucketToken = (id: string): MapToken => {
     const b = shown.find(s => s.id === id)!
     return {
@@ -71,36 +71,36 @@ export function ChargeMap({ params, resolved, present, onParamChange, hoveredBuc
   }
   const tokens: MapToken[] = rows.flatMap((row): MapToken[] => {
     if (row.kind === 'bucket') return [bucketToken(row.id)]
-    const { id, rungs } = row.ladder
-    if (!row.collapsed) return rungs.map(bucketToken)
-    const points = rungs.map(at)
+    const { id, label, abbreviation, leaves } = row.group
+    if (!row.collapsed) return leaves.map(bucketToken)
+    const points = leaves.map(at)
     return [{
       id,
       x: points.reduce((sum, p) => sum + p.x, 0) / points.length,
       y: points.reduce((sum, p) => sum + p.y, 0) / points.length,
-      colorA: color(rungs[0]), outline: 'solid', stacked: true, label: id,
-      tooltip: s.ladderToken(id),
+      colorA: color(leaves[0]), outline: 'solid', stacked: true, label: abbreviation,
+      tooltip: s.subGroupToken(label),
     }]
   })
-  const chains = rows.flatMap(row => (row.kind === 'ladder' && !row.collapsed ? [row.ladder.rungs] : []))
-  const collapsedLadder = (id: string) => ladders.find(l => l.id === id && collapsed.has(id))
+  const chains = rows.flatMap(row => (row.kind === 'subGroup' && !row.collapsed ? [row.group.leaves] : []))
+  const collapsedGroup = (id: string) => groups.find(g => g.id === id && collapsed.has(id))
 
   const handleDrag = (id: string, x: number, y: number) => {
-    const ladder = collapsedLadder(id)
-    if (ladder === undefined) {
+    const group = collapsedGroup(id)
+    if (group === undefined) {
       // One override per bucket, carrying both numbers the token encodes;
       // charge is stored negative (repulsion).
       onParamChange({ pair: withPushOverride(params.pair, id, { charge: -y, coreRadius: x }) })
       return
     }
-    // A collapsed ladder: every rung moves by the token's snapped, clamped shift.
+    // A collapsed sub-group: every leaf moves by the token's snapped, clamped shift.
     const token = tokens.find(t => t.id === id)!
-    const points = ladder.rungs.map(at)
+    const points = group.leaves.map(at)
     const dx = alikeShift(snap(x - token.x, CORE_RADIUS_STEP), points.map(p => ({ value: p.x, lo: CORE_RADIUS_MIN_AXIS, hi: CORE_RADIUS_MAX_AXIS })))
     const dy = alikeShift(snap(y - token.y, CHARGE_MAG_STEP), points.map(p => ({ value: p.y, lo: CHARGE_MAG_MIN, hi: CHARGE_MAG_MAX })))
     onParamChange({
-      pair: ladder.rungs.reduce((pair, rung, i) =>
-        withPushOverride(pair, rung, { charge: -(points[i].y + dy), coreRadius: points[i].x + dx }), params.pair),
+      pair: group.leaves.reduce((pair, leaf, i) =>
+        withPushOverride(pair, leaf, { charge: -(points[i].y + dy), coreRadius: points[i].x + dx }), params.pair),
     })
   }
 
@@ -112,8 +112,8 @@ export function ChargeMap({ params, resolved, present, onParamChange, hoveredBuc
       yAxis={{ min: CHARGE_MAG_MIN, max: CHARGE_MAG_MAX, step: CHARGE_MAG_STEP, label: s.chargeCharge }}
       onDrag={handleDrag}
       hoveredId={hoveredBucket}
-      // A collapsed ladder stands for several buckets; hovering it links none.
-      onHover={id => onHoverBucket(id !== null && collapsedLadder(id) ? null : id)}
+      // A collapsed sub-group stands for several buckets; hovering it links none.
+      onHover={id => onHoverBucket(id !== null && collapsedGroup(id) ? null : id)}
       ariaLabel={s.chargeMap}
       xSlider={{
         value: params.coreRadiusMultiplier, min: 0.1, max: 3, step: 0.05,
@@ -128,7 +128,7 @@ export function ChargeMap({ params, resolved, present, onParamChange, hoveredBuc
         popId: 'pushMultiplier',
       }}
     />
-    <LadderToggles ladders={ladders} collapsed={collapsed} onToggle={toggle} />
+    <SubGroupToggles groups={groups} collapsed={collapsed} onToggle={toggle} />
   </>)
 }
 
@@ -178,12 +178,12 @@ export function ChargeCurves({ params, resolved, present, onParamChange, hovered
 
     const built = sampled.map(({ type, rEff, pts }) => ({
       id: type,
-      color: bucketColor(fill, push.mapping, type),
+      color: bucketColor(taxonomy, fill, push.mapping, type),
       markerX: xFor(rEff),
       points: pts.map(p => `${xFor(p.d).toFixed(1)},${yFor(p.v).toFixed(1)}`).join(' '),
     }))
     return { curves: built, dMax }
-  }, [params, pushMul, push, crMul, exp, fill, present])
+  }, [params, pushMul, push, crMul, exp, taxonomy, fill, present])
 
   return (
     <ForceCurves

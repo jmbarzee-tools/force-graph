@@ -4,8 +4,9 @@ import { createRoot } from 'react-dom/client'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { GraphView, type GraphViewHandle, type GraphViewProps } from './GraphView'
 import type { FocusRequest } from './graph-view/focus'
-import type { FilterState } from '../filter/types'
+import type { AxisChosen, FilterState } from '../filter/types'
 import { createTaxonomy } from '../graph/taxonomy'
+import { OTHER } from '../graph/axis'
 import type { Graph } from '../graph/model'
 import type { SimNode } from '../graph/simulation'
 import { DEFAULT_VIEWPORT, worldToScreen, type Viewport } from '../graph/viewport'
@@ -44,7 +45,7 @@ const tick = (n = Infinity) => act(async () => {
   }
 })
 
-const taxonomy = createTaxonomy({ styleAxis: 'kind', values: [], filterAxes: [] })
+const taxonomy = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind' }] })
 const graph: Graph = {
   nodes: ['a', 'b', 'c', 'd'].map(id => ({ id, name: id, values: {} })),
   edges: [{ id: 'a-b', sourceId: 'a', targetId: 'b' }, { id: 'c-d', sourceId: 'c', targetId: 'd' }],
@@ -104,11 +105,15 @@ it('selects the target of a focus the user lets go before it frames', async () =
   expect(canvas.flashNode).toBeNull()
 })
 
-// Under a controlled filter: `n0` is hidden until the host widens `team`, and
-// `n2`, with no `site`, no filter can show.
-const teams = createTaxonomy({ styleAxis: 'kind', values: [], filterAxes: [{ id: 'team', emptyMeans: 'none' }, { id: 'site', emptyMeans: 'none' }] })
+// Under a controlled filter: `n0` is hidden until the host widens `team`;
+// `n2`, with no `site`, sits in its catch-all; `n3` sits under the `east` sub-group.
+const teams = createTaxonomy({ styleAxis: 'kind', axes: [
+  { id: 'kind', label: 'kind' },
+  { id: 'team', label: 'team', filter: true },
+  { id: 'site', label: 'site', filter: true, values: [{ id: 'x' }, { id: 'east' }, { id: 'north', parent: 'east' }] },
+] })
 const staff: Graph = {
-  nodes: ([['n0', { team: 'a', site: 'x' }], ['n1', { team: 'b', site: 'x' }], ['n2', { team: 'a' }]] as const).map(([id, values]) => ({ id, name: id, values })),
+  nodes: ([['n0', { team: 'a', site: 'x' }], ['n1', { team: 'b', site: 'x' }], ['n2', { team: 'b' }], ['n3', { team: 'b', site: 'north' }]] as const).map(([id, values]) => ({ id, name: id, values })),
   edges: [],
 }
 const hidesN0: FilterState = new Map([['team', { except: new Set(['a']) }], ['site', { except: new Set() }]])
@@ -153,11 +158,10 @@ it('reports false, and selects nothing, when the host passes back a filter that 
   expect(view.events).toEqual(['1:false'])
 })
 
-it('reports false, and asks nothing, for a node no filter can show', async () => {
+it('asks to turn the catch-all on for a node with no value', async () => {
   const view = await host()
-  await view.render(hidesN0, { id: 'n2', key: 1 })
-  expect(view.events).toEqual(['1:false'])
-  expect(view.asks).toEqual([])
+  await view.render(new Map([['team', { except: new Set() }], ['site', { except: new Set([OTHER]) }]]), { id: 'n2', key: 1 })
+  expect(view.asks[0]![0].get('site')).toEqual({ except: new Set() })
 })
 
 it('never reports a waiting focus that a newer one replaced', async () => {
@@ -209,4 +213,19 @@ it('lands a widening on the filter the view keeps itself', async () => {
   })
   await act(async () => { ref.current!.focusNode('n0') })
   expect(selections).toEqual(['n0'])
+})
+
+it('shows a node its sub-group\'s chip hides, turning on its leaf alone', async () => {
+  const ref = React.createRef<GraphViewHandle>()
+  const filters: FilterState[] = []
+  const selections: string[] = []
+  await act(async () => {
+    createRoot(document.createElement('div')).render(React.createElement(GraphView, {
+      ref, graph: staff, taxonomy: teams, defaultFilter: new Map<string, AxisChosen>([['team', { except: new Set() }], ['site', { except: new Set(['north']) }]]),
+      onFilterChange: next => { filters.push(next) }, onSelectionChange: n => selections.push(n.map(x => x.id).join()),
+    }))
+  })
+  await act(async () => { ref.current!.focusNode('n3') })
+  expect(filters.map(f => f.get('site'))).toEqual([{ except: new Set() }])
+  expect(selections).toEqual(['n3'])
 })

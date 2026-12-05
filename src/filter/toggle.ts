@@ -1,6 +1,6 @@
-// The chip-toggle reducers behind the shared filter bar.
+// The chip-toggle reducer, for a host's own control.
 //
-// Pure, and deliberately outside the component. Each reducer rebuilds only the
+// Pure, and deliberately outside the component. It rebuilds only the
 // choice for the axis it edits, of the kind it was — on an exclusion a
 // value turned off joins `except` and one turned on leaves it; every other
 // axis is passed through by reference, which `withChosen` guarantees, so a
@@ -21,18 +21,3 @@ export function toggleValue(
   return withChosen(filter, axis, withValues(current, [value], !selects(current, value)))
 }
 
-/**
- * Toggle a group of values on one axis as a unit.
- *
- * A chip may cover several values — one covers three. "Any on" turns the whole
- * group off; otherwise the whole group goes on, so a partially-on group has a
- * single unambiguous next state.
- */
-export function toggleGroup(
-  filter: FilterState,
-  axis: AxisId,
-  values: readonly string[],
-): FilterState {
-  const current = chosenOn(filter, axis)
-  return withChosen(filter, axis, withValues(current, values, !values.some(v => selects(current, v))))
-}

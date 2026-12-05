@@ -5,8 +5,8 @@ A force-directed graph view with composable axes, as a React component.
 A host declares what its graph is made of — the **axes** its nodes carry
 values on, the **values** on each — through `createTaxonomy(spec)`. It builds
 a `Graph` of nodes and edges carrying their values on those axes, and mounts
-`GraphView`. The view lays the graph out (push and pull on any axis the nodes
-carry, two layout axes keyed on an axis or a computed scalar), filters it on
+`GraphView`. The view lays the graph out (push and pull on the style axis,
+two layout axes keyed on an axis or a computed scalar), filters it on
 any declared axis, highlights it, and lets the user tune the forces — without
 knowing what any node or edge means. The host's vocabulary never enters this
 package. What the user sees and does is [SPEC.md](SPEC.md).
@@ -33,13 +33,18 @@ import type { Graph, GraphNode } from '@jmbarzee/force-graph'
 import '@jmbarzee/force-graph/styles.css'
 
 const taxonomy = createTaxonomy({
+  axes: [{
+    id: 'kind',
+    label: 'Kind',
+    values: [
+      { id: 'team', label: 'Team', icon: '⌂', summaryKind: 'children',
+        color: { light: { fill: '#475569', border: '#1E293B' }, dark: { fill: '#94A3B8', border: '#475569' } }, size: { r: 18 } },
+      { id: 'service', label: 'Service', icon: '◆',
+        color: { light: { fill: '#0F766E', border: '#134E4A' }, dark: { fill: '#2DD4BF', border: '#0F766E' } } },
+    ],
+    filter: true,
+  }],
   styleAxis: 'kind',
-  values: [
-    { id: 'team', label: 'Team', icon: '⌂', summaryKind: 'children',
-      color: { light: { fill: '#475569', border: '#1E293B' }, dark: { fill: '#94A3B8', border: '#475569' } }, size: { r: 18 } },
-    { id: 'service', label: 'Service', icon: '◆',
-      color: { light: { fill: '#0F766E', border: '#134E4A' }, dark: { fill: '#2DD4BF', border: '#0F766E' } } },
-  ],
   edgeTypes: [
     { id: 'owns', sources: 'service', targets: 'team', relation: 'containment' },
     { id: 'calls', sources: 'service', targets: 'service', relation: 'dependency',
@@ -69,40 +74,49 @@ export function App() {
 The containment edges from each service to its team are derived from
 `parentId`; the edge between the services is a dependency unless it says
 otherwise, and is classified as `'calls'` because that is the one declared type
-between two services; the filter axis is the style axis unless others are
-declared; the filter, the locks, the axes shown, the search, the theme, the
-selection and the tuning are the view's own until the host asks for them.
+between two services; the style axis is the filter bar's one axis; the filter,
+the locks, the axes shown, the search, the theme, the selection and the
+tuning are the view's own until the host asks for them.
 
 ## The taxonomy
 
 `createTaxonomy(spec: TaxonomySpec): Taxonomy`. An incoherent spec — a value
-declared twice, an edge type between values nobody declares, a colour no reader
-can parse, a band whose ends cross — is refused at construction, loudly. To
-derive a variant, build one from the spec (`createTaxonomy({ ...spec, … })`),
-never by spreading the built object.
+declared twice, a parent cycle, an edge type between values nobody declares, a
+colour no reader can parse, a band whose ends cross — is refused at
+construction, loudly, every problem named by its path. To derive a variant,
+build one from the spec (`createTaxonomy({ ...spec, … })`), never by
+spreading the built object.
 
-- **The style axis and its values.** `styleAxis` names the axis every
-  node is styled on; `values` declares each of its values, top of the hierarchy
-  first.
-  A `ValueSpec` needs only its `id`; everything else has a default, and a
-  value that restates one says nothing:
+- **Axes.** `axes` declares every axis, each an `Axis`: an `id`, a `label`,
+  and optionally its `values`, its catch-all `other` and its `filter`. A
+  `Value` needs only its `id`; it may give a `label` (default the id), an
+  `abbreviation` (default the label's first two characters), an `icon`, a
+  `tooltip`, a `color` (one colour, a hue per theme `{ light, dark }`, or a
+  fill and border per theme; hex, `rgb()` or `hsl()`), a `weight` in 0..1,
+  and a `parent`: the sub-group on the same axis it sits under. A node sits
+  on the leaf its `values[axis]` names, declared or not; one naming nothing,
+  or a sub-group, lands in the catch-all, `OTHER` (`'@other'`), labelled by
+  `other` (default "Other"). `Taxonomy.axis(id)` answers `leafOf`,
+  `valuesOver`, `ancestors`, `children` and `value`.
+- **The style axis.** `styleAxis` names the axis every node is styled on.
+  Its leaves, in tree order, top of the hierarchy first, are the style
+  values, and only they and its `other` take the style fields of a
+  `ValueSpec`; everything has a default, and a value that restates one says
+  nothing:
 
   | field | default |
   |---|---|
-  | `label` | the id |
-  | `color` | the palette's hue at the value's position; declared, a fill and border per theme: hex, `rgb()` or `hsl()` |
-  | `abbreviation` | the label's first two characters |
-  | `icon` | none |
+  | `color` | the palette's hue at the value's position; a hue's border is its RGB × 0.6 |
   | `size.r` / `size.iconSize` | 12 / nine tenths of `r`, rounded, at least 9 |
   | `physics.charge` / `physics.coreRadius` | −40 r / 4 r |
-  | `physics.band.y` | the value's slice of the stack, by its position in the order |
+  | `physics.band.y` | the value's slice of the stack, by its position among the leaves |
   | `physics.band.x` | 0 to 380 (`BAND_FRAME.x`) |
   | `whenHidden` | `'ascend'`: a dependency edge touching a hidden node re-points to its nearest visible ancestor; `'splice'` follows the node's own edges through |
   | `summaryKind` | `'degree'` (`→3 ←2` in the hover box); `'children'` counts what the node contains, above the degree; `'none'` shows neither |
-  | `ladder` | none: the value is a rung of no ladder |
 
-  `fallbackValue` draws a value nobody declared; `styleLabel` names the axis
-  in the controls.
+  Its `other` draws a value it does not declare and a node with none
+  (default a grey disc with a question mark); its `label` names it in the
+  controls.
 - **Edge types.** Each `EdgeType` has an `id`, the `sources` and
   `targets` it runs between — a style value, several (the type runs
   between every source value and every target value), or left out for any
@@ -122,41 +136,34 @@ never by spreading the built object.
   spring-control token: each end's first value, `null` for an end left out,
   drawn as a neutral "any". Which type an edge is:
   [Classifying an edge](#classifying-an-edge).
-- **Filter axes.** `filterAxes` defaults to the style axis as an
-  allow-list. Each `AxisDescriptor` is an `id`, a `label` (default the id)
-  and what choosing nothing means: `'none'` (an allow-list: nothing chosen
-  shows nothing) or `'all'` (a narrowing axis: nothing chosen shows
-  everything). The policies follow — a node with no value on the axis
-  (`absentMeans`), how a focus widens it (`widens`: `'always'`, or `'whenActive'`
-  — only while a value is chosen), whether a change keeps the camera
-  (`keepCamera`: a narrowing axis does, an allow-list refits) — and may be
-  overridden. `chipsFor(values)` groups values into chips (default one per
-  value; on the style axis they wear the value's icon; a chip none
-  of whose values the data presents is not offered; a chip's `tint` names a
-  key of the view's fill, and absent, a one-value chip on the axis the fill
-  follows wears its value's key), `order` lists the
-  values `chipsFor` receives first, in its order, the rest after them in
-  first-encounter order (default: the `values` order on the style axis;
-  elsewhere, first encounter alone), `labelFor`,
-  `abbreviationFor`, `iconFor` and `tooltipFor` name and adorn values
-  (defaults: the declared names and icon on the style axis, the value itself
-  and no icon elsewhere, the abbreviation from the label, no tooltip),
-  `initialChosen(values)` is what the first open chooses (default every
-  value on an allow-list, none on a narrowing axis), `presentation` is
-  `'chip'` or `'tag'`.
-- **Pair mappings.** `pairMappings` folds an axis's values into fewer
-  buckets push and pull may key on — seven node types into "control" and
-  "work", say. Each `AxisMappingSpec` has an `id`, a `label`, the `axis` it
-  maps and its `buckets`, each a `MappingBucket`: an `id`, a `label`, a one-
-  or two-character `abbreviation` and the `values` it groups. A value in two
-  buckets, an empty bucket, and an id declared twice are refused.
+- **Filter axes.** An axis filters only when it says `filter`: `true`, or
+  an `AxisFilter` saying what choosing nothing means, `emptyMeans`: `'none'`
+  (the default; an allow-list: nothing chosen shows nothing) or `'all'` (a
+  narrowing axis: nothing chosen shows everything). A node is judged by its
+  leaf, so the catch-all is a value like any other: a choice that leaves it
+  out hides the nodes with no value there, or naming a sub-group. The
+  policies follow — how a focus widens it (`widens`: `'always'`, or
+  `'whenActive'` — only while a value is chosen), whether a change keeps the
+  camera (`keepCamera`: a narrowing axis does, an allow-list refits) — and
+  may be overridden. The bar offers a chip per leaf the data presents and
+  per sub-group above one, the declared values first, in tree order, the
+  rest in first-encounter order, the catch-all last, each named, adorned and
+  titled by its value. A sub-group's chip sits with its children's and
+  turns its leaves off while any is on, else on; it reads mixed while only
+  some are. A chip on the axis the fill follows wears the key of its value
+  or its nearest sub-group that has one. `initialChosen(leaves)` is what the
+  first open chooses (default every leaf on an allow-list, the catch-all's
+  among them, none on a narrowing axis), `presentation` is `'chip'` or
+  `'tag'`.
 - **Scalars and hooks.** `scalars` adds computed scalars (`id`, `label` and
-  `tooltip` — defaults the id and the label — and `compute(graph)` answering a
-  number per node; `normalize` maps
+  `tooltip` — defaults the id and the label — and `compute(graph, settings)`
+  answering a number per node; `settings` lists the sliders its Settings button
+  opens, each a `ScalarSetting` (`id`, `label`, `description`, `min`, `max`,
+  `step`, `default`), and `compute` is handed every one's value; `normalize` maps
   the answers onto [0, 1]: `'max'` divides by the largest and refuses a
   negative, `'range'` puts the smallest at 0 and the largest at 1, `'none'`
   trusts them) to the built-in
-  reach, degree and depth. `contextLine(node, parent)` is the hover box's
+  reach (topological order, with a *contrast* setting), degree and depth. `contextLine(node, parent)` is the hover box's
   line or lines under the name, text or elements (default the parent's
   name), and `edgeContextLine(edge, source, target)` an edge's (default
   none); `searchText(node)` is
@@ -211,7 +218,7 @@ one.
   the parent, and
   `validateGraph` names one that contradicts `parentId`. A host adds axes of
   its own to edges and nodes alike through `values`; any axis the nodes
-  carry can be pushed, pulled and laid out on.
+  carry can be laid out on.
 - **Adornments.** A node may carry `badges` (short texts drawn as chips above
   it), a `ring` (`'dashed'`, for a node set apart) and `stack` (`true`, for a
   node standing for many members: two fading copies drawn behind it, a mark
@@ -248,18 +255,18 @@ one.
   (`'edge-series-invalid'`, a warning: that edge draws as having none). The
   view runs it, lists the diagnostics under the bar, hands them to
   `onDiagnostics` and draws what remains — adding warnings of its own:
-  `'key-undeclared'`, once per key a derived group's `of` answers that its
-  `keys` do not declare;
-  `'key-color-invalid'`, once per group or key whose `color` is not hex,
-  `rgb()` or `hsl()`, which takes a palette colour instead;
-  `'tint-undeclared'`, once per chip whose tint names no key of the fill,
-  which draws neutral; `'scalar-answer-refused'`, once per node a layout
-  scalar answers not finite or outside [0, 1] once normalized, which rests at
-  the axis's centre; `'scalar-compute-threw'`, once per layout scalar
-  whose `compute` throws, which rests every node there; and
+  `'coloring-axis-unknown'`, once per colouring tier on an axis the taxonomy
+  does not declare, which draws as though absent; `'filter-entry-ignored'`,
+  once per entry of the filter that names no axis the taxonomy filters on,
+  which hides nothing; `'scalar-answer-refused'`, once per node a layout
+  scalar answers not finite or outside [0, 1] once normalized, which rests
+  at the axis's centre; `'scalar-compute-threw'`, once per layout scalar
+  whose `compute` throws, which rests every node there;
   `'selected-node-missing'`, once per id of `selectedIds` the graph does not
   hold, or of `defaultSelectedIds` the first graph does not, which is not
-  selected. A host that wants to refuse a bad graph calls it first.
+  selected; and `'tuning-field-ignored'`, once per clause of the
+  tuning or a preset the reader ignores. A host that wants to refuse a
+  bad graph calls it first.
 
 ## The view
 
@@ -279,15 +286,14 @@ the console. Everything else is optional.
   `defaultTheme`, `defaultSelectedIds`, `defaultTuning`, `defaultPlayhead`),
   read once. A controlled value is the host's: the view never rewrites it,
   and warns once if the prop flips between defined and undefined.
-  `initialFilter(taxonomy, graph)` is the filter the view starts from — an
-  `initialChosen` that splits a chip is snapped to the whole chip, with a
-  warning. `reseedFilter(filter, taxonomy, graph, touched)` is what the view
-  does to its own filter when the graph
-  changes — every axis the user has not touched takes the new graph's
-  opening choice — for a host that controls the filter to call from its
-  own data effect; `onFilterChange(next, touched, focus?)` names the axes the
-  user changed in each write, so the host can keep that set, and a focus's
-  widening names the request it answers. A host that writes
+  `initialFilter(taxonomy, graph)` is the filter the view starts from.
+  `reseedFilter(filter, taxonomy, graph, touched)` is what the view does to
+  its own filter when the graph changes — every axis the user has not
+  touched takes the new graph's opening choice — for a host that controls
+  the filter to call from its own data effect; `onFilterChange(next,
+  touched, focus?)` names the axes the user changed in each write, so the
+  host can keep that set, and a focus's widening names the request it
+  answers. A host that writes
   only one axis need not control the filter: the handle's `updateFilter`
   writes it, and the view keeps re-seeding the rest.
 - **Save and restore.** An axis's chosen values are a set, "only these", or
@@ -296,21 +302,22 @@ the console. Everything else is optional.
   off shows; a set the host writes stays exactly its values. `filterToJSON`
   / `filterFromJSON` and `locksToJSON` / `locksFromJSON` carry a filter and
   its locks to a URL or a store and back, and a restored filter is the
-  user's on every axis where it differs from the opening one. Which groups
-  are shown rides along as the `GROUPS` entry, `'@groups'`, an exclusion
-  of the groups turned off:
+  user's on every axis where it differs from the opening one. The catch-all
+  is saved as `'@other'`, like any leaf. An `'@groups'` entry saved before
+  the group filter retired loads as written, hides nothing, and is reported
+  as `'filter-entry-ignored'`:
 
   ```tsx
   localStorage.setItem('filter', JSON.stringify(filterToJSON(filter)))
-  // { "team": { "except": ["ops"] }, "region": ["north"], "@groups": { "except": ["cs"] } }
+  // { "team": { "except": ["ops"] }, "region": ["north", "@other"] }
   const saved = filterFromJSON(JSON.parse(localStorage.getItem('filter') ?? 'null'))
   <GraphView graph={graph} taxonomy={taxonomy} defaultFilter={saved} />
   ```
 - **Labels.** `labels` names values per axis, beside the graph, for names
   that arrive with the data: a chip, a control's bucket (and, off the style
-  axis, its abbreviation), a colouring's key in the legend and the hover box,
+  axis, its abbreviation), a value in the colour panel and the hover box,
   and a search result's style read a value's label
-  from `labels`, then from the descriptor's `labelFor`, then the value. The
+  from `labels`, then from the value's own `label`, then the value. The
   value stays the filter's key, the chip's identity and what `filterToJSON`
   writes, so two values sharing a name stay two chips. Keep one object until
   a name changes.
@@ -338,8 +345,8 @@ the console. Everything else is optional.
   `useFocusRequest()` gives a host the request and a `requestFocus(id)` that
   makes each ask new.
 - **Tuning.** `tuning` is the forces and the node scale as the user set
-  them: which axis push and pull key on and the buckets they changed, the
-  two layout axes (an axis's bands, or a computed scalar's span), the
+  them: the style values and edge types they changed on push and pull, the
+  two layout axes (an axis's bands, or a computed scalar's span and settings), the
   multipliers, gravities and dynamics. `onTuningChange` hears every change —
   the control panel's and the view's own retune for a new graph or taxonomy
   (a tuning on an axis the graph no longer carries returns to the style
@@ -348,10 +355,17 @@ the console. Everything else is optional.
   (`TuningJSON`) fills whatever it leaves out from the taxonomy's defaults,
   so `createTuning({}, taxonomy)` is the default tuning, and
   `defaultTuning={createTuning({ forces: { bandY: { scalar: 'credits' } } },
-  taxonomy)}` opens the view laid out on a scalar, and `{ forces: { pair: {
-  mapping: 'role' } } }` starts push and pull on a declared pair mapping. It
-  throws on a mistake
-  and names its path (`forces.bandY.scalar: no scalar "credit"`).
+  taxonomy)}` opens the view laid out on a scalar. It throws on a mistake
+  and names its path (`forces.bandY.scalar: no scalar "credit"`). A
+  `forces.pair.axis` or `forces.pair.mapping` an older tuning names is
+  ignored with its overrides, unless it names the style axis, and reported
+  as `'tuning-field-ignored'`, as is a `forces.gravityTopological` above 0
+  (topological gravity is retired: key an axis on reach and raise its
+  contrast); a 0 and `gravityTopologicalExp` load silently. A
+  `forces.gravityBandExp` from an older tuning loads onto both `gravityXExp`
+  and `gravityYExp`; either one named wins on its axis. A setting the scalar
+  does not declare throws (`forces.bandY.settings.contras: no setting
+  "contras" on scalar "reach"`).
   `tuningToJSON(tuning)` carries a tuning to a store and
   `tuningFromJSON(json, taxonomy)` back, answering undefined, never a throw,
   for stored data that is not its shape.
@@ -359,63 +373,76 @@ the console. Everything else is optional.
   `{ label, tuning }` with `tuning` a `TuningJSON`: `TUNING_PRESETS` by
   default, `[...TUNING_PRESETS, mine]` beside them, `[mine]` in place of
   them, `[]` for no row.
-- **Colouring.** `coloring={{ fill }}` colours each node's body by a
-  `Coloring`: `{ by: 'axis', axis, keys? }`, a node's value on an axis, or
-  `{ by: 'node', keys, of }`, the key a host function answers; keys are
-  `LegendKey`s, and an axis without them takes its values, each in a palette
-  slot. Absent, or the style axis without keys, the fill is each value's own.
-  The chips, the control rows that bucket the fill's axis, the band overlay
-  and the hover box (the node's key beside its swatch) follow the canvas;
+- **Colouring.** `coloring` is a `Coloring`, `{ fill?, ring?, glow? }`,
+  each tier a `TierColoring`, `{ axis, values? }`: the axis whose values
+  colour it, and each value's `TierState`, `'on'` (its nodes take its
+  colour), `'off'` (they draw neutral and stay visible) or `'split'` (on a
+  sub-group, each child decides by its own state); a value it does not list
+  is on. A value's colour is the `color` its `Value` declares, else a palette
+  slot over the whole graph, so neither a filter nor a state recolours
+  another; the glow sets values whose nodes neighbour apart, and a value's
+  `weight` swells its glow, up to double. The catch-all wears `other.color`,
+  else draws neutral. No fill: the style colours. No ring or glow: none. The
+  chips, the control rows that bucket the fill's axis, the band overlay and
+  the hover box (the node's value beside its swatch) follow the canvas;
   icon, size and physics stay on the style axis, and a new colouring
-  repaints without relaying the layout. A key no colouring declares
-  (`key-undeclared`) and a chip `tint` naming no key (`tint-undeclared`)
-  are diagnostics, and draw neutral. `coloring={{ glow }}` glows each key's
-  nodes as one group by a `SetColoring`: a `Coloring`, or `{ by: 'groups' }`,
-  the default, the view's `groups`. A key's `weight` swells its glow as a
-  group's does; `groups` still drive the `GROUPS` filter and cohesion.
-  `coloring={{ ring }}` rings each keyed node in its key's colour by a
-  `Coloring`; a node's `ring: 'dashed'` dashes that ring, in its fill when
-  it has no key. A node's rings stack outward in one order, an absent one
-  leaving no gap: the ring, the copy halo, the selection, the focus.
+  repaints without relaying the layout, except a new glow while
+  `glowCohesion` is not 1, which warms it. `coloring` is controlled while
+  defined, else the view keeps `defaultColoring`, as the filter does. A
+  colouring is plain data: `JSON.stringify` writes it and `coloringFromJSON`
+  reads it back, undefined for any other shape. A tier on an axis the
+  taxonomy does not declare (`coloring-axis-unknown`) is a diagnostic, and
+  draws as though absent. A node's `ring: 'dashed'` dashes its ring, in its
+  fill when it has none. A node's rings stack outward in one order, an
+  absent one leaving no gap: the ring, the copy halo, the selection, the
+  focus.
+
+  The colour panel, top-left under the bar, writes the colouring through
+  `onColoringChange`: a tab per tier, Fill, Ring and Glow, each an axis
+  picker (Ring's and Glow's with None) over the axis's values as a tree.
+  Each value shows its colour on the tier, its label, and how many visible
+  nodes sit on it or under it; a sub-group's caret shows its children. A
+  value's box turns its colour off, its nodes drawn neutral and still shown,
+  or on; a sub-group's runs on, off and split, where its children decide,
+  and their boxes rest until it is split. Hovering a Glow row glows its value
+  stronger. With `coloring` and no `onColoringChange`, the panel is
+  read-only.
 
   ```tsx
-  <GraphView graph={graph} taxonomy={taxonomy} coloring={{ fill: { by: 'axis', axis: 'team' }, glow: { by: 'axis', axis: 'site' }, ring: { by: 'axis', axis: 'tier' } }} />
+  <GraphView graph={graph} taxonomy={taxonomy} coloring={{ fill: { axis: 'team', values: { infra: 'off' } }, glow: { axis: 'site' }, ring: { axis: 'tier' } }} />
   ```
+
+  A glow that came from `groups` comes from an axis: the keys become its
+  values, each node names its one value, and the glow reads the axis.
+
+  ```tsx
+  // was: groups={{ keys: programmes.map(p => ({ id: p.id, label: p.name, weight: p.weight })), of: n => n.payload.programmes }}
+  const spec: TaxonomySpec = { styleAxis: 'kind', axes: [...axes, { id: 'programme', label: 'Programme', values: programmes.map(p => ({ id: p.id, label: p.name, weight: p.weight })) }] }
+  const node: GraphNode = { id: 'math-101', name: 'Calculus I', values: { kind: 'course', programme: 'bsc-cs' } }
+  <GraphView graph={graph} taxonomy={createTaxonomy(spec)} coloring={{ glow: { axis: 'programme' } }} />
+  ```
+
+  A listed group's node ids each name its value. A node that was in two
+  groups names one, or a sub-group's leaf where the groups nest.
 - **Inputs.** `counts` (chip badges; the graph's entity counts unless given,
   the copies of one `copyKey` once; `'faceted'` counts each axis under the
   other axes' chosen values),
-  `findings` under the bar, `groups` to glow (derived from the data as
-  `{ keys, of }` — the `LegendKey`s, `{ id, label, color?, weight? }`, and a
-  function answering each node's keys — or listed as `NodeGroup`s, each an id
-  and the node ids it covers; membership is settled once per graph and
-  groups, a `color` is one string for both themes or a `ThemedHue`,
-  `{ light, dark }`, a key or group with none takes a palette slot no earlier group
-  joined to it by an edge holds, so a filter that hides one recolours no
-  other, and `weight`, 0..1, swells its glow, up to double; the filter's
-  `GROUPS` entry hides a group's glow and every node no shown group holds, a
-  node in no group always passing, and `passesGroups(filter, groupIds)`
-  judges one), `groupCohesion`
-  (a multiplier, default 1, on the stiffness of every edge whose ends share a
-  visible group, so members drift together), `legend` for a legend inside
-  the pane (anchor it under `--gv-toolbar-height`; a frame keeps clear
-  of it), handed the
-  `ColorChannels` — each channel's keys as drawn, `fill` always, `glow` and
-  `ring` while they colour, each a `ChannelKey`, `{ id, label, color,
-  visible }`, its colour in the pane's theme and `visible` while a visible
-  node wears it — and a `GroupsHandle` over the glow's keys: `shown(id)`,
-  `toggle(id)` while the filter is writable, which writes the entry the keys
-  are values of as the bar writes an axis (`GROUPS` for the groups, the axis
-  for a filter axis the view shows, none for any other), and `emphasize(id | null)`;
-  `ColorLegend` is one — the `channels`, the `control`, `titles` by channel
-  ("Fill", "Glow", "Ring" by default), and `children`, the host's own
-  controls, held above a section per channel, which scroll once the legend
-  reaches the pane's foot; glow rows toggle and emphasise, fill and ring rows
-  only read),
+  `findings` under the bar, `glowCohesion` (a multiplier, default 1, on the
+  stiffness of every edge whose ends share a glow value, so its nodes drift
+  together), `legend` for the host's colour panel in place of the view's
+  (anchor it under `--gv-toolbar-height`; a frame keeps clear of it),
+  handed the `ColorPanelProps` the view's `ColorPanel` takes: the
+  `coloring`, `onColoringChange` (absent while read-only), `trees` — each
+  tier's `TierTree`, `{ axis, rows }`, `fill` always, `ring` and `glow`
+  while they colour, each row a `TierRow`, `{ id, label, color, count,
+  state, children }`, its colour in the pane's theme — and
+  `emphasize(value | null)`,
   `markedEdges` (edge ids drawn with a dashed band behind their stroke, a
   graduated edge when the edge it stands for is), a `nodeAction`
   for the hover box (`{ label, onSelect }`, or a function of the node
   answering one or null), `chrome` to turn parts of
-  the pane off — `controls` (the control panel), `themeToggle` (the theme
+  the pane off — `controls` (the control panel), `coloring` (the colour
+  panel), `themeToggle` (the theme
   button), `search`, `locks` (the lock toggles; off until the host controls
   `locks` with `onLocksChange`), `transport` (the Fit / Play / count
   cluster), `diagnostics`,
@@ -423,8 +450,7 @@ the console. Everything else is optional.
   double-click zoom) and `scrubber` (shown only for a valid `window`) —
   `strings` for the host's own words (every string the pane and its bar
   render, titles and `aria-label`s included, over the English
-  `DEFAULT_STRINGS`; `FilterBar` takes it too; a `ColorLegend` the host
-  renders through `legend` takes its titles from its own `titles`),
+  `DEFAULT_STRINGS`; `FilterBar` takes it too),
   `systemTheme` (what `'system'` means, for a host that knows its own
   theme), `className`, `style`, and `defaultPositions` (kept positions,
   read whenever the simulation is built; a node the live layout already
@@ -432,12 +458,11 @@ the console. Everything else is optional.
   hand back what `onSettled` kept, or call `setPositions` to settle from
   rough positions).
 - **The handle.** Through a ref, `focusNode(id)` reveals, frames and selects
-  a node in one call — it widens the filter on the axes shown and the groups
-  it belongs to when the group filter hides it, flashes a lock
-  it overrides, frames the node with its neighbors until the layout settles,
-  then flashes the node — and answers at once
-  whether a filter can show the node (a value absent on a hiding axis cannot
-  be revealed); a widening frames and selects once the filter shows it;
+  a node in one call — it widens the filter on each axis shown, by the
+  node's leaf there, flashes a lock it overrides, frames the node with its
+  neighbors until the layout settles, then flashes the node — and answers
+  at once whether a filter can show the node; a widening frames and selects
+  once the filter shows it;
   `select(id | null)` selects a node alone, or clears the selection; `fit()`
   frames the visible set; `getPositions()` and `setPositions()` carry a
   layout out and back in, as `onSettled` and `defaultPositions` do across a
@@ -470,15 +495,16 @@ When each output fires. Every node handed out is the host's own object.
 |---|---|---|
 | `onSelectionChange(nodes)` | a selection the user makes — a click, a lasso, Enter, Escape, a search pick, a focus landing, the handle — in the order selected; with the view keeping the selection, also when selected nodes leave the graph; never for `selectedIds` | when `defaultSelectedIds` names a node the graph lacks, or a `focus` given at mount lands |
 | `onFocusResult(request, shown)` | once per `focus` request: when it lands, or at once when no filter can show its node; never for one withdrawn | for a `focus` given at mount |
-| `onFilterChange(next, touched, focus?)` | the bar, a legend's toggle, `updateFilter`, a focus's widening, and the view's own re-seed on a new graph | when a `focus` given at mount must widen |
+| `onFilterChange(next, touched, focus?)` | the bar, `updateFilter`, a focus's widening, and the view's own re-seed on a new graph | when a `focus` given at mount must widen |
 | `onLocksChange(next)` | a lock toggled | no |
 | `onAxesChange(next)` | an axis added or removed in the bar | no |
+| `onColoringChange(next)` | the colour panel | no |
 | `onSearchChange(next)` | the search opened, typed in or closed | no |
 | `onThemeChange(next)` | the theme button | no |
 | `onThemeResolved(theme)` | the resolved theme changing — for the host's own chrome; a host that writes it as an ancestor's `data-theme` passes `systemTheme` too, so `'system'` follows the host and not the pane's echo | yes |
 | `onTuningChange(next)` | the control panel, a preset, and the view's retune for a new graph or taxonomy | when the tuning it opens with does not fit the first graph |
 | `onPlayheadChange(next)` | the scrubber's seek, play and reset | no |
-| `onDiagnostics(diagnostics)` | the defects recomputed — a new graph, taxonomy, `groups`, colouring, forces' tuning or `selectedIds` — an empty list included | yes |
+| `onDiagnostics(diagnostics)` | the defects recomputed — a new graph, taxonomy, colouring, forces' tuning, `presets` or `selectedIds` — an empty list included | yes |
 | `onHover(node \| null)` | the pointer reaching a node; null 150 ms after it leaves, so a tooltip can be reached | no |
 | `onEdgeHover(edge \| null)` | the pointer on an edge while on no node, a graduated edge handed as the host's edge it stands for; null 150 ms after | no |
 | `onNodeActivate(node)` | a double-click on a node | no |
@@ -541,12 +567,14 @@ its `graph` changes, on the axes the user has not touched); `linked.state`,
 `linked.active` and `linked.search` are everything,
 for a host that persists them. The bar carries its own theme and scheme
 (`theme`, default `'system'`; `systemTheme` says what that means), so it needs
-no wrapper; give it the `graph` (or the `available` values per axis — `valuesOn(records,
-axis)` reads them off any subjects carrying `values`) and, if the host reads
-its own data, the `counts` (or `'faceted'`, with the `graph`). Given every
-record the view holds as `records` and `matches(record, query)`, the bar
-badges each chip with the search matches it hides and the search with their
-"+N"; a host whose visible set is not `passesChosen`'s passes its
+no wrapper; give it the `graph` (or the `available` leaves per axis —
+`valuesOn(records, axis)` reads the raw values off any subjects carrying
+`values`; a host maps a value naming a sub-group, and a missing one, to
+`OTHER`, and lists `OTHER` to offer the catch-all's chip) and, if the
+host reads its own data, the `counts` (or `'faceted'`, with the `graph`).
+Given every record the view holds as `records` and `matches(record, query)`,
+the bar badges each chip with the search matches it hides and the search with
+their "+N"; a host whose visible set is not `passesChosen`'s passes its
 `hiddenMatchesOf` result as `hiddenMatches` instead. A shown bar binds `/` to
 its search while focus is not in an editable field; a host that binds its own
 passes `searchInputRef`. The lock toggles appear only when `locks` is
@@ -559,14 +587,14 @@ it.
 What the pane computes for its own bar is exported for the second view:
 `passesChosen({ filter, taxonomy, axes, node })` decides visibility on the
 axes the view shows (`valueOn(node, axis)` for a record that carries its
-values under other names), `countsOn(nodes, axes, { filter, taxonomy })`
-the badges (without the third argument, unfaceted),
+values under other names), `countsOn(nodes, axes, { taxonomy, filter })`
+the badges, each node on its leaf (without `filter`, unfaceted; without the
+third argument, on its raw value),
 `hiddenMatchesOf({ nodes, filter, taxonomy, axes, visibleIds, matches })` the
 search's hidden-match badges. `reconcileFilter({ destination, source, locks,
-transition, taxonomy, axes, graph })` is the switch the hook makes; `axes`
-are ids, and with the `graph` a focus widens to the whole chip holding its
-target's value. `chosenOn`, `withChosen`, `withLock`, `toggleGroup` and
-`filterStatesEqual` are the filter operations the bar itself uses;
+transition, taxonomy, axes })` is the switch the hook makes; `axes` are ids.
+`chosenOn`, `withChosen`, `withLock` and `filterStatesEqual` are the filter
+operations the bar itself uses;
 `toggleValue` flips one value for a host's own control. A focus into the graph
 is `focusNode(id)` or the `focus` prop.
 
@@ -652,7 +680,10 @@ the value id in kebab case (a value id such as `teachingLab` →
 nothing or to another value's — and `-border` for the border. Inside the
 pane the fill's keys publish as `--gv-node-` and the key in kebab case,
 numbered where two keys kebab-case alike (`c`, `c-2`) or one kebab-cases to
-nothing, a key's colour winning over a style value it shares a name with. A
+nothing, a key's colour winning over a style value it shares a name with.
+Each style value's fill is published again under `--gv-style-` and the same
+suffix, which no fill overwrites: the control panel's tokens wear it, so the
+style colours never follow the fill. A
 host's own chrome beside the pane reads both through `useScheme`, or
 `schemeStylesheet(taxonomy, darkSelector?, view?)` mounted once (its dark
 block under `[data-theme="dark"]`, or the host's own selector); without
@@ -675,8 +706,8 @@ draw in lanes.
 
 The charge force is O(n²) over the visible nodes: a few hundred draw
 smoothly, a few thousand do not (Barnes-Hut,
-[#30](https://github.com/jmbarzee/force-graph/issues/30)). The push/pull and
-layout controls bound their tokens by a ceiling
+[#30](https://github.com/jmbarzee/force-graph/issues/30)). The layout
+controls bound their tokens by a ceiling
 ([SPEC § The control panel](SPEC.md#the-control-panel)).
 What is not built is filed as an issue: animated reveals
 ([#8](https://github.com/jmbarzee/force-graph/issues/8)).

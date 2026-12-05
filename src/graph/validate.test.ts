@@ -1,12 +1,27 @@
 import { describe, expect, it } from 'vitest'
-import { dropInvalid, validateGraph } from './validate'
+import { dropInvalid, filterDiagnostics, validateGraph } from './validate'
 import { createTaxonomy } from './taxonomy'
 import type { Graph, GraphNode } from './model'
 
-const taxonomy = createTaxonomy({ styleAxis: 'kind', values: [] })
+const taxonomy = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind' }] })
 const node = (id: string, parentId?: string): GraphNode => ({ id, name: id, values: {}, parentId })
 // `t` hangs off the two-cycle `b`/`c`; `s` is its own parent.
 const graph: Graph = { nodes: [node('t', 'c'), node('c', 'b'), node('s', 's'), node('b', 'c')], edges: [] }
+
+describe('a filter entry', () => {
+  const taxonomy = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind' }, { id: 'team', label: 'team', filter: true }] })
+
+  it('is reported once when no axis filters on it, as a saved @groups entry', () => {
+    expect(filterDiagnostics(taxonomy, ['@groups', 'team'])).toEqual([{
+      severity: 'warning', code: 'filter-entry-ignored',
+      message: 'the filter\'s "@groups" entry is ignored: no axis the taxonomy declares filters on it',
+    }])
+  })
+
+  it('is not reported when it names a filtering axis', () => {
+    expect(filterDiagnostics(taxonomy, ['team'])).toEqual([])
+  })
+})
 
 describe('a parent cycle', () => {
   const diagnostics = validateGraph(graph, taxonomy)
@@ -37,6 +52,18 @@ describe('an edge weight', () => {
 
   it('keeps its edge', () => {
     expect(dropInvalid(weighted, diagnostics).edges).toHaveLength(weights.length)
+  })
+})
+
+describe('a node off the style axis\'s leaves', () => {
+  it('is one message for an undeclared value and for a sub-group', () => {
+    const grouped = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind', values: [{ id: 'group' }, { id: 'leaf', parent: 'group' }] }] })
+    const at = (id: string, kind: string): GraphNode => ({ id, name: id, values: { kind } })
+    const diagnostics = validateGraph({ nodes: [at('a', 'mystery'), at('b', 'group'), at('c', 'leaf')], edges: [] }, grouped)
+    expect(diagnostics.filter(d => d.code === 'node-value-undeclared').map(d => d.message)).toEqual([
+      'node "a" sits at "mystery", which is not a leaf of the style axis; it draws in the catch-all\'s style',
+      'node "b" sits at "group", which is not a leaf of the style axis; it draws in the catch-all\'s style',
+    ])
   })
 })
 

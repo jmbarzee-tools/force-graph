@@ -1,6 +1,5 @@
-/* Control primitives: Slider + Plot. */
 @layer gv {
-/* ── Control primitives: Slider + Plot ──────────────────────────────────────
+/* ── Control primitives ─────────────────────────────────────────────────────
    Slider — the one uniform range input (horizontal rows/exp/x-gutter, vertical
    y-gutter). Plot — the shared layout shell for the node plot and band plot: a
    y-axis label + vertical slider on the left gutter, the caller's <svg>, and a
@@ -91,12 +90,12 @@
 .gv-ctl-curve-mark { stroke: var(--gv-color-text-muted); stroke-width: 1; stroke-dasharray: 2 2; opacity: 0.6; }
 .gv-ctl-curve-mark-label { font-family: var(--gv-font-mono); font-size: 10px; fill: var(--gv-color-text-muted); }
 
-/* Ladders: a faint backdrop behind a ladder's columns, and a row of toggles
-   under the plot, one per drawn ladder, pressed while collapsed. */
-.gv-ctl-ladder-backdrop { fill: var(--gv-color-text-muted); opacity: 0.08; }
-.gv-ctl-ladder-label { font-size: 10px; fill: var(--gv-color-text-muted); }
-.gv-ctl-ladder-toggles { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; margin-top: 4px; }
-.gv-ctl-ladder-toggle {
+/* Sub-groups: a faint backdrop behind a sub-group's buckets, and its toggles under the plot. */
+.gv-ctl-subgroup-backdrop { fill: var(--gv-color-text-muted); opacity: 0.08; }
+.gv-ctl-subgroup-label { font-size: 10px; fill: var(--gv-color-text-muted); }
+.gv-ctl-subgroup-toggles { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; align-items: center; margin-top: 4px; }
+.gv-ctl-subgroup-lead { font-size: 11px; color: var(--gv-color-text-muted); }
+.gv-ctl-subgroup-toggle {
   padding: 1px 8px;
   font: inherit;
   font-size: 11px;
@@ -106,10 +105,142 @@
   border-radius: 10px;
   cursor: pointer;
 }
-.gv-ctl-ladder-toggle:hover { color: var(--gv-accent); }
-.gv-ctl-ladder-toggle[aria-pressed="true"] {
+.gv-ctl-subgroup-toggle:hover { color: var(--gv-accent); }
+.gv-ctl-subgroup-toggle[aria-pressed="true"] {
   color: var(--gv-accent);
   background: color-mix(in srgb, var(--gv-accent) var(--gv-accent-tint-active), transparent);
   border-color: color-mix(in srgb, var(--gv-accent) var(--gv-accent-tint-ring), transparent);
+}
+
+/* A panel's tabs, one slot visible at a time: a segmented control, one track
+   with the active segment raised on it. */
+.gv-graph-control-tabs {
+  display: flex;
+  gap: 2px;
+  margin: 8px 0;
+  padding: 2px;
+  background: color-mix(in srgb, var(--gv-color-text-muted) 7%, transparent);
+  border: 1px solid var(--gv-color-border);
+  border-radius: var(--gv-radius);
+}
+
+.gv-graph-control-tab {
+  flex: 1;
+  padding: 4px;
+  border: 1px solid transparent;
+  border-radius: var(--gv-radius);
+  background: transparent;
+  color: var(--gv-color-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: var(--gv-font-sans);
+}
+
+.gv-graph-control-tab:hover {
+  color: var(--gv-color-text);
+}
+
+.gv-graph-control-tab.active {
+  color: var(--gv-color-text);
+  background: var(--gv-color-surface);
+  border-color: var(--gv-color-border);
+}
+
+/* Every slot shares the grid's one cell (1 / 1), so the panel sizes to the
+   largest and never resizes on a switch; only the active one is visible. */
+.gv-graph-control-sections {
+  display: grid;
+}
+
+.gv-graph-control-section-slot {
+  grid-area: 1 / 1;
+  visibility: hidden;
+  pointer-events: none;
+  min-width: 0;
+}
+
+.gv-graph-control-section-slot.active {
+  visibility: visible;
+  pointer-events: auto;
+}
+
+/* An axis menu: a native select beside its label, centred. */
+.gv-axis-row { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 6px; }
+.gv-axis-label { font-size: 12px; color: var(--gv-color-text-muted); font-family: var(--gv-font-sans); }
+.gv-axis-select {
+  font-size: 12px;
+  font-family: var(--gv-font-sans);
+  color: var(--gv-color-text);
+  background: transparent;
+  border: 1px solid var(--gv-color-border);
+  border-radius: var(--gv-radius);
+  padding: 3px 8px;
+}
+.gv-axis-settings {
+  font-size: 12px;
+  font-family: var(--gv-font-sans);
+  color: var(--gv-color-text);
+  background: transparent;
+  border: 1px solid var(--gv-color-border);
+  border-radius: var(--gv-radius);
+  padding: 3px 8px;
+  cursor: pointer;
+}
+.gv-axis-settings[aria-expanded="true"] { border-color: var(--gv-accent); }
+
+/* A scalar's settings, between the axis row and the plot: a slider row each, its description beneath. */
+.gv-scalar-settings { display: flex; flex-direction: column; gap: 4px; }
+.gv-scalar-setting { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 2px 6px; }
+.gv-scalar-setting .gv-axis-note { grid-column: 1 / -1; }
+
+/* ── Sub-tabs inside a force tab (Push/Pull, Gravity) ───────────────────────── */
+.gv-force-subtabs {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--gv-color-border);
+}
+
+.gv-force-subtab {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 5px 4px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  background: transparent;
+  color: var(--gv-color-text-muted);
+  font-size: 12px;
+  font-family: var(--gv-font-sans);
+  cursor: pointer;
+  user-select: none;
+}
+
+.gv-force-subtab:hover { color: var(--gv-color-text); }
+
+.gv-force-subtab.active {
+  color: var(--gv-color-text);
+  border-bottom-color: var(--gv-accent);
+}
+
+.gv-force-subtab-label { font-weight: 500; }
+
+/* Both sub-tab bodies stack in one grid cell so the panel sizes to the taller
+   body and never resizes when switching sub-tabs (mirrors .gv-graph-control-sections). */
+.gv-force-bodies { display: grid; }
+
+.gv-force-body {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+/* Hide only the inactive body; the active one inherits visibility from its tab
+   slot, so a hidden tab's body never paints over the shown one. */
+.gv-force-body:not(.active) {
+  visibility: hidden;
+  pointer-events: none;
 }
 }

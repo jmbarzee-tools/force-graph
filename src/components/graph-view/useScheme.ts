@@ -5,7 +5,7 @@
 import React from 'react'
 import { scopeStyle } from '../../styles/tokens'
 import type { ThemeTokens } from '../../styles/tokens'
-import { coloringsEqual, fillOf } from '../../graph/coloring'
+import { fillOf, tiersEqual } from '../../graph/coloring'
 import type { Coloring } from '../../graph/coloring'
 import type { Graph } from '../../graph/model'
 import type { Theme } from '../../graph/scheme'
@@ -30,10 +30,10 @@ export function useScheme(taxonomy: Taxonomy, { choice = 'system', systemTheme, 
   choice?: ThemeChoice
   systemTheme?: Theme
   tokens?: ThemeTokens
-  view?: { coloring?: { fill?: Coloring }; graph: Graph }
+  view?: { coloring?: Coloring; graph: Graph }
 } = {}) {
   const theme = useResolvedTheme(BODY, choice, systemTheme) ?? 'light'
-  const coloring = useStable(view?.coloring?.fill, coloringsEqual)
+  const coloring = useStable(view?.coloring?.fill, tiersEqual)
   const graph = view?.graph
   const fill = React.useMemo(() => graph && fillOf(coloring, graph, taxonomy), [coloring, graph, taxonomy])
   const style = React.useMemo(() => scopeStyle(taxonomy, theme, tokens, fill), [taxonomy, theme, tokens, fill])

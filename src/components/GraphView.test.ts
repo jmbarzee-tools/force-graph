@@ -4,18 +4,19 @@ import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { GraphView } from './GraphView'
-import type { ColorChannels, Coloring, ResolvedColoring } from '../graph/coloring'
-import type { GraphViewHandle, GraphViewProps, GroupsHandle } from './GraphView'
-import { createTaxonomy } from '../graph/taxonomy'
-import { createTuning } from '../graph/tuning'
+import { NEUTRAL_FILL, pairFor } from '../graph/coloring'
+import type { Coloring, Fill, ResolvedColoring, TierColoring } from '../graph/coloring'
+import type { GraphViewHandle, GraphViewProps } from './GraphView'
+import type { ColorPanelProps } from './ColorPanel'
+import { createTaxonomy, engineOf } from '../graph/taxonomy'
+import { createTuning, tuningFromJSON, tuningToJSON } from '../graph/tuning'
 import type { Tuning } from '../graph/tuning'
 import type { Graph, GraphNode } from '../graph/model'
 import type { GraphDiagnostic } from '../graph/validate'
 import type { FilterState } from '../filter/types'
-import { GROUPS, initialFilter, chosenOn, withChosen } from '../filter/types'
-import { ColorLegend } from './ColorLegend'
-import type { GlowGroup, NodeGroup } from '../graph/groups'
-import { PALETTE } from '../graph/scheme'
+import { chosenOn, withChosen } from '../filter/types'
+import { NODE_FOCUS_STRENGTH } from '../graph/glow'
+import type { Glow } from '../graph/glow'
 import type { EdgeStroke } from '../graph/scheme'
 
 // What the canvas was last handed, and every simulation the view built.
@@ -23,19 +24,21 @@ const drawn = vi.hoisted(() => ({
   strokes: new Map<{ id: string }, EdgeStroke>(), simulations: [] as object[],
   hover: (_id: string | null) => {}, hoverEdge: (_hover: { id: string; x: number; y: number } | null) => {}, hoveredEdgeId: null as string | null,
   select: (_id: string | null, _additive: boolean) => {}, lasso: (_ids: string[]) => {}, selected: new Set<string>() as ReadonlySet<string>,
-  ring: null as ResolvedColoring | null, glows: [] as readonly GlowGroup[],
+  ring: null as ResolvedColoring | null, glows: [] as readonly Glow[], fill: undefined as Fill | undefined,
 }))
-vi.mock('./GraphCanvas', () => ({
-  GraphCanvas: (props: {
+vi.mock('./GraphCanvas', async () => {
+  const { useContext } = await import('react')
+  const { FillContext } = await import('./graph-view/useFill')
+  return { GraphCanvas: (props: {
     edgeStrokes: typeof drawn.strokes; onHoverNode: typeof drawn.hover; onHoverEdge: typeof drawn.hoverEdge; hoveredEdgeId: string | null
     onSelectNode: typeof drawn.select; onLassoSelect: typeof drawn.lasso; selectedNodeIds: ReadonlySet<string>; ring: ResolvedColoring | null
-    groupGlows: readonly GlowGroup[]
+    glows: readonly Glow[]
   }) => {
     drawn.strokes = props.edgeStrokes; drawn.hover = props.onHoverNode; drawn.hoverEdge = props.onHoverEdge; drawn.hoveredEdgeId = props.hoveredEdgeId
-    drawn.select = props.onSelectNode; drawn.lasso = props.onLassoSelect; drawn.selected = props.selectedNodeIds; drawn.ring = props.ring; drawn.glows = props.groupGlows
+    drawn.select = props.onSelectNode; drawn.lasso = props.onLassoSelect; drawn.selected = props.selectedNodeIds; drawn.ring = props.ring; drawn.glows = props.glows; drawn.fill = useContext(FillContext)!
     return null
-  },
-}))
+  } }
+})
 vi.mock('../graph/simulation', async importOriginal => {
   const actual = await importOriginal<typeof import('../graph/simulation')>()
   class Simulation extends actual.Simulation {
@@ -61,8 +64,11 @@ beforeEach(() => {
 
 // Two allow-lists; `site` opens without `z`, which only the grown graph has, so a re-seed shows.
 const taxonomy = createTaxonomy({
-  styleAxis: 'kind', values: [],
-  filterAxes: [{ id: 'team', emptyMeans: 'none' }, { id: 'site', emptyMeans: 'none', initialChosen: values => values.filter(v => v !== 'z') }],
+  styleAxis: 'kind', axes: [
+    { id: 'kind', label: 'kind' },
+    { id: 'team', label: 'team', filter: true },
+    { id: 'site', label: 'site', filter: { initialChosen: values => values.filter(v => v !== 'z') } },
+  ],
 })
 const graphOf = (...pairs: [string, string][]): Graph => ({ nodes: pairs.map(([team, site], i): GraphNode => ({ id: `n${i}`, name: team, values: { team, site } })), edges: [] })
 const first = graphOf(['a', 'x'], ['b', 'y'])
@@ -97,6 +103,17 @@ it('keeps the axes defaultFilter changed, and re-seeds the rest', async () => {
   expect(chosenOn(view.last(), 'site')).toEqual({ except: new Set(['z']) })
 })
 
+it('reports a saved @groups entry once, and not again when a chip toggles', async () => {
+  const onDiagnostics = vi.fn<(d: readonly GraphDiagnostic[]) => void>()
+  const view = await mount({ defaultFilter: new Map([['team', { except: new Set() }], ['@groups', { except: new Set(['cs']) }]]), onDiagnostics })
+  const ignored = () => onDiagnostics.mock.lastCall![0].filter(d => d.code === 'filter-entry-ignored')
+  expect(ignored()).toHaveLength(1)
+  const calls = onDiagnostics.mock.calls.length
+  await act(async () => { view.el.querySelector<HTMLElement>('.gv-chip')!.click() })
+  expect(chosenOn(view.last(), 'team')).toEqual({ except: new Set(['a']) })
+  expect([onDiagnostics.mock.calls.length, ignored().length]).toEqual([calls, 1])
+})
+
 it('names a parent cycle and draws past it with every node hidden', async () => {
   const [a, b, c] = graphOf(['a', 'x'], ['a', 'x'], ['a', 'x']).nodes
   const cycle: Graph = {
@@ -116,53 +133,33 @@ it("renders a host's strings over the defaults, in the pane and in its bar", asy
   expect(view.el.querySelector('.gv-header-search-toggle')!.getAttribute('title')).toBe('Suchen (/)')
 })
 
-// `red` holds n0 alone and shares n1 with `blue`.
-const groups: NodeGroup[] = [{ id: 'red', nodeIds: new Set(['n0', 'n1']) }, { id: 'blue', nodeIds: new Set(['n1']) }]
+// `a` holds n0 and n1, joined by `e`; `b` holds n2, which `f` joins to n1.
+const glowing: Graph = { ...graphOf(['a', 'x'], ['a', 'x'], ['b', 'y']), edges: [{ id: 'e', sourceId: 'n0', targetId: 'n1' }, { id: 'f', sourceId: 'n1', targetId: 'n2' }] }
 
-/** Mount a view with a legend over `groups`, and what it reported. */
-async function mountGroups(props: Partial<React.ComponentProps<typeof GraphView>>) {
-  const writes: [FilterState, readonly string[]][] = []
-  const view = await mount({
-    groups,
-    legend: (channels, control) => React.createElement(ColorLegend, { channels, control }),
-    onFilterChange: (next, touched) => writes.push([next, touched]),
-    ...props,
-  })
-  return { ...view, lastWrite: () => writes[writes.length - 1]! }
-}
-
-it("hides a group's glow and only-members from its legend row, and a focus turns it back on", async () => {
-  const view = await mountGroups({})
-  await act(async () => view.el.querySelector<HTMLInputElement>('.gv-color-legend input')!.click())
-  const [hidden, touched] = view.lastWrite()
-  expect(chosenOn(hidden, GROUPS)).toEqual({ except: new Set(['red']) })
-  expect(touched).toEqual([GROUPS])
-  expect(drawn.glows.map(g => [g.id, [...g.nodeIds]])).toEqual([['blue', ['n1']]])
-  let shown = false
-  await act(async () => { shown = view.ref.current!.focusNode('n0') })
-  expect(shown).toBe(true)
-  expect(view.lastWrite()).toEqual([withChosen(hidden, GROUPS, { except: new Set() }), []])
+it("draws one glow per worn value, and lifts the hovered node's to NODE_FOCUS_STRENGTH", async () => {
+  await mount({ coloring: { glow: { axis: 'team' } } }, glowing)
+  expect(drawn.glows.map(g => [g.id, [...g.nodeIds], g.strength])).toEqual([['a', ['n0', 'n1'], 1], ['b', ['n2'], 1]])
+  await act(async () => drawn.hover('n2'))
+  expect(drawn.glows.map(g => g.strength)).toEqual([1, NODE_FOCUS_STRENGTH])
 })
 
-it('asks the host to widen a controlled group filter for a focus, and writes nothing of its own', async () => {
-  const filter = withChosen(initialFilter(taxonomy, first), GROUPS, { except: new Set(['red']) })
-  const view = await mountGroups({ filter })
-  await act(async () => { view.ref.current!.focusNode('n0') })
-  expect(chosenOn(view.lastWrite()[0], GROUPS)).toEqual({ except: new Set() })
-  expect(drawn.glows.map(g => g.id)).toEqual(['blue'])
+it('stiffens by glowCohesion only an edge within one glow value', async () => {
+  await mount({ coloring: { glow: { axis: 'team' } }, glowCohesion: 3 }, glowing)
+  const sim = drawn.simulations[drawn.simulations.length - 1] as { cohesion?: ReadonlyMap<string, number> }
+  expect([...sim.cohesion!]).toEqual([['e', 3]])
 })
 
-it('reports a group colour it cannot read once, and draws the group from the palette', async () => {
-  let reported: readonly GraphDiagnostic[] = []
-  await mountGroups({ groups: [{ ...groups[0]!, color: 'nope' }], onDiagnostics: d => { reported = d } })
-  expect(reported.filter(d => d.code === 'key-color-invalid')).toHaveLength(1)
-  expect(drawn.glows[0]!.color).toBe(PALETTE[0].light)
+it('holds a kept layout still under glowCohesion', async () => {
+  const defaultPositions = new Map(glowing.nodes.map((n, i) => [n.id, { x: i * 50, y: 0 }]))
+  await mount({ coloring: { glow: { axis: 'team' } }, glowCohesion: 3, defaultPositions }, glowing)
+  const sim = drawn.simulations[drawn.simulations.length - 1] as { alpha: number; params: { alphaMin: number } }
+  expect(sim.alpha).toBe(sim.params.alphaMin)
 })
 
 it("runs a layout scalar's compute once per edit, for the panel, the overlay and the simulation alike", async () => {
   let computed = 0
   const counted = createTaxonomy({
-    styleAxis: 'kind', values: [],
+    styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind' }],
     scalars: [{ id: 'rank', compute: graph => { computed++; return new Map([...graph.nodes].map((n, i) => [n.id, i])) } }],
   })
   const tuningAt = (gravityY: number) => createTuning({ forces: { bandY: { scalar: 'rank' }, gravityY } }, counted)
@@ -244,11 +241,10 @@ it('reads a new graph as unchanged only when its window, weights and series are'
   warn.mockRestore()
 })
 
-it('names a search result\'s style by labels, then by labelFor, then by the style\'s label', async () => {
+it('names a search result\'s style by labels, then by the style\'s label', async () => {
   const styled = createTaxonomy({
     styleAxis: 'kind',
-    values: ['svc', 'db', 'queue'].map(id => ({ id, label: `${id} style`, color: { light: { fill: '#000000', border: '#000000' }, dark: { fill: '#ffffff', border: '#ffffff' } } })),
-    filterAxes: [{ id: 'kind', emptyMeans: 'none', labelFor: v => (v === 'db' ? 'Database' : `${v} style`) }],
+    axes: [{ id: 'kind', label: 'kind', values: ['svc', 'db', 'queue'].map(id => ({ id, label: id === 'db' ? 'Database' : `${id} style`, color: { light: { fill: '#000000', border: '#000000' }, dark: { fill: '#ffffff', border: '#ffffff' } } })), filter: true }],
   })
   const graph: Graph = { nodes: ['svc', 'db', 'queue'].map((kind, i): GraphNode => ({ id: `n${i}`, name: `match ${kind}`, values: { kind } })), edges: [] }
   const view = await mount({ taxonomy: styled, labels: { kind: { svc: 'Service' } }, search: { query: 'match', active: true }, onSearchChange: () => {} }, graph)
@@ -256,19 +252,20 @@ it('names a search result\'s style by labels, then by labelFor, then by the styl
 })
 
 describe('coloring.fill', () => {
-  // The team chips name a key no fill declares.
   const filled = createTaxonomy({
-    styleAxis: 'kind', values: [{ id: 'svc', label: 'Service' }],
-    filterAxes: [{ id: 'team', emptyMeans: 'all', chipsFor: values => values.map(v => ({ id: v, label: v, values: [v], tint: 'mauve' })) }],
+    styleAxis: 'kind', axes: [
+      { id: 'kind', label: 'kind', values: [{ id: 'svc', label: 'Service' }] },
+      { id: 'team', label: 'team', filter: { emptyMeans: 'all' } },
+    ],
   })
   const graph: Graph = { nodes: [{ id: 'n0', name: 'zero', values: { kind: 'svc', team: 'red' } }], edges: [] }
-  const byTeam = { fill: { by: 'axis' as const, axis: 'team' } }
+  const byTeam: Coloring = { fill: { axis: 'team' } }
 
-  async function mountFilled(coloring?: { fill?: Coloring }) {
+  async function mountFilled(coloring: Coloring = {}) {
     let reported: readonly GraphDiagnostic[] = []
     const el = document.createElement('div')
     const root = newRoot(el)
-    const render = (next?: { fill?: Coloring }) => act(async () => {
+    const render = (next: Coloring) => act(async () => {
       root.render(React.createElement(GraphView, { graph, taxonomy: filled, coloring: next, onDiagnostics: d => { reported = d } }))
     })
     await render(coloring)
@@ -279,7 +276,13 @@ describe('coloring.fill', () => {
     const view = await mountFilled()
     const built = drawn.simulations.length
     await view.render(byTeam)
+    expect(drawn.fill!.axis).toBe('team')
     expect(drawn.simulations.length).toBe(built)
+  })
+
+  it('draws an off node in the neutral fill', async () => {
+    await mountFilled({ fill: { axis: 'team', values: { red: 'off' } } })
+    expect(pairFor(drawn.fill!, 'n0', filled.styleOf('svc').color)).toBe(NEUTRAL_FILL)
   })
 
   it("names the hovered node's fill key beside its swatch", async () => {
@@ -290,105 +293,181 @@ describe('coloring.fill', () => {
     expect(row.querySelector<HTMLElement>('.gv-tooltip-swatch')!.style.background).toBe('var(--gv-node-red)')
   })
 
-  it('neither re-resolves nor re-reports a colouring equal to the last', async () => {
-    const of = vi.fn((node: GraphNode) => node.values.team)
+  it('neither repaints nor re-reports a colouring rebuilt equal to the last', async () => {
     const onDiagnostics = vi.fn()
     const root = newRoot(document.createElement('div'))
     const render = () => act(async () => {
-      root.render(React.createElement(GraphView, { graph, taxonomy: filled, coloring: { fill: { by: 'node', keys: [{ id: 'red', label: 'Red' }], of } }, onDiagnostics }))
+      root.render(React.createElement(GraphView, { graph, taxonomy: filled, coloring: { fill: { axis: 'team', values: { red: 'on' } } }, onDiagnostics }))
     })
     await render()
-    const [asked, reported] = [of.mock.calls.length, onDiagnostics.mock.calls.length]
+    const [fill, reported] = [drawn.fill, onDiagnostics.mock.calls.length]
     expect(reported).toBeGreaterThan(0)
     await render()
-    expect([of.mock.calls.length, onDiagnostics.mock.calls.length]).toEqual([asked, reported])
+    expect([drawn.fill, onDiagnostics.mock.calls.length]).toEqual([fill, reported])
   })
 
-  it('reports a chip tint naming no key once', async () => {
-    const view = await mountFilled(byTeam)
-    await view.render({ ...byTeam })
-    expect(view.reported().filter(d => d.code === 'tint-undeclared')).toHaveLength(1)
+  it('starts uncontrolled from defaultColoring, read once', async () => {
+    const root = newRoot(document.createElement('div'))
+    const render = (defaultColoring: Coloring) => act(async () => {
+      root.render(React.createElement(GraphView, { graph, taxonomy: filled, defaultColoring }))
+    })
+    await render(byTeam)
+    await render({})
+    expect(drawn.fill!.axis).toBe('team')
+  })
+
+  it('reports a tier on an undeclared axis once, and draws it as absent', async () => {
+    const view = await mountFilled({ fill: { axis: 'nowhere' } })
+    await view.render({ fill: { axis: 'nowhere' } })
+    expect(view.reported().filter(d => d.code === 'coloring-axis-unknown')).toHaveLength(1)
+    expect(drawn.fill!.axis).toBe('kind')
   })
 })
 
 describe('coloring.ring', () => {
-  it('hands the canvas a new ring without rebuilding the simulation, and reports its undeclared key', async () => {
-    let reported: readonly GraphDiagnostic[] = []
+  it('hands the canvas a new ring without rebuilding the simulation', async () => {
     const root = newRoot(document.createElement('div'))
-    const render = (ring?: Coloring) => act(async () => {
-      root.render(React.createElement(GraphView, { graph: first, taxonomy, coloring: { ring }, onDiagnostics: d => { reported = d } }))
+    const render = (ring?: TierColoring) => act(async () => {
+      root.render(React.createElement(GraphView, { graph: first, taxonomy, coloring: { ring } }))
     })
     await render()
     expect(drawn.ring).toBeNull()
     const built = drawn.simulations.length
-    await render({ by: 'node', keys: [{ id: 'a', label: 'A' }], of: n => n.values.team })
+    await render({ axis: 'team', values: { b: 'off' } })
     expect([...drawn.ring!.keys.keys()]).toEqual(['a'])
     expect(drawn.simulations.length).toBe(built)
-    expect(reported.filter(d => d.code === 'key-undeclared')).toHaveLength(1)
   })
 })
 
-/** Mount a view over `groups`, re-rendered with each colouring, and what its legend and filter were last handed. */
-async function mountLegend(coloring?: GraphViewProps['coloring'], props: Partial<GraphViewProps> = {}) {
-  let last: [ColorChannels, GroupsHandle] | undefined
-  const writes: [FilterState, readonly string[]][] = []
-  const root = newRoot(document.createElement('div'))
-  const render = (next?: GraphViewProps['coloring']) => act(async () => {
-    root.render(React.createElement(GraphView, {
-      graph: first, taxonomy, groups, coloring: next, legend: (...args) => { last = args; return null },
-      onFilterChange: (f, touched) => writes.push([f, touched]), ...props,
-    }))
+/** Mount a view on `glowing`, re-rendered with each set of props. */
+async function mountGlowing(props: Partial<GraphViewProps>) {
+  const el = document.createElement('div')
+  const root = newRoot(el)
+  const render = (next: Partial<GraphViewProps>) => act(async () => {
+    root.render(React.createElement(GraphView, { graph: glowing, taxonomy, ...next }))
   })
-  await render(coloring)
-  return { render, last: () => last!, lastWrite: () => writes[writes.length - 1]! }
+  await render(props)
+  return { el, render }
 }
 
 describe('coloring.glow', () => {
-  it('follows the groups when absent, and repaints a new glow without rebuilding the simulation', async () => {
-    const view = await mountLegend()
-    expect(view.last()[0].glow!.map(k => k.id)).toEqual(['red', 'blue'])
-    expect(view.last()[1].toggle).toBeDefined()
+  it('draws no glow when absent, and repaints a new glow without rebuilding the simulation', async () => {
+    const view = await mountGlowing({})
+    expect(drawn.glows).toEqual([])
     const built = drawn.simulations.length
-    await view.render({ glow: { by: 'axis', axis: 'team' } })
-    expect(drawn.glows.map(g => [g.id, [...g.nodeIds]])).toEqual([['a', ['n0']], ['b', ['n1']]])
+    await view.render({ coloring: { glow: { axis: 'team' } } })
+    expect(drawn.glows.map(g => [g.id, [...g.nodeIds]])).toEqual([['a', ['n0', 'n1']], ['b', ['n2']]])
     expect(drawn.simulations.length).toBe(built)
   })
 
-  it("toggles a filter axis's value from its glow row, and the key it hid is no longer visible", async () => {
-    const view = await mountLegend({ glow: { by: 'axis', axis: 'team' } })
-    await act(async () => view.last()[1].toggle!('a'))
-    const [hidden, touched] = view.lastWrite()
-    expect(chosenOn(hidden, 'team')).toEqual({ except: new Set(['a']) })
-    expect(touched).toEqual(['team'])
-    expect(view.last()[1].shown('a')).toBe(false)
-    expect(view.last()[0].glow!.map(k => [k.id, k.visible])).toEqual([['a', false], ['b', true]])
+  it('warms the layout when a new glow retunes glowCohesion, and not without it', async () => {
+    for (const [glowCohesion, warms] of [[3, true], [1, false]] as const) {
+      const view = await mountGlowing({ coloring: { glow: { axis: 'team' } }, glowCohesion })
+      const nudge = vi.spyOn(drawn.simulations[drawn.simulations.length - 1] as { nudge(by: number): void }, 'nudge')
+      await view.render({ coloring: { glow: { axis: 'site' } }, glowCohesion })
+      expect(nudge.mock.calls.length > 0).toBe(warms)
+    }
   })
 
-  it('hides only the toggled value of an emptyMeans all axis that chooses nothing', async () => {
-    const narrowing = createTaxonomy({ styleAxis: 'kind', values: [], filterAxes: [{ id: 'team', emptyMeans: 'all' }] })
-    const view = await mountLegend({ glow: { by: 'axis', axis: 'team' } }, { taxonomy: narrowing, defaultFilter: new Map([['team', new Set<string>()]]) })
-    expect(view.last()[1].shown('a')).toBe(true)
-    await act(async () => view.last()[1].toggle!('a'))
-    expect([view.last()[1].shown('a'), view.last()[1].shown('b')]).toEqual([false, true])
-  })
-
-  it('shows every key and toggles none while the glow follows a node colouring', async () => {
-    const [, control] = (await mountLegend({ glow: { by: 'node', keys: [{ id: 'a', label: 'A' }], of: n => n.values.team } })).last()
-    expect(control.shown('a')).toBe(true)
-    expect(control.toggle).toBeUndefined()
+  it('warms the layout when glowCohesion changes under one glow', async () => {
+    const coloring = { glow: { axis: 'team' } }
+    const view = await mountGlowing({ coloring, glowCohesion: 1 })
+    const nudge = vi.spyOn(drawn.simulations[drawn.simulations.length - 1] as { nudge(by: number): void }, 'nudge')
+    await view.render({ coloring, glowCohesion: 3 })
+    expect(nudge).toHaveBeenCalled()
   })
 })
 
-describe('legend', () => {
-  it('hands the fill always, the glow and the ring when they colour, each key in the theme and named by labels', async () => {
-    const byTeam = { by: 'axis', axis: 'team' } as const
-    const view = await mountLegend({}, { groups: undefined })
-    expect([view.last()[0].glow, view.last()[0].ring]).toEqual([undefined, undefined])
-    const named = await mountLegend({ fill: byTeam, glow: byTeam, ring: byTeam }, { labels: { team: { a: 'Alpha' } } })
-    const [channels] = named.last()
-    for (const keys of [channels.fill!, channels.glow!, channels.ring!]) {
-      expect(keys).toEqual([{ id: 'a', label: 'Alpha', color: PALETTE[0].light, visible: true }, { id: 'b', label: 'b', color: PALETTE[1].light, visible: true }])
+describe('the colour panel', () => {
+  /** The box beside `label` in the shown tab. */
+  const box = (el: HTMLElement, label: string) => [...el.querySelectorAll('.gv-graph-control-section-slot.active .gv-color-item')]
+    .find(item => item.querySelector('.gv-color-label')!.textContent === label)!.querySelector('input')!
+
+  it('shows no fill as the style colours, sub-groups split, and an unticked leaf leaves its siblings their own', async () => {
+    const color = (c: string) => ({ light: { fill: c, border: c }, dark: { fill: c, border: c } })
+    const nested = createTaxonomy({
+      styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind', values: [
+        { id: 'org', label: 'org' }, { id: 'inner', label: 'inner', parent: 'org' },
+        { id: 'fac', label: 'fac', parent: 'inner', color: color('#111111') }, { id: 'dep', label: 'dep', parent: 'inner', color: color('#222222') },
+      ] }],
+    })
+    const graph: Graph = { nodes: ['fac', 'dep'].map(kind => ({ id: kind, name: kind, values: { kind } })), edges: [] }
+    // The undeclared axis first, so the canvas left drawn is the view's own colouring.
+    for (const coloring of [{ fill: { axis: 'nowhere' } }, undefined]) {
+      const heard: Coloring[] = []
+      const el = document.createElement('div')
+      await act(async () => newRoot(el).render(React.createElement(GraphView, { graph, taxonomy: nested, coloring, onColoringChange: next => heard.push(next) })))
+      const caret = () => el.querySelector<HTMLButtonElement>('.gv-graph-control-section-slot.active button.gv-color-caret[aria-expanded=false]')
+      for (let c = caret(); c; c = caret()) await act(async () => c.click())
+      expect([box(el, 'org').indeterminate, box(el, 'inner').indeterminate]).toEqual([true, true])
+      await act(async () => box(el, 'fac').click())
+      expect(heard).toEqual([{ fill: { axis: 'kind', values: { org: 'split', inner: 'split', fac: 'off' } } }])
     }
+    expect(['fac', 'dep'].map(id => pairFor(drawn.fill!, id, NEUTRAL_FILL))).toEqual([NEUTRAL_FILL, nested.styleOf('dep').color])
+  })
+
+  it('returns Fill to the style colours, sub-groups split, when its picker picks the style axis; Ring and Glow take the axis alone', async () => {
+    const heard: Coloring[] = []
+    const nested = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind', values: [{ id: 'org' }, { id: 'fac', parent: 'org' }] }, { id: 'team', label: 'team' }] })
+    const el = document.createElement('div')
+    await act(async () => newRoot(el).render(React.createElement(GraphView, { graph: first, taxonomy: nested, coloring: { fill: { axis: 'team' } }, onColoringChange: next => heard.push(next) })))
+    const pickKind = () => act(async () => {
+      const select = el.querySelector<HTMLSelectElement>('.gv-graph-control-section-slot.active select')!
+      select.value = 'kind'
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    await pickKind()
+    const tab = (name: string) => act(async () => [...el.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(t => t.textContent === name)!.click())
+    await tab('Ring')
+    await pickKind()
+    await tab('Glow')
+    await pickKind()
+    expect(heard).toEqual([
+      { fill: { axis: 'kind', values: { org: 'split' } } },
+      { fill: { axis: 'team' }, ring: { axis: 'kind' } },
+      { fill: { axis: 'team' }, glow: { axis: 'kind' } },
+    ])
+  })
+
+  it('draws by default, and not under chrome.coloring false', async () => {
+    expect((await mountGlowing({})).el.querySelector('section.gv-color-panel')?.getAttribute('aria-label')).toBe('Colours')
+    expect((await mountGlowing({ chrome: { coloring: false } })).el.querySelector('.gv-color-panel')).toBeNull()
+  })
+
+  it("hands the host's legend what its own panel takes, in its place", async () => {
+    let handed: ColorPanelProps | undefined
+    const view = await mountGlowing({ defaultColoring: { ring: { axis: 'team' } }, legend: panel => { handed = panel; return null } })
+    expect(view.el.querySelector('.gv-color-panel')).toBeNull()
+    expect(handed!.coloring).toEqual({ ring: { axis: 'team' } })
+    expect([handed!.trees.fill.axis, handed!.trees.ring!.axis, handed!.trees.glow]).toEqual(['kind', 'team', undefined])
+    expect(handed!.onColoringChange).toBeTypeOf('function')
+    await view.render({ coloring: { ring: { axis: 'team' } }, legend: panel => { handed = panel; return null } })
+    expect(handed!.onColoringChange).toBeUndefined()
+  })
+
+  it('draws an unticked value neutral and keeps it drawn, on its own colouring', async () => {
+    const view = await mountGlowing({ defaultColoring: { fill: { axis: 'team' } } })
+    await act(async () => box(view.el, 'a').click())
+    expect(['n0', 'n2'].map(id => pairFor(drawn.fill!, id, NEUTRAL_FILL) === NEUTRAL_FILL)).toEqual([true, false])
+    expect(box(view.el, 'a').checked).toBe(false)
+  })
+
+  it('tells a controlling host the next colouring, and draws what it hands back', async () => {
+    const heard: Coloring[] = []
+    const view = await mountGlowing({ coloring: { fill: { axis: 'team' } }, onColoringChange: next => heard.push(next) })
+    await act(async () => box(view.el, 'a').click())
+    expect(heard).toEqual([{ fill: { axis: 'team', values: { a: 'off' } } }])
+    expect(box(view.el, 'a').checked).toBe(true)
+  })
+
+  it('glows a hovered Glow row stronger, until the pointer leaves the tree', async () => {
+    const view = await mountGlowing({ coloring: { glow: { axis: 'team' } } })
+    const row = (label: string) => box(view.el, label).closest('.gv-color-row')!
+    await act(async () => (view.el.querySelectorAll<HTMLButtonElement>('[role="tab"]')[2]!).click())
+    await act(async () => { row('b').dispatchEvent(new MouseEvent('mouseover', { bubbles: true })) })
+    expect(drawn.glows.map(g => g.strength > 1)).toEqual([false, true])
+    await act(async () => { row('b').dispatchEvent(new MouseEvent('mouseout', { bubbles: true })) })
+    expect(drawn.glows.map(g => g.strength > 1)).toEqual([false, false])
   })
 })
 
@@ -411,8 +490,10 @@ it("shows its fallback for a hook's throw, leaves the host's siblings mounted, a
   window.addEventListener('error', quiet)
   onTestFinished(() => { window.removeEventListener('error', quiet); error.mockRestore() })
   const refusing = createTaxonomy({
-    styleAxis: 'kind', values: [],
-    filterAxes: [{ id: 'team', emptyMeans: 'none', initialChosen: () => { throw new Error('seed refused') } }],
+    styleAxis: 'kind', axes: [
+      { id: 'kind', label: 'kind' },
+      { id: 'team', label: 'team', filter: { initialChosen: () => { throw new Error('seed refused') } } },
+    ],
   })
   const ref = React.createRef<GraphViewHandle>()
   const el = document.createElement('div')
@@ -551,5 +632,74 @@ describe('selection', () => {
     expect(reported).toEqual([])
     await view.render(graphOf(['a', 'x'], ['b', 'y']))
     expect(reported).toEqual([expect.objectContaining({ severity: 'warning', code: 'selected-node-missing', nodeId: 'n2' })])
+  })
+})
+
+describe('push and pull', () => {
+  const styled = createTaxonomy({
+    styleAxis: 'kind', axes: [
+      { id: 'kind', label: 'kind', values: [{ id: 'svc', label: 'Service' }, { id: 'db', label: 'Database' }] },
+      { id: 'team', label: 'team', filter: { emptyMeans: 'all' } },
+    ],
+  })
+  const graph: Graph = { nodes: [{ id: 'n0', name: 'zero', values: { kind: 'svc', team: 'red' } }, { id: 'n1', name: 'one', values: { kind: 'db', team: 'blue' } }], edges: [] }
+  const byTeam = { forces: { pair: { axis: 'team' } } } as never
+
+  async function mountControls(props: Partial<GraphViewProps>) {
+    let reported: readonly GraphDiagnostic[] = []
+    const el = document.createElement('div')
+    const root = newRoot(el)
+    await act(async () => {
+      root.render(React.createElement(GraphView, { graph, taxonomy: styled, onDiagnostics: d => { reported = d }, ...props }))
+    })
+    await act(async () => el.querySelector<HTMLButtonElement>('.gv-graph-control-panel-toggle')!.click())
+    return { tab: el.querySelector('.gv-pushpull-controls')!, ignored: () => reported.filter(d => d.code === 'tuning-field-ignored') }
+  }
+
+  it('offers no axis to key on', async () => {
+    const { tab } = await mountControls({})
+    expect(tab.querySelector('select')).toBeNull()
+  })
+
+  it('draws every push token in its style colour while the fill follows another axis', async () => {
+    const { tab } = await mountControls({ coloring: { fill: { axis: 'team' } } })
+    const fills = [...tab.querySelectorAll('.gv-spring-token > circle:not([fill="none"])')].map(c => c.getAttribute('fill'))
+    expect(fills).toEqual(['svc', 'db'].map(v => `var(${engineOf(styled).styleVar(v)})`))
+  })
+
+  it('reports a default tuning that names a push axis, once', async () => {
+    const { ignored } = await mountControls({ defaultTuning: createTuning(byTeam, styled) })
+    expect(ignored()).toEqual([expect.objectContaining({ severity: 'warning', message: expect.stringContaining(`the tuning's forces.pair.axis "team"`) })])
+  })
+
+  it('reports a preset that names a push axis, once', async () => {
+    const { ignored } = await mountControls({ presets: [{ label: 'By team', tuning: byTeam }] })
+    expect(ignored()).toEqual([expect.objectContaining({ severity: 'warning', message: expect.stringContaining(`the preset "By team"'s forces.pair.axis "team"`) })])
+  })
+
+  it('stops reporting a controlled tuning once the host hands back what it saved', async () => {
+    let reported: readonly GraphDiagnostic[] = []
+    const root = newRoot(document.createElement('div'))
+    const render = (tuning: Tuning) => act(async () => {
+      root.render(React.createElement(GraphView, { graph, taxonomy: styled, tuning, onDiagnostics: d => { reported = d } }))
+    })
+    const named = createTuning(byTeam, styled)
+    await render(named)
+    expect(reported.filter(d => d.code === 'tuning-field-ignored')).toHaveLength(1)
+    await render(tuningFromJSON(JSON.parse(JSON.stringify(tuningToJSON(named))), styled)!)
+    expect(reported.filter(d => d.code === 'tuning-field-ignored')).toEqual([])
+  })
+
+  it('reports once to a host that re-renders on every report with inline presets', async () => {
+    const onDiagnostics = vi.fn()
+    function Host() {
+      const [, setReported] = React.useState<readonly GraphDiagnostic[]>([])
+      return React.createElement(GraphView, {
+        graph, taxonomy: styled, presets: [{ label: 'By team', tuning: byTeam }],
+        onDiagnostics: d => { onDiagnostics(d); setReported(d) },
+      })
+    }
+    await act(async () => newRoot(document.createElement('div')).render(React.createElement(Host)))
+    expect(onDiagnostics).toHaveBeenCalledTimes(1)
   })
 })

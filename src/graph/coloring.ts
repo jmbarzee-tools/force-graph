@@ -1,150 +1,180 @@
-import { valuesOn } from './axis'
-import type { AxisId, AxisLabels, AxisValue } from './axis'
-import { checkedKey, groupSlotsOf, groupsByNode, nodeGroupsOf } from './groups'
-import type { GlowSource, Groups, LegendKey } from './groups'
-import type { Graph, GraphNode } from './model'
+import { OTHER, hasOwn } from './axis'
+import type { AxisId, AxisLabels, AxisValue, ResolvedAxis } from './axis'
+import { glowSlotsOf } from './glow'
+import type { GlowSource } from './glow'
+import type { Graph } from './model'
 import { cssSuffix, hueOf, pairOf } from './scheme'
 import type { Theme, ThemedColor, ThemedHue } from './scheme'
-import { namerFor, styleLabelFor } from './simulation'
+import { NEUTRAL_STROKE } from './shapes'
+import { styleLabelFor } from './simulation'
 import type { Taxonomy } from './taxonomy'
-import type { GraphDiagnostic } from './validate'
+import { isPlainRecord } from '../json'
 
-/** Where a one-key channel's colours come from: a node's value on an axis, or the key a host function answers. */
-export type Coloring =
-  | { by: 'axis'; axis: AxisId; keys?: readonly LegendKey[] }
-  | { by: 'node'; keys: readonly LegendKey[]; of: (node: GraphNode) => string | undefined }
+/** What a tier does with a value's nodes: colour them, draw them neutral, or (on a sub-group) let each child decide. */
+export type TierState = 'off' | 'on' | 'split'
 
-/** Where a many-key channel's colours come from: a one-key colouring, or the view's groups. */
-export type SetColoring = Coloring | { by: 'groups' }
-
-/** A colouring over one graph. */
-export interface ResolvedColoring {
-  /** Every key, in slot order, with its legend label, hue and glow weight. */
-  keys: ReadonlyMap<string, { label: string; hue: ThemedHue; weight?: number }>
-  /** Every node's keys, by node id; a keyless node's is empty. */
-  of: ReadonlyMap<string, readonly string[]>
-  /** `key-color-invalid` once per key, `key-undeclared` once per answered key no key declares. */
-  diagnostics: readonly GraphDiagnostic[]
+/** One tier: the axis it reads, and each value's state; a value it does not list is on. */
+export interface TierColoring {
+  /** The axis whose values colour the tier. */
+  axis: AxisId
+  /** Each listed value's state, by own key. */
+  values?: Readonly<Record<AxisValue, TierState>>
 }
 
-const NONE: readonly string[] = Object.freeze([])
+/** Where the nodes' colours come from, tier by tier. */
+export interface Coloring {
+  /** Each node's body. */
+  fill?: TierColoring
+  /** A ring around each node. */
+  ring?: TierColoring
+  /** A glow over each value's nodes. */
+  glow?: TierColoring
+}
+
+const TIERS: readonly string[] = ['fill', 'ring', 'glow'] satisfies readonly (keyof Coloring)[]
+const STATES: readonly unknown[] = ['off', 'on', 'split'] satisfies readonly TierState[]
+
+/** The colouring JSON.stringify wrote, or undefined when `value` is not that shape. */
+export function coloringFromJSON(value: unknown): Coloring | undefined {
+  if (!isPlainRecord(value)) return undefined
+  const out: Record<string, TierColoring> = {}
+  for (const [tier, stored] of Object.entries(value)) {
+    if (!TIERS.includes(tier) || !isPlainRecord(stored) || typeof stored.axis !== 'string') return undefined
+    const { axis, values } = stored
+    if (values === undefined) out[tier] = { axis }
+    else if (isPlainRecord(values) && Object.values(values).every(s => STATES.includes(s))) out[tier] = { axis, values: { ...values } as Record<AxisValue, TierState> }
+    else return undefined
+  }
+  return out
+}
+
+/** Whether two tiers say the same: their axis, and each value's state. */
+export function tiersEqual(a: TierColoring | undefined, b: TierColoring | undefined): boolean {
+  if (a === b) return true
+  if (!a || !b || a.axis !== b.axis) return false
+  const states = Object.entries(a.values ?? {})
+  const other = b.values ?? {}
+  return states.length === Object.keys(other).length && states.every(([v, s]) => hasOwn(other, v) && other[v] === s)
+}
+
+/** A ring over one graph. */
+export interface ResolvedColoring {
+  /** Every key, in slot order, with its label, hue and glow weight. */
+  keys: ReadonlyMap<string, { label: string; hue: ThemedHue; weight?: number }>
+  /** Each ringed node's key, by node id. */
+  of: ReadonlyMap<string, string>
+}
+
+/** The body of a node a tier draws neutral; ringless and glowless besides. */
+export const NEUTRAL_FILL: ThemedColor = pairOf(NEUTRAL_STROKE.color)
+
+/** A tier over one graph: every value in `valuesOver` order, with its colour whatever its state; those some node wears, with their colours; and each coloured node's value. */
+interface Tier {
+  axis: AxisId
+  order: readonly AxisValue[]
+  colors: ReadonlyMap<AxisValue, ThemedColor>
+  keys: ReadonlyMap<AxisValue, { label: string; color: ThemedColor; weight?: number }>
+  of: ReadonlyMap<string, AxisValue>
+}
+
+/** Each of `order`'s palette slots. */
+type Slots = (order: readonly AxisValue[], axis: ResolvedAxis, graph: Graph) => readonly number[]
+
+/** Its place among the values. */
+const inOrder: Slots = order => order.map((_, i) => i)
+
+/** Its `glowSlotsOf` slot, each value's members its subtree's nodes: values whose nodes neighbour each other stand apart. The catch-all, last, takes none. */
+const apart: Slots = (order, axis, graph) => {
+  const values = order.filter(v => v !== OTHER)
+  const members = new Map(values.map(v => [v, new Set<string>()]))
+  for (const node of graph.nodes) {
+    const leaf = axis.leafOf(node)
+    for (const v of [leaf, ...axis.ancestors(leaf)]) members.get(v)?.add(node.id)
+  }
+  return glowSlotsOf(values.map(v => ({ nodeIds: members.get(v)!, declared: axis.value(v).color !== undefined })), graph.edges)
+}
 
 /**
- * Each node's keys and each key's hue. Declared keys win; an axis without
- * them takes its values across the graph in its chips' order, or the style
- * axis's declared order and fills. A key with no colour takes the palette
- * slot of its place among the keys, so a filter recolours nothing; a group,
- * its `groupSlotsOf` slot. An axis's keys are named as its chips are, through
- * `labels`. The groups' own warnings are `nodeGroupsOf`'s to report.
+ * The tier over `graph`, or undefined when absent or its axis is not the
+ * taxonomy's. Each node walks its leaf's sub-groups root first: an off value
+ * draws it neutral, an on one or a leaf colours it, a split one hands it to
+ * the next.
  */
-export function resolveColoring(coloring: SetColoring, graph: Graph, taxonomy: Taxonomy, groups: Groups, labels?: AxisLabels): ResolvedColoring {
-  const diagnostics: GraphDiagnostic[] = []
-  const keys = new Map<string, { label: string; hue: ThemedHue; weight?: number }>()
-  const of = new Map<string, readonly string[]>()
-  const declare = (list: readonly LegendKey[]) => {
-    for (const k of list) if (!keys.has(k.id)) keys.set(k.id, { label: k.label, hue: hueOf(checkedKey(k, diagnostics).color, keys.size), weight: k.weight })
-  }
-
-  if (coloring.by === 'groups') {
-    const listed = nodeGroupsOf(groups, graph.nodes).groups
-    const slots = groupSlotsOf(listed, graph.edges)
-    const labels = new Map('of' in groups ? groups.keys.map(k => [k.id, k.label]) : [])
-    listed.forEach((g, i) => {
-      if (!keys.has(g.id)) keys.set(g.id, { label: labels.get(g.id) ?? g.id, hue: hueOf(g.color, slots[i]), weight: g.weight })
-    })
-    const byNode = groupsByNode(listed)
-    for (const node of graph.nodes) of.set(node.id, byNode.get(node.id) ?? NONE)
-    return { keys, of, diagnostics }
-  }
-
-  let keyOf: (node: GraphNode) => string | undefined
-  if (coloring.by === 'node') {
-    declare(coloring.keys)
-    keyOf = coloring.of
-  } else {
-    const { axis } = coloring
-    keyOf = n => n.values[axis]
-    if (coloring.keys) declare(coloring.keys)
-    else if (axis === taxonomy.styleAxis()) {
-      const present = new Set(valuesOn(graph.nodes, axis))
-      const labelFor = styleLabelFor(taxonomy, labels)
-      for (const v of taxonomy.styleValues()) {
-        if (!present.has(v)) continue
-        const { color } = taxonomy.styleOf(v)
-        keys.set(v, { label: labelFor(v), hue: { light: color.light.fill, dark: color.dark.fill } })
-      }
-    } else {
-      const values = valuesOn(graph.nodes, axis)
-      const descriptor = taxonomy.axisFor(axis)
-      const { labelFor } = namerFor(taxonomy, axis, labels)
-      const ordered: readonly AxisValue[] = descriptor ? descriptor.chipsFor(values).flatMap(c => c.values) : values
-      declare(ordered.map(v => ({ id: v, label: labelFor(v) })))
-    }
-  }
-
-  const single = new Map([...keys.keys()].map(k => [k, Object.freeze([k])]))
-  const undeclared = new Set<string>()
+function tierOf(tier: TierColoring | undefined, graph: Graph, taxonomy: Taxonomy, labels: AxisLabels | undefined, slots: Slots): Tier | undefined {
+  const axis = tier && taxonomy.axis(tier.axis)
+  if (!axis) return undefined
+  const states = tier.values ?? {}
+  const order = axis.valuesOver(graph.nodes)
+  const slot = slots(order, axis, graph)
+  const named = new Map(order.map((v, i) => {
+    const { label, color, weight } = axis.value(v, labels)
+    return [v, { label, weight, color: color ?? (v === OTHER ? undefined : pairOf(hueOf(undefined, slot[i]))) }]
+  }))
+  const of = new Map<string, AxisValue>()
   for (const node of graph.nodes) {
-    const key = keyOf(node)
-    of.set(node.id, (key !== undefined && single.get(key)) || NONE)
-    if (coloring.by === 'node' && key !== undefined && !keys.has(key) && !undeclared.has(key)) {
-      undeclared.add(key)
-      diagnostics.push({ severity: 'warning', code: 'key-undeclared', nodeId: node.id, message: `node ${JSON.stringify(node.id)} has key ${JSON.stringify(key)}, which the colouring's keys do not declare; the view colours it by none` })
+    const leaf = axis.leafOf(node)
+    for (const v of [leaf, ...axis.ancestors(leaf)].reverse()) {
+      const state = hasOwn(states, v) ? states[v] : 'on'
+      if (state === 'split' && axis.children(v).length > 0) continue
+      if (state !== 'off' && named.get(v)!.color) of.set(node.id, v)
+      break
     }
   }
-  return { keys, of, diagnostics }
+  const worn = new Set(of.values())
+  const keys = new Map(order.flatMap(v => {
+    const { label, color, weight } = named.get(v)!
+    return worn.has(v) ? [[v, { label, color: color!, weight }] as const] : []
+  }))
+  const colors = new Map(order.flatMap(v => { const { color } = named.get(v)!; return color ? [[v, color] as const] : [] }))
+  return { axis: axis.id, order, colors, keys, of }
 }
 
-/** Whether two colourings say the same: `by`, `axis`, `keys` by id, label, colour and weight, and `of` by identity. */
-export function coloringsEqual(a: SetColoring | undefined, b: SetColoring | undefined): boolean {
-  if (a === b) return true
-  if (!a || !b || a.by !== b.by) return false
-  if (a.by === 'groups') return true
-  if (!keysEqual(a.keys, (b as Coloring).keys)) return false
-  return a.by === 'axis' ? a.axis === (b as typeof a).axis : a.of === (b as typeof a).of
+const hueOfFill = (color: ThemedColor): ThemedHue => ({ light: color.light.fill, dark: color.dark.fill })
+
+/** The ring a tier gives a graph: each worn value's fill hue; none when absent. */
+export function ringOf(tier: TierColoring | undefined, graph: Graph, taxonomy: Taxonomy, labels?: AxisLabels): ResolvedColoring | null {
+  const resolved = tierOf(tier, graph, taxonomy, labels, inOrder)
+  if (!resolved) return null
+  return {
+    keys: new Map([...resolved.keys].map(([id, { label, color, weight }]) => [id, { label, hue: hueOfFill(color), weight }])),
+    of: resolved.of,
+  }
 }
-
-const keysEqual = (a: readonly LegendKey[] | undefined, b: readonly LegendKey[] | undefined): boolean =>
-  a === b || (!!a && !!b && a.length === b.length && a.every((k, i) => k.id === b[i].id && k.label === b[i].label && colorsEqual(k.color, b[i].color) && k.weight === b[i].weight))
-
-const colorsEqual = (a: LegendKey['color'], b: LegendKey['color']): boolean =>
-  a === b || (typeof a === 'object' && typeof b === 'object' && a.light === b.light && a.dark === b.dark)
 
 /** A node's fill: each key's label, colour and custom property, and each node's key. */
 export interface Fill {
-  /** The axis the fill follows; undefined when a host function answers each node's key. */
-  axis: AxisId | undefined
-  /** Every key, in slot order, with its legend label, colour, and the custom property its fill is published under (`-border` for its border). */
+  /** The axis the fill follows. */
+  axis: AxisId
+  /** Every key, in slot order, with its label, colour, and the custom property its fill is published under (`-border` for its border). */
   keys: ReadonlyMap<string, { label: string; color: ThemedColor; cssVar: string }>
   /** Each keyed node's key, by node id. */
   of: ReadonlyMap<string, string>
-  /** What resolving the colouring reported. */
-  diagnostics: readonly GraphDiagnostic[]
+  /** What a keyless node wears: set by a tier, which draws it neutral; absent on the style colours. */
+  neutral?: ThemedColor
 }
 
 /**
- * The fill a colouring gives a graph. Absent, or the style axis without
- * keys, it is every declared style's own colour; otherwise each key's hue as
- * a body's fill and border. Keys are named through `labels`.
+ * The fill a tier gives a graph: each worn value's colour as a body's fill
+ * and border, an off node neutral. Absent, or on an axis the taxonomy does
+ * not declare, it is every declared style's own colour. Keys are named
+ * through `labels`.
  */
-export function fillOf(coloring: Coloring | undefined, graph: Graph, taxonomy: Taxonomy, labels?: AxisLabels): Fill {
-  const styleAxis = taxonomy.styleAxis()
-  if (!coloring || (coloring.by === 'axis' && coloring.axis === styleAxis && !coloring.keys)) {
-    const labelFor = styleLabelFor(taxonomy, labels)
-    const keys = new Map(taxonomy.styleValues().map(v => [v, { label: labelFor(v), color: taxonomy.styleOf(v).color, cssVar: taxonomy.colorVar(v) }]))
-    const of = new Map<string, string>()
-    for (const node of graph.nodes) {
-      const v = node.values[styleAxis]
-      if (v !== undefined && keys.has(v)) of.set(node.id, v)
-    }
-    return { axis: styleAxis, keys, of, diagnostics: [] }
+export function fillOf(tier: TierColoring | undefined, graph: Graph, taxonomy: Taxonomy, labels?: AxisLabels): Fill {
+  const resolved = tierOf(tier, graph, taxonomy, labels, inOrder)
+  if (resolved) {
+    const cssVar = cssVarsFor(resolved.order)
+    const keys = new Map([...resolved.keys].map(([id, { label, color }]) => [id, { label, color, cssVar: cssVar.get(id)! }]))
+    return { axis: resolved.axis, keys, of: resolved.of, neutral: NEUTRAL_FILL }
   }
-  const resolved = resolveColoring(coloring, graph, taxonomy, [], labels)
-  const cssVar = cssVarsFor([...resolved.keys.keys()])
-  const keys = new Map([...resolved.keys].map(([id, { label, hue }]) => [id, { label, color: pairOf(hue), cssVar: cssVar.get(id)! }]))
+  const styleAxis = taxonomy.styleAxis()
+  const labelFor = styleLabelFor(taxonomy, labels)
+  const keys = new Map(taxonomy.styleValues().map(v => [v, { label: labelFor(v), color: taxonomy.styleOf(v).color, cssVar: taxonomy.colorVar(v) }]))
   const of = new Map<string, string>()
-  for (const [id, [key]] of resolved.of) if (key !== undefined) of.set(id, key)
-  return { axis: coloring.by === 'axis' ? coloring.axis : undefined, keys, of, diagnostics: resolved.diagnostics }
+  for (const node of graph.nodes) {
+    const v = node.values[styleAxis]
+    if (v !== undefined && keys.has(v)) of.set(node.id, v)
+  }
+  return { axis: styleAxis, keys, of }
 }
 
 /**
@@ -163,68 +193,102 @@ function cssVarsFor(keys: readonly string[]): Map<string, string> {
   }))
 }
 
-/** A node's fill and border: its key's, else `fallback`. Allocates nothing, for the draw loop. */
+/** A node's fill and border: its key's, else the fill's neutral, else `fallback`. Allocates nothing, for the draw loop. */
 export function pairFor(fill: Fill, id: string, fallback: ThemedColor): ThemedColor {
   const key = fill.of.get(id)
-  return (key !== undefined && fill.keys.get(key)?.color) || fallback
+  return (key !== undefined && fill.keys.get(key)?.color) || fill.neutral || fallback
 }
 
-/** A node's hue: its first key's, else undefined. Allocates nothing, for the draw loop. */
+/** A node's hue: its key's, else undefined. Allocates nothing, for the draw loop. */
 export function hueFor(coloring: ResolvedColoring, id: string): ThemedHue | undefined {
-  const key = coloring.of.get(id)?.[0]
+  const key = coloring.of.get(id)
   return key === undefined ? undefined : coloring.keys.get(key)?.hue
 }
 
 /**
- * What the glow follows: one source per key of a set colouring, its members
- * the nodes holding the key, coloured by the key's hue, named by its label
- * and swelling by its weight. Absent, the colouring is the groups.
+ * What the glow follows: one source per value a tier's nodes wear, coloured
+ * by its fill hue, named by its label and swelling by its weight. None when
+ * absent, or on an axis the taxonomy does not declare.
  */
-export function glowOf(coloring: SetColoring = { by: 'groups' }, graph: Graph, taxonomy: Taxonomy, groups: Groups, labels?: AxisLabels): { sources: readonly GlowSource[]; diagnostics: readonly GraphDiagnostic[] } {
-  const { keys, of, diagnostics } = resolveColoring(coloring, graph, taxonomy, groups, labels)
-  const members = new Map([...keys.keys()].map(k => [k, new Set<string>()]))
-  for (const [id, held] of of) for (const k of held) members.get(k)!.add(id)
-  return { sources: [...keys].map(([id, { label, hue, weight }]) => ({ id, label, nodeIds: members.get(id)!, color: hue, weight })), diagnostics }
+export function glowOf(tier: TierColoring | undefined, graph: Graph, taxonomy: Taxonomy, labels?: AxisLabels): readonly GlowSource[] {
+  const resolved = tierOf(tier, graph, taxonomy, labels, apart)
+  if (!resolved) return []
+  const members = new Map([...resolved.keys.keys()].map(k => [k, new Set<string>()]))
+  for (const [id, v] of resolved.of) members.get(v)!.add(id)
+  return [...resolved.keys].map(([id, { label, color, weight }]) => ({ id, label, nodeIds: members.get(id)!, color: hueOfFill(color), weight }))
 }
 
-/** One key of a colour channel as drawn. */
-export interface ChannelKey {
-  /** The key's id: a value, a group, or what a host function answers. */
-  id: string
-  /** The key's name, as the chips and the hover box give it. */
+/** One value as a tier draws it. */
+export interface TierRow {
+  /** On the tree's axis. */
+  id: AxisValue
+  /** Its name, through `labels`. */
   label: string
-  /** The key's colour in the pane's theme. */
+  /** Its own colour on this tier in the pane's theme, whatever its state; neutral for an uncoloured catch-all. */
   color: string
-  /** Whether a visible node wears the key. */
-  visible: boolean
+  /** Visible nodes on it or under it. */
+  count: number
+  /** As the tier reads it: unlisted is `on`, a leaf is never `split`. */
+  state: TierState
+  /** [] for a leaf. */
+  children: readonly TierRow[]
 }
 
-/** Each colour channel's keys as drawn, in slot order; a channel that colours by nothing is absent. */
-export interface ColorChannels {
-  /** The body's fill. */
-  fill?: readonly ChannelKey[]
-  /** The glow. */
-  glow?: readonly ChannelKey[]
-  /** The ring. */
-  ring?: readonly ChannelKey[]
+/** A tier's axis and its values, roots first in `valuesOver` order. */
+export interface TierTree {
+  /** The axis the tier reads. */
+  axis: AxisId
+  /** The roots. */
+  rows: readonly TierRow[]
 }
 
 /**
- * Each channel's keys as drawn in `theme`, visible while a node of
- * `visibleIds` wears them. The fill is always present; the glow and the ring
- * when given.
+ * Tier `name`'s values as the canvas draws them in `theme`, each counting the
+ * nodes of `visibleIds` on it or under it. Undefined when absent, or on an
+ * axis the taxonomy does not declare.
  */
-export function colorChannels(fill: Fill, glow: readonly GlowSource[] | undefined, ring: ResolvedColoring | null, visibleIds: ReadonlySet<string>, theme: Theme): ColorChannels {
-  const worn = (keysOf: (id: string) => readonly string[] | undefined) => {
-    const out = new Set<string>()
-    for (const id of visibleIds) for (const key of keysOf(id) ?? NONE) out.add(key)
-    return out
+export function tierTree(name: keyof Coloring, tier: TierColoring | undefined, graph: Graph, taxonomy: Taxonomy, labels: AxisLabels | undefined, visibleIds: ReadonlySet<string>, theme: Theme): TierTree | undefined {
+  const resolved = tierOf(tier, graph, taxonomy, labels, name === 'glow' ? apart : inOrder)
+  if (!resolved) return undefined
+  const axis = taxonomy.axis(resolved.axis)!
+  const states = tier!.values ?? {}
+  const count = new Map<AxisValue, number>()
+  for (const node of graph.nodes) {
+    if (!visibleIds.has(node.id)) continue
+    const leaf = axis.leafOf(node)
+    for (const v of [leaf, ...axis.ancestors(leaf)]) count.set(v, (count.get(v) ?? 0) + 1)
   }
-  const fillWorn = worn(id => { const key = fill.of.get(id); return key === undefined ? undefined : [key] })
-  const ringWorn = ring && worn(id => ring.of.get(id))
-  return {
-    fill: [...fill.keys].map(([id, { label, color }]) => ({ id, label, color: color[theme].fill, visible: fillWorn.has(id) })),
-    glow: glow?.map(({ id, label, color, nodeIds }) => ({ id, label, color: color[theme], visible: [...nodeIds].some(n => visibleIds.has(n)) })),
-    ring: ring ? [...ring.keys].map(([id, { label, hue }]) => ({ id, label, color: hue[theme], visible: ringWorn!.has(id) })) : undefined,
+  const rowOf = (id: AxisValue): TierRow => {
+    const children = axis.children(id).map(rowOf)
+    const state = hasOwn(states, id) ? states[id] : 'on'
+    return {
+      id,
+      label: axis.value(id, labels).label,
+      color: (resolved.colors.get(id) ?? NEUTRAL_FILL)[theme].fill,
+      count: count.get(id) ?? 0,
+      state: state === 'split' && children.length === 0 ? 'on' : state,
+      children,
+    }
   }
+  return { axis: resolved.axis, rows: resolved.order.filter(v => axis.ancestors(v).length === 0).map(rowOf) }
+}
+
+/** The tier an absent fill draws: the style axis, every sub-group split, so each leaf wears its own style colour. */
+export function styleTier(taxonomy: Taxonomy): TierColoring {
+  const axis = taxonomy.axis(taxonomy.styleAxis())!
+  return { axis: axis.id, values: Object.fromEntries(axis.valuesOver([]).filter(v => axis.children(v).length > 0).map(v => [v, 'split' as const])) }
+}
+
+/** What a click on a value's box makes its state: a leaf turns off and on, a sub-group runs on, off, split. */
+export function nextState(state: TierState, isGroup: boolean): TierState {
+  if (!isGroup) return state === 'off' ? 'on' : 'off'
+  return state === 'on' ? 'off' : state === 'off' ? 'split' : 'on'
+}
+
+/** `coloring` with one value's state on tier `name`, which it holds: `on` unlists the value, and a tier listing none drops `values`. */
+export function withState(coloring: Coloring, name: keyof Coloring, value: AxisValue, state: TierState): Coloring {
+  const { axis, values = {} } = coloring[name]!
+  const kept = Object.entries(values).filter(([v]) => v !== value)
+  const next = Object.fromEntries(state === 'on' ? kept : [...kept, [value, state]])
+  return { ...coloring, [name]: Object.keys(next).length > 0 ? { axis, values: next } : { axis } }
 }

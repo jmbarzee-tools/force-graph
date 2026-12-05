@@ -11,14 +11,12 @@ import { PushPullControls } from './PushPullControls'
 import { GravityControls } from './GravityControls'
 import type { GravityHover } from './GravityControls'
 import { Slider } from './controls/Slider'
+import { TabSlot, Tabs } from './controls/Tabs'
 import { EquationSection } from './controls/EquationSection'
 import { PopProvider, FormulaValue } from './controls/PopContext'
-import { HiddenByContext } from './controls/NothingVisible'
-import type { HiddenBy } from './controls/NothingVisible'
 import { Curve } from './controls/Curve'
 import type { Span } from './controls/Curve'
-import type { AxisOption, LayoutAxisOption } from '../graph/simulation'
-import type { AxisMapping } from '../graph/axis'
+import type { LayoutAxisOption } from '../graph/simulation'
 import type { PresetMenu } from './graph-view/usePresets'
 import { useStrings } from './graph-view/strings'
 
@@ -52,19 +50,14 @@ interface GraphControlPanelProps {
   // every force-control edit so the layout responds live. See GraphView's
   // handleForceAdjust.
   onAdjust: () => void
-  // Edits that relocate nodes — gravity's mode and toggles, the push/pull axis.
+  // Edits that relocate nodes — gravity's mode, toggles and axes.
   // Routed through GraphView so the simulation params update and the layout
   // reheats harder than a numeric nudge.
   onRelayout: (partial: Partial<ForceParams>) => void
-  /** Every axis push/pull may key on for this graph, with its measured cost. */
-  axes: readonly AxisOption[]
-  /** Every axis X or Y may key on: those mappings, and the computed scalars. */
+  /** Every axis X or Y may key on, with its measured cost, and the computed scalars. */
   layoutAxes: readonly LayoutAxisOption[]
   /** What the post-filter visible set holds, per control: the only buckets and categories worth a token or a column. */
   present: PresentSets
-  /** The control a force tab names when nothing is visible. */
-  hiddenBy: HiddenBy
-  onAxisChange: (mapping: AxisMapping) => void
   onActiveSection: (section: ForceSection) => void
   onActivePushBucket: (bucket: string | null) => void
   onActiveGravityBucket: (hover: GravityHover | null) => void
@@ -107,15 +100,15 @@ interface NodeScaleSliderDef extends RangeDef {
 
 // --- PUSH/PULL section ---
 //
-// The pair forces live in PushPullControls: the shared axis dropdown, then Push
-// (ChargeControls: a 2D charge map + a charge-falloff read-out) and Pull
-// (SpringControls: a 2D spring map + a force-curve read-out) as sub-tabs.
+// The pair forces live in PushPullControls: Push (ChargeControls: a 2D
+// charge map + a charge-falloff read-out) and Pull (SpringControls: a 2D
+// spring map + a force-curve read-out) as sub-tabs.
 
 // --- GRAVITY section ---
 //
 // The Gravity tab's controls live in GravityControls: X Axis and Y Axis (the
-// same per-axis surface, Y carrying the Radial switch) and Topological. Center
-// gravity is the unexplained baseline.
+// same per-axis surface, Y's body carrying the Radial switch). Center gravity is
+// the unexplained baseline.
 
 const FRICTION: SliderDef = { key: 'velocityDecay', text: 'friction', min: 0.05, max: 0.95, step: 0.05 }
 const COOLING: SliderDef = { key: 'alphaDecay', text: 'cooling', min: 0.0005, max: 0.02, step: 0.0005 }
@@ -154,7 +147,7 @@ const NODE_SCALE_EQUATION = (
 )
 
 export function GraphControlPanel({
-  params, resolved, onParamChange, onAdjust, onRelayout, axes, layoutAxes, present, hiddenBy, onAxisChange,
+  params, resolved, onParamChange, onAdjust, onRelayout, layoutAxes, present,
   onActiveSection,
   onActivePushBucket, onActiveGravityBucket, onActivePullEdge,
   nodeScale, onNodeScaleChange, presets, onPreset,
@@ -182,7 +175,7 @@ export function GraphControlPanel({
   }, [onActivePushBucket])
 
   // Links the band pseudo-plot to the canvas band/ring highlight (and dims the
-  // other columns/stripes).
+  // other buckets).
   const [hoveredGravityBucket, setHoveredGravityBucket] = React.useState<GravityHover | null>(null)
   const handleHoverGravityBucket = React.useCallback((h: GravityHover | null) => {
     setHoveredGravityBucket(h)
@@ -200,60 +193,44 @@ export function GraphControlPanel({
   }, [onParamChange, onAdjust])
 
   return (
-    <div className={`gv-graph-control-panel ${open ? 'open' : ''}`}>
-      <button
-        className="gv-graph-control-panel-toggle"
-        onClick={() => setOpen(!open)}
-        title={s.controlsTitle}
-      >
-        {open ? '▼' : '▶'} {s.controls}
-      </button>
+    <div className="gv-graph-control-panel">
+      <div className="gv-graph-control-panel-header">
+        <button
+          type="button"
+          className="gv-graph-control-panel-toggle"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          title={s.controlsTitle}
+        >
+          {open ? '▼' : '▶'} {s.controls}
+        </button>
+        <PresetRow menu={presets} onPreset={onPreset} />
+      </div>
 
       {open && (
         <PopProvider>
-        <HiddenByContext.Provider value={hiddenBy}>
         <div className="gv-graph-control-panel-body">
-          <PresetRow menu={presets} onPreset={onPreset} />
-
           {/* Control tabs — only one section is shown at a time. */}
-          <div className="gv-graph-control-tabs" role="tablist">
-            {CONTROL_TABS.map(t => (
-              <button
-                key={t.id}
-                role="tab"
-                aria-selected={activeTab === t.id}
-                className={`gv-graph-control-tab${activeTab === t.id ? ' active' : ''}`}
-                onClick={() => setActiveTab(t.id)}
-              >
-                {s[t.label]}
-              </button>
-            ))}
-          </div>
+          <Tabs tabs={CONTROL_TABS.map(t => ({ id: t.id, label: s[t.label] }))} active={activeTab} onSelect={setActiveTab} />
 
-          {/* All four sections are always mounted and stacked in the same grid
-              cell; only the active one is visible. The grid auto-sizes to the
-              tallest/widest tab, so the panel never resizes when switching
-              tabs — the browser computes the "max required space" for us. */}
           <div className="gv-graph-control-sections">
             {/* PUSH/PULL section */}
-            <SectionSlot active={activeTab === 'forces'}>
+            <TabSlot active={activeTab === 'forces'}>
               <PushPullControls
                 params={params}
                 resolved={resolved}
-                axes={axes}
                 present={present}
                 onParamChange={emitParamChange}
-                onAxisChange={onAxisChange}
                 onActiveSection={onActiveSection}
                 hoveredPushBucket={hoveredPushBucket}
                 onHoverPushBucket={handleHoverPushBucket}
                 hoveredEdge={hoveredPullEdge}
                 onHoverEdge={handleHoverPullEdge}
               />
-            </SectionSlot>
+            </TabSlot>
 
             {/* GRAVITY section */}
-            <SectionSlot active={activeTab === 'gravity'}>
+            <TabSlot active={activeTab === 'gravity'}>
               <EquationSection
                 subtitle=""
                 equation=""
@@ -270,9 +247,9 @@ export function GraphControlPanel({
                   onHover={handleHoverGravityBucket}
                 />
               </EquationSection>
-            </SectionSlot>
+            </TabSlot>
 
-            <SectionSlot active={activeTab === 'misc'}>
+            <TabSlot active={activeTab === 'misc'}>
               <MiscControls
                 params={params}
                 nodeScale={nodeScale}
@@ -280,10 +257,9 @@ export function GraphControlPanel({
                 onNodeScaleChange={onNodeScaleChange}
                 onActiveSection={onActiveSection}
               />
-            </SectionSlot>
+            </TabSlot>
           </div>
         </div>
-        </HiddenByContext.Provider>
         </PopProvider>
       )}
     </div>
@@ -310,19 +286,6 @@ export function PresetRow({ menu, onPreset }: { menu: PresetMenu; onPreset: (ind
           ? <option key={i} value={i} disabled title={c.reason}>{`${c.label} — ${c.reason}`}</option>
           : <option key={i} value={i}>{c.label}</option>)}
       </select>
-    </div>
-  )
-}
-
-// A stacking slot for one force section. All slots share a single grid cell
-// (see .gv-graph-control-sections), so the panel sizes to the tallest section and
-// never changes size when switching tabs. Inactive slots stay mounted but
-// hidden (visibility + pointer-events) so they still contribute to the grid's
-// max size and keep their input state.
-function SectionSlot({ active, children }: { active: boolean; children: React.ReactNode }) {
-  return (
-    <div className={`gv-graph-control-section-slot${active ? ' active' : ''}`} aria-hidden={!active}>
-      {children}
     </div>
   )
 }

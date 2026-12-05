@@ -11,8 +11,8 @@
 // the engine reads, in which every field is present. `createTaxonomy` turns
 // the one into the other once, so the draw loop never asks "was this given?".
 
-import type { AxisId, AxisValue } from './axis'
-import type { EdgeStroke, ThemedColor } from './scheme'
+import type { AxisId, AxisValue, Value } from './axis'
+import type { EdgeStroke, ThemedColor, ThemedHue } from './scheme'
 import { hueOf, pairOf } from './scheme'
 
 // ── Value specs ─────────────────────────────────────────────────────────────
@@ -26,15 +26,13 @@ export interface Band {
 }
 
 /**
- * How one value on the style axis is drawn, sized, and physically weighted,
- * as a host declares it. Only the id is required; the rest is derived from
- * it and from the value's position in the declaration order (top of the
- * hierarchy first):
+ * A value with the style fields: how a leaf of the style axis, or its
+ * catch-all, is drawn, sized and physically weighted. Each field left out is
+ * derived from the value's position among the leaves (top of the hierarchy
+ * first):
  *
- *   - `label`: the id.
- *   - `color`: the palette's hue at the value's position (`PALETTE`).
- *   - `abbreviation`: the first two characters of the label.
- *   - `icon`: none.
+ *   - `color`: the palette's hue at that position (`PALETTE`); a declared
+ *     hue takes a border of its RGB × 0.6 (`pairOf`).
  *   - `size.r`: 12; `size.iconSize`: nine tenths of the radius, rounded, at least 9.
  *   - `physics.charge`: −40 × r; `physics.coreRadius`: 4 × r.
  *   - `physics.band.y`: the value's slice of the stack, by position — the
@@ -45,20 +43,7 @@ export interface Band {
  * A field given overrides its default, field by field — a band's `x` may be
  * declared and its `y` left to the stack.
  */
-export interface ValueSpec {
-  /** The value on the style axis this spec is for. */
-  id: AxisValue
-  /** Display name, e.g. "Service". */
-  label?: string
-  /**
-   * One or two characters for a control token: a control surface renders a
-   * token per value and has no room for a name.
-   */
-  abbreviation?: string
-  /** Single glyph drawn inside the canvas node. */
-  icon?: string
-  /** Fill and border in both themes; the canvas reads `color[theme]`. */
-  color?: ThemedColor
+export interface ValueSpec extends Value {
   /** The node's drawn size. */
   size?: {
     /** Circle radius in world units. Hit-test radius = r + 4. */
@@ -103,20 +88,13 @@ export interface ValueSpec {
    * (`2 Sv · 1 Pd`), above the same degree row; `none`, neither.
    */
   summaryKind?: 'children' | 'degree' | 'none'
-  /**
-   * The ladder this value is a rung of: style values sharing a ladder id are
-   * one family, its rungs in declaration order, which the push map and the
-   * band plots set apart and can collapse to one row tuned as one. Neither
-   * empty nor another value's id. Absent, a value on its own.
-   */
-  ladder?: string
 }
 
 /**
  * A value spec with every default filled in — what `Taxonomy.styleOf` answers.
  *
  * Reached through the taxonomy, never by key lookup from the engine — a
- * miss has to resolve to the fallback rather than throw, because the
+ * miss has to resolve to the catch-all rather than throw, because the
  * resolution happens per node per frame inside the draw loop where an
  * exception stops the canvas repainting for good.
  */
@@ -139,8 +117,6 @@ export interface ResolvedValueSpec {
   whenHidden: 'ascend' | 'splice'
   /** The glanceable summary for a node of this value. */
   summaryKind: 'children' | 'degree' | 'none'
-  /** The ladder this value is a rung of, if any. */
-  ladder?: string
 }
 
 // ── Edge types ──────────────────────────────────────────────────────────────
@@ -284,6 +260,13 @@ export function stackBand(i: number, n: number): Band {
   return { min: Math.round(centre - half), max: Math.round(centre + half) }
 }
 
+/** A declared colour as a fill and border per theme: a hue's border is `pairOf`'s; absent, the palette's at `slot`. */
+export function themedColor(color: string | ThemedHue | ThemedColor | undefined, slot: number): ThemedColor {
+  return color === undefined || typeof color === 'string' || typeof color.light === 'string'
+    ? pairOf(hueOf(color as string | ThemedHue | undefined, slot))
+    : color as ThemedColor
+}
+
 /**
  * A declared value spec with every default filled in, given its position in the
  * declaration order. Pure: the same inputs give the same object, so the
@@ -295,7 +278,7 @@ export function resolveValueSpec(spec: ValueSpec, i: number, n: number): Resolve
   return {
     ...spec,
     label,
-    color: spec.color ?? pairOf(hueOf(undefined, i)),
+    color: themedColor(spec.color, i),
     abbreviation: spec.abbreviation ?? label.slice(0, 2),
     icon: spec.icon ?? '',
     size: { r, iconSize: spec.size?.iconSize ?? Math.max(9, Math.round(r * 0.9)) },

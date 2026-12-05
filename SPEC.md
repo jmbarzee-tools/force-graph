@@ -16,21 +16,16 @@ the energy (alpha) cools, and ticking pauses below a threshold.
 
 | Force | Acts on | Behaviour |
 |---|---|---|
-| Push | every pair of visible nodes | `F = charge / (d² + r²)^exp`, a charge and a core radius `r` per bucket of the push axis |
-| Pull | every sprung edge | `F = α × stiffness × Δ^exp / d`, `Δ = d − length` (signed), a stiffness and a rest length per spring category; `groupCohesion` multiplies the stiffness of an edge whose ends share a visible group |
+| Push | every pair of visible nodes | `F = charge / (d² + r²)^exp`, a charge and a core radius `r` per value of the style axis |
+| Pull | every sprung edge | `F = α × stiffness × Δ^exp / d`, `Δ = d − length` (signed), a stiffness and a rest length per spring category; `glowCohesion` multiplies the stiffness of an edge whose ends share a glow value |
 | Band | every node, on X and on Y | none inside its rest band; outside it, `strength × dᵉˣᵖ` back toward it |
-| Topological | every node | an inward pull scaled by reach, the depth of its dependency chain, propagated up containment so no node is pulled above its container |
-| Center | every node | a pull to the origin, only while no band axis and no topological pull acts |
+| Center | every node | a pull to the origin, only while no band axis acts |
 
-- **Push and pull key on one axis**, the push axis: the style axis unless the
-  user picks another the nodes carry, or one of the host's `pairMappings`,
-  which buckets an axis's values as the host declares. On the style axis a
-  bucket starts from the mean of its values' declared physics, its own
-  value's when bucketed by identity; on any other axis, from the taxonomy's
-  typical physics. The spring categories are the declared edge types only on
-  the style axis bucketed by identity; otherwise there is one per unordered
-  bucket pair per relation. A sprung edge is an original edge with
-  both ends visible; a graduated edge is drawn and never sprung.
+- **Push and pull key on the style axis**, one bucket per value, each
+  starting from its value's declared physics. The spring categories are the
+  declared edge types, and one untyped category per relation for an edge no
+  type claims. A sprung edge is an original edge with both ends visible; a
+  graduated edge is drawn and never sprung.
 - **Two layout axes**, X and Y, each keyed on a node axis — every bucket rests
   in a band — or on a computed scalar, read across a span from where 0 rests to
   where 1 rests (built in: reach, degree, depth; the catalog adds credits and
@@ -39,9 +34,8 @@ the energy (alpha) cools, and ticking pauses below a threshold.
   finite, or outside [0, 1] once normalized), or every node when the scalar
   throws; the pane's diagnostics name each, never a throw to the host. A
   filter change moves no band.
-- **Radial**, a switch on Y: Y's buckets become rings about the origin, the
-  lowest innermost; X is ignored; the topological pull draws to the centre
-  instead of the top. Charge spreads a ring's nodes; nothing acts on angle.
+- **Radial**, a switch in Y's body: Y's buckets become rings about the origin, the
+  lowest innermost; X is ignored. Charge spreads a ring's nodes; nothing acts on angle.
 - **Seeding.** A node starts inside its bands, low in its Y band and at its
   parent's X (in radial, on its ring near its parent's angle). A node with a
   kept position (`defaultPositions`, or the last graph's layout) starts there.
@@ -49,16 +43,19 @@ the energy (alpha) cools, and ticking pauses below a threshold.
   node's position given starts cool, at the threshold: a reload of what
   `onSettled` kept holds still.
 - **Reheat.** A changed graph, a filter change, a force edit, a changed
-  `groupCohesion` and a dragged node each re-energise the layout, whatever
-  positions it kept; there is no Reheat button. A node scaling edit only
-  redraws.
+  `glowCohesion`, a new glow while `glowCohesion` is not 1, and a dragged
+  node each re-energise the layout, whatever positions it kept; there is no
+  Reheat button. A node scaling edit only redraws.
 
 ## Which nodes are visible
 
 A node is visible when it passes every filter axis shown, each by its own
-`emptyMeans` and `absentMeans`. In the catalog, Show is an allow-list (no chip
+`emptyMeans` and by the node's leaf there: a node with no value, or one
+naming a sub-group, sits in the catch-all, which a choice shows or hides
+like any other value. In the catalog, Show is an allow-list (no chip
 on shows nothing) and Campus narrows (no chip on shows every campus;
-faculties and departments carry no campus and always show).
+faculties and departments carry no campus, so choosing a campus hides them
+until "No campus" is on).
 
 Edges follow the visible set ([README § Collapse rules](README.md#collapse-rules)):
 a dependency edge with a hidden end graduates, and a containment edge skips
@@ -113,11 +110,19 @@ The filter bar floats over the top of the canvas, which fills the pane behind
 it: translucent, blurred and capped in height, its controls alone taking the
 pointer, so zoomed content bleeds visibly under it. The bar is one row of chips
 per axis shown, each with its lock and a `×` on hover that removes it; a `+`
-adds a declared axis not shown; then the search. The host's `findings` fill a
-slot at its bottom, and the bar can flash on a host's refresh. A host's
-`legend` anchors under it, at `--gv-toolbar-height`; a `ColorLegend`
-ends above the pane's foot, its sections — fill, glow, ring — scrolling under
-the host's controls.
+adds a declared axis not shown; then the search. A sub-group's chip leads its
+children's on one ground and turns them together, reading mixed while only
+some are on; the catch-all's chip, "Other (n)", comes last. The host's
+`findings` fill a slot at its bottom, and the bar can flash on a host's
+refresh. The colour panel, or a host's `legend` in its place, anchors under
+it at `--gv-toolbar-height`, at the left. The panel ends above the pane's foot: a
+tab per tier, Fill, Ring and Glow, styled as the control panel's, each an axis
+picker over a value tree that scrolls. A row is a caret on a sub-group, which
+only shows or hides its children, collapsed at first, and an empty space on
+a leaf; then a box, the value's swatch in its colour on the tier, its label,
+and its count of visible nodes, muted at 0. A leaf's box is on or off; a
+sub-group's runs on, off, split (mixed), and under a sub-group on or off a
+child's box rests. Off draws a value's nodes neutral and keeps them shown.
 
 An axis whose chips overflow its row shows the row and a count of the rest;
 the count opens it and **Less** closes it. Every axis starts closed, and which
@@ -143,13 +148,16 @@ equations are notation, and stay.
 
 ## The control panel
 
-Collapsed by default behind **Controls**. Three tabs — **Push/Pull**,
-**Gravity**, **Misc** — one shown at a time, in a body sized to the tallest so
-switching never resizes the panel. A force tab shows its equation in a card,
-then the controls for every term in it; hovering a symbol in the equation
-lights the global slider it names. Every control is live.
+Collapsed by default behind **Controls**, in a header that also holds the
+**Presets** picker. The panel is as wide collapsed as open; in a pane
+under 880px wide the collapsed panel shrinks to its header, clear of the bottom
+buttons. Three tabs — **Push/Pull**, **Gravity**, **Misc** — a segmented
+control, one shown at a time, in a body sized to the tallest so switching never
+resizes the panel. A force tab shows its underlined sub-tabs, then its equation
+in a card, then the controls for every term in it; hovering a symbol in the
+equation lights the global slider it names. Every control is live.
 
-**Presets** sit above the tabs, a dropdown styled as the axis dropdowns:
+**Presets** sit at the header's right, a dropdown styled as the axis dropdowns:
 the library's `TUNING_PRESETS` (Balanced, Tight clusters, Spread out, Free
 form, Rings), or a host's own through `presets` — beside them, in place of
 them, or `[]` for no row. Choosing one carries every control to its values
@@ -158,7 +166,9 @@ and switches on the first frame; any other edit stops it. What a preset
 leaves out returns to its default, except the node scale, kept unless it
 names one. The dropdown shows the preset the tuning is, else `custom`. A
 preset naming an axis or scalar the taxonomy lacks is listed disabled with
-why, as an axis past the ceiling is, and said once on the console.
+why, as an axis past the ceiling is, and said once on the console. A
+preset naming a push axis is listed, the axis ignored with its overrides and
+reported as `tuning-field-ignored`.
 
 **A control offers what the visible set holds**: a push token per bucket a
 visible node falls in, a pull token per spring category a sprung edge falls in,
@@ -166,73 +176,75 @@ a column per bucket on each layout axis. Hiding a chip removes its tokens and
 keeps their tuning for when they return. A push or pull map, or a layout axis's
 band plot, that the visible set leaves empty gives way to one line, "Nothing
 visible on this axis — turn a chip on.", and a push or pull map's curves to
-their `exp` slider; the equation and every slider stay. When the legend's
-groups hide every node, chips or no, the line is "Nothing visible — turn a
-group on in the legend." instead. The axis dropdowns
+their `exp` slider; the equation and every slider stay. The axis dropdowns
 alone measure the whole graph, so an axis's availability never flips with a
 filter.
 
-**The token ceiling is 24** push tokens and 24 pull tokens. The push axis
-dropdown shows an axis's push and pull token counts beside its name, a layout
-axis dropdown its column count; an axis past the ceiling is listed
-disabled with the count that disqualifies it. Switching axes starts
-from the declared or typical physics on the new buckets. The push axis
-dropdown lists the style axis, then the host's pair mappings, then each axis
-bucketed by its observed values; the layout axis dropdowns list no host
-mapping. When the graph changes, an axis bucketed by observed values is
-rebuilt and keeps the tuning of the values that survive, and a host mapping
-keeps all of its; an axis that vanishes or outgrows the ceiling, or a mapping
-a new taxonomy drops, returns the forces to the style axis, said once on the
-console.
+**The token ceiling is 24** columns. A layout axis dropdown shows an axis's
+column count beside its name; an axis past the ceiling is listed disabled
+with the count that disqualifies it. Switching axes starts from the declared
+or typical physics on the new buckets. The layout axis dropdowns list the
+style axis, then every declared axis, then the rest, each bucketed by the
+leaves its nodes carry, declared leaves first in tree order. When the graph
+changes, an axis bucketed by observed values is rebuilt and keeps the tuning
+of the values that survive; an axis that vanishes or outgrows the ceiling
+returns to the style axis, said once on the console. Push and pull keep the
+tuning of the style values a new taxonomy keeps.
 
 ### Push/Pull
 
-The push axis dropdown sits above both sub-tabs. Each sub-tab is its equation,
-a 2D map and a curve:
+Each sub-tab is its equation, a 2D map and a curve:
 
 - **Push map** — y is charge magnitude (0 to 1000), x is core radius (0 to
-  100). One solid token per bucket; dragging it sets both values. Tokens that
-  coincide, as every bucket does on a freshly picked axis, fan out on a small
-  ring; a drag still writes the token's own value. The `push` and
-  `coreRadiusMultiplier` sliders run along the axes they scale. On the style
-  axis, two or more shown rungs of a ladder (values sharing a `ladder` id) are
-  joined by a faint line in declaration order; its toggle under the map
-  collapses them to one ringed token at their centroid, which moves every shown
-  rung alike, as far as all stay in range, and links no hover.
-- **Push curve** — each bucket's falloff against distance, its core radius
+  100). One solid token per style value; dragging it sets both values. Tokens
+  that coincide fan out on a small ring; a drag still writes the token's own
+  value. The `push` and `coreRadiusMultiplier` sliders run along the axes they
+  scale. Two or more shown leaves of one sub-group are joined by a faint line
+  in tree order; its toggle under the map, after *Tune as one* and named by
+  its label, collapses them to one ringed token at their centroid, named by
+  its abbreviation, which moves every shown leaf alike, as far as all stay in
+  range, and links no hover.
+- **Push curve** — each value's falloff against distance, its core radius
   marked; the `exp` slider (0.5 to 1.0, default 0.7) beneath.
 - **Pull map** — x is rest length, y is stiffness. One token per spring
-  category some edge falls in, split into its two buckets' colours, its outline
+  category some edge falls in, split into its two ends' colours, its outline
   dashed for containment and solid for dependency. The stiffness and length
   sliders run along the axes they scale.
 - **Pull curve** — each spring's response around its rest length; the `exp`
   slider beneath.
 
-On the style axis a token or a column wears its value's `--gv-node-*` colour; on any other
-axis, one neutral tone until colour by another axis lands
-([#9](https://github.com/jmbarzee/force-graph/issues/9)). Hovering a token
+A push or pull token, and a column on the style axis, wears its value's
+`--gv-style-*` colour, which never follows the fill; the untyped spring
+category is one neutral tone. A column on another axis the fill follows wears
+its key's colour, or one neutral tone where its value has none; a column on
+any other axis is one neutral tone. Hovering a token
 brightens its curve and dims the rest, and the reverse.
 
 ### Gravity
 
-Sub-tabs **X Axis**, **Y Axis** (carrying the Radial switch) and
-**Topological**. Each force is off at a strength of 0, with no switch of its
-own. The Radial switch never changes which body shows.
+Sub-tabs **X Axis** and **Y Axis**. Each force is off at a strength of 0, with no switch of its
+own. Y's body carries the **Radial** switch beside its axis dropdown; it never
+changes which body shows.
 
 - **X Axis / Y Axis** — `F = strength × dᵉˣᵖ`, an axis dropdown (a node axis
-  within the ceiling, or a scalar), a plot with one column per bucket and its
+  within the ceiling, or a scalar), a plot with one column per leaf the nodes
+  carry (columns on Y, rows on X), declared leaves first in tree order, its
   rest band drawn as a stripe with two drag handles, the axis's strength
-  slider, its response curve (normalised to the stronger axis) and the `exp`
-  slider shared by both axes. On a scalar axis the plot is a gradient whose two
-  ends are the handles, and dragging them past each other flips the axis; until
-  the user drags, the span follows the taxonomy. 1 sits at the top of both
-  plots. On the style axis a ladder's shown rungs stand side by side on a faint
-  backdrop under its id; its toggle under the plot collapses them to one
-  column of their stripes, whose handles shift every min, or every max, alike,
-  as far as none leaves the plot or inverts its band, and which links no hover.
-  Each plot collapses on its own.
-- **Topological** — `F = strength × depthᵉˣᵖ × d`, a depth-to-pull curve, and
-  its strength and `exp` sliders.
+  slider, its response curve (normalised to the stronger axis) and its own `exp`
+  slider (in radial, Y's shapes the ring pull). On a scalar axis the plot is a
+  gradient whose two ends are the handles, and dragging them past each other
+  flips the axis; until the user drags, the span follows the taxonomy. A
+  scalar that declares settings (reach: *contrast*, its power) shows a
+  **Settings** button after the dropdown. It opens, between the row and the
+  plot, a slider per setting with a one-line description; the values are the
+  axis's, saved in the tuning, and picking another value resets them and
+  closes the section. 1 sits at the top of the Y plot and the right of the X
+  plot. On any declared axis, two or more shown leaves of one sub-group stand
+  side by side (stacked on X) on a faint backdrop under its label; its toggle
+  under the plot, after *Tune as one*, collapses them to one column (on X, row)
+  of their stripes, whose handles shift every min, or every max, alike, as far
+  as none leaves the plot or inverts its band, and which links no hover. Each
+  plot collapses on its own, and a collapse is never saved.
 
 A body whose force does nothing — zero strength, X in radial — stays shown,
 dimmed. Center gravity has no control.
@@ -263,7 +275,7 @@ and the nodes, and drops it when the pointer leaves. There is no toggle.
 | Pull | Every edge coloured by tension: `--gv-tension-rest` near rest length, `--gv-tension-stretch` stretched, `--gv-tension-compress` compressed |
 | a pull token | That category's edges only, in a tension-coloured casing under their own stroke |
 | Gravity | While an axis acts, a stripe per band some node of the whole graph falls in, median-centred like the force (in radial, a ring per Y band); a scalar axis draws one gradient stripe, and a scalar Y in radial draws nothing |
-| an axis-plot column | That bucket's stripe or ring, the rest faded; a bucket no visible node falls in dims nothing |
+| an axis-plot bucket | That bucket's stripe or ring, the rest faded; a bucket no visible node falls in dims nothing |
 | Misc | Nothing |
 
 ## Search
@@ -280,7 +292,7 @@ The active nodes — the hovered one, else every selected one — highlight the
 union of their transitive chains over visible dependency edges, graduated ones included:
 downstream by default, upstream while Shift is held. Containment is never
 walked. The chain stays at full opacity, its edges and arrowheads reinforced;
-everything else dims to 20% (50% while groups glow). `highlight` may widen or
+everything else dims to 20% (50% while anything glows). `highlight` may widen or
 replace the walk — a catalog department highlights the courses and labs it
 contains and what they require.
 
@@ -319,27 +331,23 @@ marks it.
 Hovering one listing of a cross-listed course (Biochemistry, CHEM 310 and
 BIOL 310) halos every listing.
 
-## Group glow
+## Glow
 
-`groups` glow behind everything else on the canvas: derived, as keys the host
-declares and a function answering each node's keys, or listed, as node ids per
-group. Membership is settled once per graph and groups; a key the function
-answers that the keys do not declare is ignored and reported, and so is a
-`color` that is not hex, `rgb()` or `hsl()`, which falls back to the palette.
-Which groups are shown is the filter's `GROUPS` entry, saved and controlled
-with the axes: a hidden group draws no glow and hides every node no shown
-group holds, a node in no group always passing. Each visible
-member gets a radial halo in its group's colour that fuses with its
-neighbors' into one blob; an edge glows when both ends are in one group. A
-group without a `color` takes a small cycling palette's slot, settled in list
-or key order over the whole graph: its own place, or the next slot no earlier
-group joined to it by an edge holds — so touching groups differ in hue while
-the palette has a slot free, and hiding one group recolours no other. A
-group's `weight` (0..1) swells its halo and corridor, up to double; hue and
-brightness stay. A focused group — the one `emphasize` names, or the one
-holding a hovered or selected node — brightens and swells. In the catalog
-each degree programme is a group, and its legend's glow checkboxes write the
-group filter; glowing by campus, they write the campus axis.
+The glow tier's axis glows behind everything else on the canvas, one glow per
+value a node wears. Its members are the nodes whose walk down the tier stops
+at it: an on sub-group holds its whole subtree, and a split one hands each
+node to a child. An off value glows nothing, nor does an uncoloured
+catch-all; with no glow tier, nothing glows. Each visible member gets a radial
+halo in its value's colour that fuses with its neighbors' into one blob; an
+edge glows when both ends wear one value. A value without a `color` takes a
+small cycling palette's slot, settled in the axis's value order over the whole
+graph: its own place, or the next slot no earlier undeclared value whose nodes
+neighbour its own holds — so touching values differ in hue while the palette
+has a slot free, and a filter recolours none. A value's `weight` (0..1) swells
+its halo and corridor, up to double; hue and brightness stay. A focused value
+— the one a hovered Glow row names, or the one holding a hovered or selected
+node — brightens and swells. In the catalog the glow opens on the programme
+axis.
 
 ## Appearance
 
@@ -375,12 +383,11 @@ A host with a second view links them through `useLinkedViews`
 
 - **The search query** is shared by every view.
 - **A switch reconciles.** A manual switch adopts the source view's chosen
-  values on every axis the destination shows, except where the destination is locked;
-  its group filter stays its own. A focus widens the destination only as far
-  as its target needs, by each axis's `widens` and by whole chips, turns on
-  every group of a target the group filter hides, and overrides a lock for
-  that switch alone; the bar flashes the overridden lock and the chips that
-  turned on.
+  values on every axis the destination shows, except where the destination
+  is locked. A focus widens the destination only as far as its target needs,
+  by its leaf on each axis and each axis's `widens`, and overrides a lock
+  for that switch alone; the bar flashes the overridden lock and the chips
+  that turned on.
   There is no switch that copies one view's filter onto another past its
   locks.
 - **`/`** opens the search of the bar on screen, unless focus is in a field

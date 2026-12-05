@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { Simulation, axisOptions, defaultParamsFor, labelledParams, pairTuning, retunedFor, withPushOverride } from './simulation'
+import { Simulation, axisOptions, defaultParamsFor, labelledParams, namerFor, retunedFor, withPushOverride } from './simulation'
 import type { ForceParams, Layout } from './simulation'
 import { layoutFrame, resolvePhysics } from './forces'
-import { createTaxonomy, engineOf } from './taxonomy'
-import { identityMapping, mappingKey } from './axis'
+import { createTaxonomy } from './taxonomy'
+import { identityMapping } from './axis'
 import { readableGraph } from './model'
 import type { Graph, GraphNode } from './model'
 
 const taxonomy = createTaxonomy({
   styleAxis: 'kind',
-  values: [{ id: 'service', label: 'service', color: { light: { fill: '#000000', border: '#000000' }, dark: { fill: '#ffffff', border: '#ffffff' } } }],
+  axes: [{ id: 'kind', label: 'kind', values: [{ id: 'service', label: 'service', color: { light: { fill: '#000000', border: '#000000' }, dark: { fill: '#ffffff', border: '#ffffff' } } }] }],
 })
 const node = (id: string): GraphNode => ({ id, name: id, values: { kind: 'service' } })
 const graph: Graph = {
@@ -41,6 +41,35 @@ describe('Simulation.setCohesion', () => {
     expect(spring).not.toBe(0)
     expect(tripled.get('a')! - slack.get('a')!).toBeCloseTo(3 * spring)
     expect(tripled.get('c')).toBe(plain.get('c'))
+  })
+})
+
+// Nodes far from the rest band on both axes, so every band pull acts.
+const spread = new Map([['a', { x: -250, y: -500 }], ['b', { x: 250, y: -500 }], ['c', { x: -250, y: 500 }], ['d', { x: 250, y: 500 }]])
+
+// Each node's velocity after one tick under the given params, from `spread`.
+const velocities = (patch: Partial<ForceParams>) => {
+  const sim = new Simulation(graph, layoutOf(patch), () => 0.5, spread)
+  sim.tick()
+  return sim.nodes.map(n => ({ vx: n.vx, vy: n.vy }))
+}
+
+describe('the band exponents', () => {
+  const vs = (key: 'vx' | 'vy', patch: Partial<ForceParams>) => velocities(patch).map(v => v[key])
+  // Weak enough that the pull stays under the |d| cap, which would hide the exponent.
+  const base = (patch: Partial<ForceParams> = {}) => ({ gravityX: 0.02, gravityY: 0.02, ...patch })
+
+  it('act independently: X’s moves only the horizontal pull, Y’s only the vertical', () => {
+    expect(vs('vx', base({ gravityXExp: 1.5 }))).not.toEqual(vs('vx', base()))
+    expect(vs('vy', base({ gravityXExp: 1.5 }))).toEqual(vs('vy', base()))
+    expect(vs('vy', base({ gravityYExp: 1.5 }))).not.toEqual(vs('vy', base()))
+    expect(vs('vx', base({ gravityYExp: 1.5 }))).toEqual(vs('vx', base()))
+  })
+
+  it('in radial, Y’s shapes the ring pull and X’s changes nothing', () => {
+    const radial = base({ radial: true })
+    expect(velocities({ ...radial, gravityXExp: 1.5 })).toEqual(velocities(radial))
+    expect(velocities({ ...radial, gravityYExp: 1.5 })).not.toEqual(velocities(radial))
   })
 })
 
@@ -78,70 +107,88 @@ describe('Simulation', () => {
   })
 })
 
-describe('a declared pair mapping', () => {
-  const kinds = ['scheduler', 'router', 'worker', 'store']
-  const declaring = createTaxonomy({
+describe('push and pull', () => {
+  const colour = { light: { fill: '#000000', border: '#000000' }, dark: { fill: '#ffffff', border: '#ffffff' } }
+  const taxonomyOf = (kinds: string[]) => createTaxonomy({
     styleAxis: 'kind',
-    values: kinds.map(id => ({ id, label: id, color: { light: { fill: '#000000', border: '#000000' }, dark: { fill: '#ffffff', border: '#ffffff' } } })),
-    filterAxes: [{ id: 'team', emptyMeans: 'all' }],
-    pairMappings: [{
-      id: 'role', label: 'Role', axis: 'kind', buckets: [
-        { id: 'control', label: 'Control', abbreviation: 'C', values: ['scheduler', 'router'] },
-        { id: 'work', label: 'Work', abbreviation: 'W', values: ['worker', 'store'] },
-      ],
-    }],
-  })
-  const byKind: Graph = {
-    nodes: kinds.map(kind => ({ id: kind, name: kind, values: { kind, team: 'core' } })),
-    edges: [
-      { id: 'sw', sourceId: 'scheduler', targetId: 'worker' },
-      { id: 'rs', sourceId: 'router', targetId: 'store' },
-      { id: 'sr', sourceId: 'scheduler', targetId: 'router' },
+    axes: [
+      { id: 'kind', label: 'kind', values: kinds.map(id => ({ id, label: id, color: colour })) },
+      { id: 'team', label: 'team', filter: { emptyMeans: 'all' } },
     ],
+  })
+  const before = taxonomyOf(['worker', 'store'])
+  const after = taxonomyOf(['worker', 'router'])
+  const byKind: Graph = {
+    nodes: ['worker', 'store', 'router'].map(kind => ({ id: kind, name: kind, values: { kind, team: 'core' } })),
+    edges: [],
   }
 
-  it('is offered after the style axis and before the observed values, with its counts', () => {
-    const options = axisOptions(declaring, byKind)
-    expect(options.map(o => o.mapping.id)).toEqual(['kind:identity', 'role', 'team:identity'])
-    expect(options[1]).toMatchObject({ pushTokens: 2, pullTokens: 2 })
+  it('are not offered as an axis: the layout axes see the style axis, then the observed ones', () => {
+    expect(axisOptions(before, byKind).map(m => m.axis)).toEqual(['kind', 'team'])
   })
 
-  it('keys apart from the view\'s mappings whatever its id', () => {
-    const named = createTaxonomy({ styleAxis: 'kind', values: [], pairMappings: [{ ...engineOf(declaring).pairMappings[0], id: 'kind:identity' }] })
-    const keys = axisOptions(named, byKind).map(o => mappingKey(o.mapping))
-    expect(new Set(keys).size).toBe(keys.length)
+  it('keep the push overrides of the style values a taxonomy swap leaves', () => {
+    const worker = { charge: 1, coreRadius: 2 }
+    const pair = withPushOverride(withPushOverride(defaultParamsFor(before).pair, 'worker', worker), 'store', { charge: 3, coreRadius: 4 })
+    const retuned = retunedFor({ ...defaultParamsFor(before), pair }, after, byKind)
+    const { push } = resolvePhysics(retuned, after)
+    expect(push.byBucket.get('worker')).toEqual(worker)
+    expect(push.byBucket.get('router')).toEqual({ charge: after.styleOf('router').physics.charge, coreRadius: after.styleOf('router').physics.coreRadius })
+  })
+})
+
+describe('axisOptions', () => {
+  const taxonomy = createTaxonomy({
+    styleAxis: 'kind',
+    axes: [
+      { id: 'kind', label: 'kind' },
+      { id: 'team', label: 'Team', values: [{ id: 'crew' }, { id: 'b', parent: 'crew' }, { id: 'a', parent: 'crew' }, { id: 'c' }] },
+    ],
+  })
+  const team = (...values: (string | undefined)[]): Graph => ({
+    nodes: values.map((team, i): GraphNode => ({ id: `n${i}`, name: `n${i}`, values: team === undefined ? {} : { team } })),
+    edges: [],
+  })
+  const buckets = (graph: Graph) => axisOptions(taxonomy, graph).find(m => m.axis === 'team')?.buckets.map(b => b.id)
+
+  it('buckets a declared axis by the leaves the nodes carry, in tree order ahead of the undeclared ones', () => {
+    expect(buckets(team('zeta', 'c', 'a', 'b'))).toEqual(['b', 'a', 'c', 'zeta'])
   })
 
-  it('keeps its overrides when the graph changes', () => {
-    const params = { ...defaultParamsFor(declaring), pair: withPushOverride(pairTuning(engineOf(declaring).pairMappings[0]), 'control', { charge: 1, coreRadius: 2 }) }
-    const grown: Graph = { ...byKind, nodes: [...byKind.nodes, { id: 'w2', name: 'w2', values: { kind: 'worker', team: 'edge' } }] }
-    expect(retunedFor(params, declaring, grown).pair).toBe(params.pair)
+  it('leaves a node naming a sub-group, or none, unbucketed', () => {
+    expect(buckets(team('crew', undefined, 'c'))).toEqual(['c'])
+  })
+
+  it('offers a declared axis that does not filter', () => {
+    expect(buckets(team('a'))).toEqual(['a'])
   })
 })
 
 describe('labelledParams', () => {
   const taxonomy = createTaxonomy({
     styleAxis: 'kind',
-    values: [{ id: 'svc', label: 'Service', color: { light: { fill: '#000000', border: '#000000' }, dark: { fill: '#ffffff', border: '#ffffff' } } }],
-    filterAxes: [{ id: 'login', emptyMeans: 'all' }],
+    axes: [
+      { id: 'kind', label: 'kind', values: [{ id: 'svc', label: 'Service', color: { light: { fill: '#000000', border: '#000000' }, dark: { fill: '#ffffff', border: '#ffffff' } } }] },
+      { id: 'login', label: 'login', filter: { emptyMeans: 'all' } },
+    ],
   })
-  const params = { ...defaultParamsFor(taxonomy), bandX: { mapping: identityMapping(taxonomy.axisFor('login')!, ['ada', 'grace']), overrides: new Map() } }
+  const params = { ...defaultParamsFor(taxonomy), bandX: { mapping: identityMapping(namerFor(taxonomy, 'login'), ['ada', 'grace']), overrides: new Map() } }
 
   it('names the controls\' buckets by labels, keeping their ids', () => {
-    const named = labelledParams(params, taxonomy, { login: { ada: 'Ada Lovelace' }, kind: { svc: 'Backend' } })
+    const labels = { login: { ada: 'Ada Lovelace' }, kind: { svc: 'Backend' } }
+    const named = labelledParams(params, taxonomy, labels)
     const buckets = (named.bandX as typeof params.bandX).mapping.buckets
     expect(buckets.map(b => [b.id, b.label, b.abbreviation])).toEqual([['ada', 'Ada Lovelace', 'Ad'], ['grace', 'grace', 'gr']])
-    expect(named.pair.mapping.buckets.map(b => [b.id, b.label])).toEqual([['svc', 'Backend']])
+    expect(resolvePhysics(named, taxonomy, labels).push.mapping.buckets.map(b => [b.id, b.label])).toEqual([['svc', 'Backend']])
   })
 
-  it('names a style bucket labels does not name by the style axis\'s labelFor', () => {
+  it('names a style bucket labels does not name by its value\'s label', () => {
     const filtered = createTaxonomy({
       styleAxis: 'kind',
-      values: ['svc', 'db'].map(id => ({ id, label: `${id} style`, color: { light: { fill: '#000000', border: '#000000' }, dark: { fill: '#ffffff', border: '#ffffff' } } })),
-      filterAxes: [{ id: 'kind', emptyMeans: 'none', labelFor: v => (v === 'db' ? 'Database' : `${v} style`) }],
+      axes: [{ id: 'kind', label: 'kind', values: ['svc', 'db'].map(id => ({ id, label: id === 'db' ? 'Database' : `${id} style`, color: { light: { fill: '#000000', border: '#000000' }, dark: { fill: '#ffffff', border: '#ffffff' } } })), filter: true }],
     })
-    const named = labelledParams(defaultParamsFor(filtered), filtered, { kind: { svc: 'Service' } })
-    expect(named.pair.mapping.buckets.map(b => b.label)).toEqual(['Service', 'Database'])
+    const { push } = resolvePhysics(defaultParamsFor(filtered), filtered, { kind: { svc: 'Service' } })
+    expect(push.mapping.buckets.map(b => b.label)).toEqual(['Service', 'Database'])
   })
 
   it('hands back the same parameters with no labels', () => {

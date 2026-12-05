@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { fillOf } from './coloring'
-import { hueOf, keyVars, pairOf, PALETTE } from './scheme'
+import { hueOf, keyVars, pairOf, PALETTE, schemeVars } from './scheme'
 import { createTaxonomy } from './taxonomy'
 import { scopeStyle } from '../styles/tokens'
 
@@ -15,11 +15,13 @@ describe('hueOf', () => {
 describe('keyVars', () => {
   const taxonomy = createTaxonomy({
     styleAxis: 'kind',
-    values: [{ id: 'red', label: 'Red', color: { light: { fill: '#111111', border: '#000000' }, dark: { fill: '#eeeeee', border: '#ffffff' } } }],
-    filterAxes: [{ id: 'team', emptyMeans: 'all' }],
+    axes: [
+      { id: 'kind', label: 'kind', values: [{ id: 'red', label: 'Red', color: { light: { fill: '#111111', border: '#000000' }, dark: { fill: '#eeeeee', border: '#ffffff' } } }] },
+      { id: 'team', label: 'team', filter: { emptyMeans: 'all' } },
+    ],
   })
   const graph = { nodes: [{ id: 'a', name: 'a', values: { kind: 'red', team: 'red' } }, { id: 'b', name: 'b', values: { kind: 'red', team: 'blueTeam' } }], edges: [] }
-  const fill = fillOf({ by: 'axis', axis: 'team' }, graph, taxonomy)
+  const fill = fillOf({ axis: 'team' }, graph, taxonomy)
 
   it('publishes each key’s fill and border under its name, in either theme', () => {
     expect(keyVars(fill, 'dark')).toEqual({
@@ -31,7 +33,7 @@ describe('keyVars', () => {
 
   it('numbers keys that kebab-case alike, and one that kebab-cases to nothing', () => {
     const langs = { nodes: ['C', 'C++', 'C#', 'Ψ'].map(lang => ({ id: lang, name: lang, values: { kind: 'red', team: lang } })), edges: [] }
-    const named = fillOf({ by: 'axis', axis: 'team' }, langs, taxonomy)
+    const named = fillOf({ axis: 'team' }, langs, taxonomy)
     expect([...named.keys.values()].map(k => k.cssVar)).toEqual(['--gv-node-c', '--gv-node-c-2', '--gv-node-c-3', '--gv-node-k4'])
     expect(keyVars(named, 'light')).toMatchObject({ '--gv-node-c': PALETTE[0].light, '--gv-node-c-2': PALETTE[1].light, '--gv-node-c-3': PALETTE[2].light, '--gv-node-k4': PALETTE[3].light })
   })
@@ -39,6 +41,11 @@ describe('keyVars', () => {
   it('wins over a style value of the same name in a scope', () => {
     expect(scopeStyle(taxonomy, 'light', undefined, fill)).toMatchObject({ '--gv-node-red': PALETTE[0].light })
     expect(scopeStyle(taxonomy, 'light')).toMatchObject({ '--gv-node-red': '#111111' })
+  })
+
+  it('leaves each style value\'s --gv-style-* in its style colour, in either theme', () => {
+    expect(schemeVars(taxonomy, 'light')).toMatchObject({ '--gv-style-red': '#111111' })
+    expect(scopeStyle(taxonomy, 'dark', undefined, fill)).toMatchObject({ '--gv-node-red': PALETTE[0].dark, '--gv-style-red': '#eeeeee' })
   })
 })
 

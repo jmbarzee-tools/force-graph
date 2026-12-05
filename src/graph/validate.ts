@@ -8,8 +8,9 @@
 // it to `onDiagnostics`, and draws what remains; a host that wants to refuse a
 // bad graph before mounting calls it itself.
 
-import type { AxisValue } from './axis'
-import type { Fill } from './coloring'
+import type { AxisId } from './axis'
+import { filterAxesOf } from '../filter/types'
+import type { Coloring } from './coloring'
 import type { Graph, GraphEdge, GraphNode } from './model'
 import { nodesById, relationOf, seriesOf, unitWeight, windowOf, withContainmentEdges } from './model'
 import type { Taxonomy } from './taxonomy'
@@ -25,13 +26,13 @@ import { engineOf } from './taxonomy'
  * does not declare, containment edges that contradict `parentId`,
  * containment edges derived from `parentId` that no type claims
  * (`containment-untyped`). The view adds its own, through
- * `onDiagnostics`: a key a colouring or the groups do not declare
- * (`key-undeclared`), a key or group colour outside the scheme's forms
- * (`key-color-invalid`), a chip tint naming no key of the fill
- * (`tint-undeclared`), a layout scalar's answer not finite or outside
+ * `onDiagnostics`: a colouring tier on an axis the taxonomy does not declare
+ * (`coloring-axis-unknown`), a layout scalar's answer not finite or outside
  * [0, 1] (`scalar-answer-refused`), a layout scalar that threw
- * (`scalar-compute-threw`), and a selected id the graph does not hold
- * (`selected-node-missing`).
+ * (`scalar-compute-threw`), a selected id the graph does not hold
+ * (`selected-node-missing`), a clause of a tuning or preset
+ * the reader ignored (`tuning-field-ignored`), and a filter
+ * entry no axis filters on, which hides nothing (`filter-entry-ignored`).
  */
 export type GraphDiagnosticCode =
   | 'edge-id-duplicate'
@@ -49,12 +50,12 @@ export type GraphDiagnosticCode =
   | 'node-value-undeclared'
   | 'node-id-duplicate'
   | 'containment-untyped'
-  | 'key-undeclared'
-  | 'key-color-invalid'
-  | 'tint-undeclared'
+  | 'coloring-axis-unknown'
   | 'scalar-answer-refused'
   | 'scalar-compute-threw'
   | 'selected-node-missing'
+  | 'tuning-field-ignored'
+  | 'filter-entry-ignored'
 
 /** One defect in a host's graph, as data. */
 export interface GraphDiagnostic {
@@ -107,7 +108,7 @@ export function validateGraph(graph: Graph, taxonomy: Taxonomy): GraphDiagnostic
     }
     const value = engine.styleValueOf(node)
     if (value !== undefined && !declaredValues.has(value)) {
-      out.push({ severity: 'warning', code: 'node-value-undeclared', nodeId: node.id, message: `node ${JSON.stringify(node.id)} sits at ${JSON.stringify(value)} on the style axis, which the taxonomy does not declare; it draws in the fallback style` })
+      out.push({ severity: 'warning', code: 'node-value-undeclared', nodeId: node.id, message: `node ${JSON.stringify(node.id)} sits at ${JSON.stringify(value)}, which is not a leaf of the style axis; it draws in the catch-all's style` })
     }
   }
 
@@ -285,14 +286,21 @@ function derivedContainmentDiagnostics(drawn: Graph, host: Graph, taxonomy: Taxo
   }]
 }
 
-/** Every chip, over each declared axis's values, whose tint names no key of the fill: once per chip. */
-export function tintDiagnostics(taxonomy: Taxonomy, values: ReadonlyMap<string, readonly AxisValue[]>, fill: Fill): GraphDiagnostic[] {
-  const out: GraphDiagnostic[] = []
-  for (const axis of taxonomy.filterAxes()) {
-    for (const chip of axis.chipsFor(values.get(axis.id) ?? [])) {
-      if (chip.tint === undefined || fill.keys.has(chip.tint)) continue
-      out.push({ severity: 'warning', code: 'tint-undeclared', message: `chip ${JSON.stringify(chip.id)} on ${JSON.stringify(axis.id)} wears ${JSON.stringify(chip.tint)}, which the fill's keys do not declare; it draws neutral` })
-    }
-  }
-  return out
+/** Every tier of the colouring on an axis the taxonomy does not declare, which draws as though absent: once per tier. */
+export function coloringDiagnostics(coloring: Coloring, taxonomy: Taxonomy): GraphDiagnostic[] {
+  return Object.entries(coloring).flatMap(([tier, t]) => (!t || taxonomy.axis(t.axis) ? [] : [{
+    severity: 'warning' as const,
+    code: 'coloring-axis-unknown' as const,
+    message: `the ${tier} colours by ${JSON.stringify(t.axis)}, which the taxonomy does not declare; it draws as though absent`,
+  }]))
+}
+
+/** The filter's entries no filtering axis owns. */
+export function filterDiagnostics(taxonomy: Taxonomy, entries: readonly AxisId[]): GraphDiagnostic[] {
+  const filtering = new Set(filterAxesOf(taxonomy).map(a => a.id))
+  return entries.filter(axis => !filtering.has(axis)).map(axis => ({
+    severity: 'warning' as const,
+    code: 'filter-entry-ignored' as const,
+    message: `the filter's ${JSON.stringify(axis)} entry is ignored: no axis the taxonomy declares filters on it`,
+  }))
 }

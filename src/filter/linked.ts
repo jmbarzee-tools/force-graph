@@ -2,7 +2,6 @@
 // filters. Pure, so a host that keeps its own state can call it.
 
 import type { AxisId } from '../graph/axis'
-import type { Graph } from '../graph/model'
 import type { Taxonomy } from '../graph/taxonomy'
 import { reconcileFilter } from './reconcile'
 import type { AxisLocks, FilterState, ReconcileResult, ViewTransition } from './types'
@@ -25,17 +24,15 @@ export const NO_OVERRIDES: LinkedViewState['overriddenLocks'] = { axes: new Set(
 /**
  * Switch to `to` from `from`: on a manual switch `to` adopts `from`'s
  * choices on the axes it shows, except where locked; on a focus `to`
- * widens just enough to show the target — to the whole chip holding its
- * value when `graph` is given — overriding locks (recorded). The same state
- * object comes back when nothing changed.
+ * widens just enough to show the target, overriding locks (recorded). The
+ * same state object comes back when nothing changed.
  */
 export function linkedSwitch<V extends string>(
   state: Readonly<Record<V, LinkedViewState>>,
-  taxonomy: Pick<Taxonomy, 'axisFor'>,
+  taxonomy: Pick<Taxonomy, 'axis'>,
   to: V,
   from: V,
   transition: ViewTransition,
-  graph?: Pick<Graph, 'nodes'>,
 ): { state: Readonly<Record<V, LinkedViewState>>; result: ReconcileResult } {
   const dest = state[to]
   const result = reconcileFilter({
@@ -45,7 +42,6 @@ export function linkedSwitch<V extends string>(
     transition,
     taxonomy,
     axes: dest.axes,
-    graph,
   })
   const prev = dest.overriddenLocks
   const overridden = result.overriddenLocks.size === 0 && prev.axes.size === 0 ? prev : { axes: result.overriddenLocks, key: prev.key + 1 }

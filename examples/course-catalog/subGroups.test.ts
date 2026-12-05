@@ -30,7 +30,7 @@ function forceTabs(entities?: string[]): (s: string) => number {
   const present = presentSetsOf(visibleNodes, sprungEdges(graph.edges, visibleIds), resolved, getNode)
   const html = renderToStaticMarkup(React.createElement(TaxonomyContext.Provider, { value: taxonomy },
     React.createElement(PushPullControls, {
-      params, resolved, axes, present, onParamChange: noop, onAxisChange: noop, onActiveSection: noop,
+      params, resolved, present, onParamChange: noop, onActiveSection: noop,
       hoveredPushBucket: null, onHoverPushBucket: noop, hoveredEdge: null, onHoverEdge: noop,
     }),
     React.createElement(GravityControls, {
@@ -41,19 +41,21 @@ function forceTabs(entities?: string[]): (s: string) => number {
   return s => html.split(s).length - 1
 }
 
-describe('the catalog’s ladders', () => {
-  it('set organisation and teaching apart on the push map and both band plots', () => {
+describe('the catalog’s sub-groups', () => {
+  it('set Organisation and Teaching apart on the push map and both band plots', () => {
     const count = forceTabs(['faculty', 'department', 'course', 'lab'])
     expect(count('class="gv-spring-chain"')).toBe(2)
-    expect(count('class="gv-ctl-ladder-backdrop"')).toBe(4)
-    expect(count('>organisation</button>')).toBe(3)
-    expect(count('>teaching</button>')).toBe(3)
+    expect(count('class="gv-ctl-subgroup-backdrop"')).toBe(4)
+    expect(count('>Organisation</button>')).toBe(3)
+    expect(count('>Teaching</button>')).toBe(3)
+    expect(count('>Tune as one</span>')).toBe(3)
   })
 
-  it('draw teaching only once labs are shown, as the catalog opens without them', () => {
+  it('draw Teaching only once labs are shown, as the catalog opens without them', () => {
     const count = forceTabs()
     expect(count('class="gv-spring-chain"')).toBe(1)
-    expect(count('>organisation</button>')).toBe(3)
-    expect(count('>teaching</button>')).toBe(0)
+    expect(count('>Organisation</button>')).toBe(3)
+    expect(count('>Teaching</button>')).toBe(0)
+    expect(count('>Tune as one</span>')).toBe(3)
   })
 })

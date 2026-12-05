@@ -2,19 +2,23 @@ import { describe, expect, it } from 'vitest'
 import { createTaxonomy } from '../graph/taxonomy'
 import type { GraphNode } from '../graph/model'
 import { reconcileFilter } from './reconcile'
-import { toggleGroup, toggleValue } from './toggle'
+import { toggleValue } from './toggle'
 import type { AxisChosen, FilterState } from './types'
-import { GROUPS, changedAxes, filterFromJSON, filterToJSON, initialFilter, passesDescriptors, passesGroups, reseedFilter, chosenOn, withChosen } from './types'
+import { changedAxes, filterAxesOf, filterFromJSON, filterToJSON, hiddenMatchesOf, initialFilter, passesChosen, passesAxes, reseedFilter, chosenOn, withChosen } from './types'
+import { OTHER } from '../graph/axis'
 
 // An allow-list `team` and a narrowing `region`.
 const taxonomy = createTaxonomy({
-  styleAxis: 'kind', values: [],
-  filterAxes: [{ id: 'team', emptyMeans: 'none' }, { id: 'region', emptyMeans: 'all' }],
+  styleAxis: 'kind', axes: [
+    { id: 'kind', label: 'kind' },
+    { id: 'team', label: 'team', filter: true },
+    { id: 'region', label: 'region', filter: { emptyMeans: 'all' } },
+  ],
 })
 const graphOf = (...teams: string[]) => ({ nodes: teams.map((team, i): GraphNode => ({ id: `n${i}`, name: team, values: { team } })) })
 const before = graphOf('a', 'b')
 const grown = graphOf('a', 'b', 'c')
-const shown = (filter: FilterState, team: string) => passesDescriptors(filter, taxonomy.filterAxes(), axis => (axis === 'team' ? team : undefined))
+const shown = (filter: FilterState, team: string) => passesAxes(filter, filterAxesOf(taxonomy), { values: { team } })
 
 /** A filter saved as text, restored over `graph` as a view restores one: the axes it differs from the opening filter on are the user's. */
 function restore(saved: FilterState, graph: { nodes: GraphNode[] }) {
@@ -31,7 +35,6 @@ describe('an axis choice', () => {
   it('keeps its kind through a toggle: a value turned off joins `except`, one turned on leaves it', () => {
     const off = toggleValue(initialFilter(taxonomy, before), 'team', 'a')
     expect(chosenOn(off, 'team')).toEqual({ except: new Set(['a']) })
-    expect(chosenOn(toggleGroup(off, 'team', ['a', 'b']), 'team')).toEqual({ except: new Set(['a', 'b']) })
     expect(chosenOn(toggleValue(off, 'team', 'a'), 'team')).toEqual({ except: new Set() })
     expect(chosenOn(toggleValue(withChosen(off, 'team', new Set(['b'])), 'team', 'a'), 'team')).toEqual(new Set(['a', 'b']))
   })
@@ -92,31 +95,69 @@ describe('a saved filter restored after the data gained a value', () => {
   })
 })
 
-describe('the group filter', () => {
-  const opening = initialFilter(taxonomy, before)
-  const csOff = toggleValue(opening, GROUPS, 'cs')
+describe('the catch-all', () => {
+  // `team` an allow-list and `site` a narrowing axis, each with a sub-group.
+  const nested = createTaxonomy({
+    styleAxis: 'kind', axes: [
+      { id: 'kind', label: 'kind' },
+      { id: 'team', label: 'team', filter: true, values: [{ id: 'warm' }, { id: 'red', parent: 'warm' }, { id: 'amber', parent: 'warm' }, { id: 'blue' }] },
+      { id: 'site', label: 'site', filter: { emptyMeans: 'all' }, values: [{ id: 'east' }, { id: 'north', parent: 'east' }, { id: 'west' }] },
+    ],
+  })
+  const nodes: GraphNode[] = [
+    { id: 'red', name: 'red', values: { team: 'red', site: 'north' } },
+    { id: 'none', name: 'none', values: {} },
+    { id: 'group', name: 'group', values: { team: 'warm', site: 'east' } },
+  ]
+  const passes = (filter: FilterState, axes: string[]) => nodes.filter(node => passesChosen({ filter, taxonomy: nested, axes, node })).map(n => n.id)
+  const opening = initialFilter(nested, { nodes })
 
-  it('shows every group while absent, so a group that arrives later shows', () => {
-    expect(opening.has(GROUPS)).toBe(false)
-    expect(chosenOn(csOff, GROUPS)).toEqual({ except: new Set(['cs']) })
-    expect([passesGroups(csOff, ['cs']), passesGroups(csOff, ['cs', 'math']), passesGroups(csOff, ['new']), passesGroups(csOff, [])]).toEqual([false, true, true, true])
+  it('opens an allow-list with it on', () => {
+    expect(chosenOn(opening, 'team')).toEqual({ except: new Set() })
+    expect(passes(opening, ['team', 'site'])).toEqual(['red', 'none', 'group'])
   })
 
-  it('survives filterToJSON and filterFromJSON, and a re-seed leaves it alone', () => {
-    const { restored } = restore(csOff, grown)
-    expect(filterToJSON(csOff)[GROUPS]).toEqual({ except: ['cs'] })
-    expect(chosenOn(reseedFilter(restored, taxonomy, grown), GROUPS)).toEqual({ except: new Set(['cs']) })
+  it('passes a node with no value, or one naming a sub-group, exactly when it is chosen, on either kind of axis', () => {
+    expect(passes(toggleValue(opening, 'team', OTHER), ['team'])).toEqual(['red'])
+    expect(passes(withChosen(opening, 'site', new Set(['north'])), ['site'])).toEqual(['red'])
+    expect(passes(withChosen(opening, 'site', new Set(['north', OTHER])), ['site'])).toEqual(['red', 'none', 'group'])
   })
 
-  it('turns on every group of a focus target it hides, and nothing for one it shows', () => {
-    const focus = (filter: FilterState, groups: string[]) => reconcileFilter({ destination: filter, source: filter, locks: new Map(), transition: { kind: 'focus', target: { values: {}, groups } }, taxonomy, axes: ['team'] }).filter
-    const bothOff = toggleValue(csOff, GROUPS, 'math')
-    expect(chosenOn(focus(bothOff, ['cs', 'math']), GROUPS)).toEqual({ except: new Set() })
-    expect(focus(csOff, ['cs', 'math'])).toBe(csOff)
+  it('counts a hidden match on it', () => {
+    const filter = withChosen(opening, 'site', new Set(['north']))
+    const { hiddenByAxis } = hiddenMatchesOf({ nodes, filter, taxonomy: nested, axes: ['team', 'site'], visibleIds: new Set(['red']), matches: () => true })
+    expect(hiddenByAxis).toEqual(new Map([['site', new Map([[OTHER, 2]])]]))
   })
 
-  it("stays the destination's own on a manual switch", () => {
-    const { filter } = reconcileFilter({ destination: opening, source: csOff, locks: new Map(), transition: { kind: 'manual' }, taxonomy, axes: ['team', GROUPS] })
-    expect(filter).toBe(opening)
+  describe('a focus', () => {
+    const focus = (filter: FilterState, values: Record<string, string>, locks = new Map<string, boolean>()) =>
+      reconcileFilter({ destination: filter, source: filter, locks, transition: { kind: 'focus', target: { values } }, taxonomy: nested, axes: ['team', 'site'] })
+
+    it('on a node with no value turns it on, on an allow-list that has it off', () => {
+      expect(chosenOn(focus(toggleValue(opening, 'team', OTHER), {}).filter, 'team')).toEqual({ except: new Set() })
+    })
+
+    it('on a leaf under a sub-group that is off turns that leaf on alone', () => {
+      const warmOff = withChosen(opening, 'team', { except: new Set(['red', 'amber']) })
+      expect(chosenOn(focus(warmOff, { team: 'red' }).filter, 'team')).toEqual({ except: new Set(['amber']) })
+    })
+
+    it('leaves an empty choice on a narrowing axis as it is', () => {
+      expect(focus(opening, { team: 'red', site: 'west' }).filter).toBe(opening)
+    })
+
+    it('reports a locked axis it widened', () => {
+      const westOnly = withChosen(opening, 'site', new Set(['west']))
+      expect([...focus(westOnly, { site: 'north' }, new Map([['site', true]])).overriddenLocks]).toEqual(['site'])
+    })
+  })
+})
+
+describe('a saved @groups entry', () => {
+  const saved = filterFromJSON({ team: { except: [] }, '@groups': { except: ['cs'] } })!
+
+  it('loads as written, and hides nothing', () => {
+    expect(chosenOn(saved, '@groups')).toEqual({ except: new Set(['cs']) })
+    expect(passesChosen({ filter: saved, taxonomy, axes: ['team', '@groups'], node: { values: { team: 'a' } } })).toBe(true)
   })
 })

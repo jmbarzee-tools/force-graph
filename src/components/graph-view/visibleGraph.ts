@@ -1,6 +1,6 @@
 // computeVisibleGraph — the pure derivation behind useVisibleGraph.
 //
-// Filters the graph's nodes on the axes the view shows and on their groups,
+// Filters the graph's nodes on the axes the view shows,
 // graduates edges across hidden nodes (containment walks up to the nearest
 // visible ancestor; dependency edges project or splice, and the graduated
 // ones collapse per pair), classifies every edge once on its original
@@ -17,17 +17,14 @@
 // two edges between the same two visible nodes are two facts, and the
 // payload is not read here or anywhere else in the library.
 
-import { computeDownstreamReach } from '../../graph/scalar'
 import { isContainment, relationOf } from '../../graph/model'
 import type { SimNode } from '../../graph/simulation'
 import type { GraphEdge, ReadableGraph } from '../../graph/model'
 import type { Taxonomy } from '../../graph/taxonomy'
 import { engineOf } from '../../graph/taxonomy'
-import type { ResolvedAxisDescriptor } from '../../graph/axis'
 import type { EdgeTypeId } from '../../graph/shapes'
-import type { LayoutSubject } from '../../graph/forces'
-import type { FilterState } from '../../filter/types'
-import { passesDescriptors, passesGroups } from '../../filter/types'
+import type { FilterAxis, FilterState } from '../../filter/types'
+import { filterAxesOf, passesAxes } from '../../filter/types'
 
 export interface VisibleGraph {
   visibleNodes: SimNode[]
@@ -46,7 +43,6 @@ export interface VisibleGraph {
   /** Each visible edge's original: the host's edge it is, or the one a graduated edge stands for. */
   origins: Map<string, string>
   nodeSummaries: Map<string, string>
-  downstreamScores: Map<string, number>
 }
 
 /**
@@ -67,7 +63,6 @@ export const EMPTY_VISIBLE_GRAPH: VisibleGraph = {
   undirected: new Set<string>(),
   origins: new Map<string, string>(),
   nodeSummaries: new Map<string, string>(),
-  downstreamScores: new Map<string, number>(),
 }
 
 // Walk parentId chain to find nearest ancestor that is in visibleIds.
@@ -169,25 +164,6 @@ function computeGraphNodeSummary(
   return parts.join(' ')
 }
 
-const IN_NO_GROUP: ReadonlyMap<string, readonly string[]> = new Map()
-const NO_GROUP_IDS: readonly string[] = []
-
-/**
- * `passesDescriptors` for a graph node, on its own values, on the axes
- * given — the ones the view shows — and `passesGroups` on its groups, by
- * `groupsByNode`. Every declared axis is the default for a caller that shows
- * them all, and no groups for one that has none.
- */
-export function passesFilter(
-  node: LayoutSubject,
-  filter: FilterState,
-  taxonomy: Taxonomy,
-  axes: readonly ResolvedAxisDescriptor[] = taxonomy.filterAxes(),
-  groupsOf: ReadonlyMap<string, readonly string[]> = IN_NO_GROUP,
-): boolean {
-  return passesDescriptors(filter, axes, axis => node.values[axis]) && passesGroups(filter, groupsOf.get(node.id) ?? NO_GROUP_IDS)
-}
-
 /**
  * Every edge's type from its own endpoints, once. The host's rule may throw
  * or answer with an id the table does not declare; both are host bugs that
@@ -227,14 +203,13 @@ export function computeVisibleGraph(
   sim: VisibleGraphSource,
   filter: FilterState,
   taxonomy: Taxonomy,
-  axes: readonly ResolvedAxisDescriptor[] = taxonomy.filterAxes(),
-  groupsOf?: ReadonlyMap<string, readonly string[]>,
+  axes: readonly FilterAxis[] = filterAxesOf(taxonomy),
 ): VisibleGraph {
   const ids = new Set<string>()
   const vNodes: SimNode[] = []
 
   for (const node of sim.nodes) {
-    if (passesFilter(node, filter, taxonomy, axes, groupsOf)) {
+    if (passesAxes(filter, axes, node)) {
       ids.add(node.id)
       vNodes.push(node)
     }
@@ -326,9 +301,5 @@ export function computeVisibleGraph(
     if (s) nodeSummaries.set(node.id, s)
   }
 
-  // Reach over the VISIBLE subgraph, for topological gravity; the same scalar
-  // over the whole graph is a layout axis (graph/scalar.ts).
-  const downstreamScores = computeDownstreamReach({ nodes: vNodes, edges: vEdges, getNode: id => vNodeMap.get(id) })
-
-  return { visibleNodes: vNodes, visibleEdges: vEdges, visibleIds: ids, edgeTypes, undirected, origins, nodeSummaries, downstreamScores }
+  return { visibleNodes: vNodes, visibleEdges: vEdges, visibleIds: ids, edgeTypes, undirected, origins, nodeSummaries }
 }

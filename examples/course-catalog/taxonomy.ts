@@ -4,24 +4,30 @@
 
 import { createTaxonomy, isContainment, payloadNumber, payloadString } from '@jmbarzee/force-graph'
 import type {
-  AxisDescriptor, EdgeType, FilterChip, GraphNode, Highlight, HighlightGraph,
+  Axis, Coloring, EdgeType, GraphNode, Highlight, HighlightGraph,
   ValueSpec, TaxonomySpec, ReadableGraph, Scalar,
 } from '@jmbarzee/force-graph'
+import { catalog } from './data'
 
 /** Node axes. `entity` is both the style axis and the allow-list filter. */
 export const ENTITY = 'entity'
 export const CAMPUS = 'campus'
-/** This host's edge axis: which kind of requirement a dependency edge is. */
-export const REQUIREMENT = 'requirement'
+/** The term a course or lab is taught in: what the ring follows. */
+export const TERM = 'term'
+/** The degree programme a course or lab counts towards, under its faculty: what the glow follows. */
+export const PROGRAMME = 'programme'
+/** This host's edge axis: which kind of link a dependency edge is. */
+export const LINK = 'link'
 
 export type Entity = 'faculty' | 'department' | 'course' | 'lab'
 
-// The values, top of the hierarchy first. A value declares what it is
-// called, how it looks and how big it is; the rest is the library's — the
-// charge and rest band follow from the radius and the position in this list.
-// Only faculties and departments summarise what they contain; the others show
-// their dependency degree, which is the default.
+// The values, top of the hierarchy first, under two sub-groups. A value
+// declares what it is called, how it looks and how big it is; the rest is the
+// library's — the charge and rest band follow from the radius and the
+// position in this list. Only faculties and departments summarise what they
+// contain; the others show their dependency degree, which is the default.
 export const VALUES: readonly ValueSpec[] = [
+  { id: 'organisation', label: 'Organisation' },
   {
     id: 'faculty',
     label: 'Faculty',
@@ -30,7 +36,7 @@ export const VALUES: readonly ValueSpec[] = [
     color: { light: { fill: '#334155', border: '#0F172A' }, dark: { fill: '#94A3B8', border: '#475569' } },
     size: { r: 22, iconSize: 18 },
     summaryKind: 'children',
-    ladder: 'organisation',
+    parent: 'organisation',
   },
   {
     id: 'department',
@@ -40,8 +46,9 @@ export const VALUES: readonly ValueSpec[] = [
     color: { light: { fill: '#0F766E', border: '#134E4A' }, dark: { fill: '#2DD4BF', border: '#0F766E' } },
     size: { r: 16, iconSize: 14 },
     summaryKind: 'children',
-    ladder: 'organisation',
+    parent: 'organisation',
   },
+  { id: 'teaching', label: 'Teaching' },
   {
     id: 'course',
     label: 'Course',
@@ -49,7 +56,7 @@ export const VALUES: readonly ValueSpec[] = [
     abbreviation: 'Co',
     color: { light: { fill: '#B45309', border: '#78350F' }, dark: { fill: '#F59E0B', border: '#B45309' } },
     size: { r: 10, iconSize: 11 },
-    ladder: 'teaching',
+    parent: 'teaching',
   },
   {
     id: 'lab',
@@ -58,7 +65,7 @@ export const VALUES: readonly ValueSpec[] = [
     abbreviation: 'Lb',
     color: { light: { fill: '#BE185D', border: '#831843' }, dark: { fill: '#F472B6', border: '#BE185D' } },
     size: { r: 7, iconSize: 9 },
-    ladder: 'teaching',
+    parent: 'teaching',
   },
 ]
 
@@ -101,13 +108,13 @@ export const EDGE_TYPES: readonly EdgeType[] = [
     },
   },
   {
-    // Same endpoints as a prerequisite; only the edge's own `requirement` tells them apart.
+    // Same endpoints as a prerequisite; only the edge's own `link` tells them apart.
     id: 'corequisite',
     label: 'Co-req',
     sources: ['course', 'lab'],
     targets: ['course', 'lab'],
     relation: 'dependency',
-    match: { [REQUIREMENT]: 'corequisite' },
+    match: { [LINK]: 'corequisite' },
     direction: 'undirected',
     physics: { strength: 1.2, distance: 120 },
     tooltip: 'Taken in the same term',
@@ -124,7 +131,7 @@ export const EDGE_TYPES: readonly EdgeType[] = [
     sources: ['course', 'lab'],
     targets: ['course', 'lab'],
     relation: 'dependency',
-    match: { [REQUIREMENT]: 'recommended' },
+    match: { [LINK]: 'recommended' },
     physics: { strength: 0.2, distance: 420 },
     tooltip: 'Recommended background',
     stroke: {
@@ -134,55 +141,71 @@ export const EDGE_TYPES: readonly EdgeType[] = [
       width: 1.2,
     },
   },
-]
-
-// ── Filter axes ─────────────────────────────────────────────────────────────
-
-const ENTITY_CHIPS: readonly FilterChip[] = [
   {
-    id: 'organisation',
-    label: 'Organisation',
-    icon: styleOf('faculty').icon,
-    tint: 'faculty',
-    values: ['faculty', 'department'],
-  },
-  {
-    id: 'course',
-    label: 'Courses',
-    icon: styleOf('course').icon,
-    tint: 'course',
-    values: ['course'],
-  },
-  {
-    id: 'lab',
-    label: 'Labs',
-    icon: styleOf('lab').icon,
-    tint: 'lab',
-    values: ['lab'],
+    id: 'cross-listed',
+    label: 'X-list',
+    sources: 'course',
+    targets: 'course',
+    relation: 'dependency',
+    match: { [LINK]: 'cross-listed' },
+    direction: 'undirected',
+    // Both listings carry the same requirements, which pull them together.
+    // This stiff spring holds them apart, and is shorter than two prerequisites
+    // end to end, so what they share sits off the line between them.
+    physics: { strength: 1.2, distance: 420 },
+    tooltip: 'The same course, listed under another code',
+    stroke: {
+      color: { light: '#0369A1', dark: '#38BDF8' },
+      alpha: 0.95,
+      dash: [10, 4, 2, 4],
+      width: 3,
+    },
   },
 ]
 
-const FILTERS: readonly AxisDescriptor[] = [
+// ── Axes ────────────────────────────────────────────────────────────────────
+
+/** A faculty's or programme's hue, by id: apart from each other. */
+const PROGRAMME_HUES: Record<string, { light: string; dark: string }> = {
+  sci: { light: '#A21CAF', dark: '#E879F9' },
+  arts: { light: '#0891B2', dark: '#22D3EE' },
+  eng: { light: '#A16207', dark: '#FACC15' },
+  'bsc-cs': { light: '#1D4ED8', dark: '#60A5FA' },
+  'ba-ling': { light: '#6D28D9', dark: '#A78BFA' },
+  'bsc-biochem': { light: '#15803D', dark: '#4ADE80' },
+  'ba-phil': { light: '#B91C1C', dark: '#F87171' },
+}
+
+const AXES: readonly Axis[] = [
   {
     id: ENTITY,
-    label: 'Show',
-    // An allow-list: nothing chosen shows nothing. Its names come from the
-    // style axis, which this is; its chips group three values into two.
-    emptyMeans: 'none',
-    chipsFor: values => ENTITY_CHIPS.filter(c => c.values.some(v => values.includes(v))),
-    // Opens on everything but labs. The choice names whole chips: the
-    // Organisation chip covers `faculty` and `department`, so `department`
-    // alone would split it and the library would choose the whole chip anyway,
-    // with a warning.
-    initialChosen: () => ['faculty', 'department', 'course'],
+    label: 'Entity',
+    values: VALUES,
+    // An allow-list, the default: nothing chosen shows nothing.
+    filter: {
+      initialChosen: () => ['faculty', 'department', 'course'],
+    },
   },
   {
     id: CAMPUS,
     label: 'Campus',
-    // Nothing chosen shows every campus; faculties and departments have none
-    // and always show. A narrowing axis, so the policies and the one chip per
-    // campus are the defaults.
-    emptyMeans: 'all',
+    // Nothing chosen shows every campus. Faculties and departments have none,
+    // so they sit in the catch-all: choosing a campus hides them until "No
+    // campus" is on too. A narrowing axis, so the policies and the one chip
+    // per campus are the defaults.
+    other: { label: 'No campus' },
+    filter: { emptyMeans: 'all' },
+  },
+  { id: TERM, label: 'Term', values: [{ id: 'Autumn' }, { id: 'Spring' }, { id: 'Summer' }] },
+  // Each faculty a sub-group, the programmes it awards under it. Each wears a
+  // hue of its own: the palette's slots may repeat across clusters no edge joins.
+  {
+    id: PROGRAMME,
+    label: 'Programme',
+    values: [
+      ...catalog.faculties.map(f => ({ id: f.id, label: f.name, color: PROGRAMME_HUES[f.id] })),
+      ...catalog.programmes.map(p => ({ id: p.id, label: p.name, parent: p.faculty, color: PROGRAMME_HUES[p.id] })),
+    ],
   },
 ]
 
@@ -220,14 +243,14 @@ function contextLine(node: GraphNode, parent: GraphNode | undefined): string | u
   switch (node.values[ENTITY]) {
     case 'faculty': return payloadString(node, 'dean')
     case 'department': return [code, parent?.name].filter(Boolean).join(' · ')
-    default: return [code, credits !== undefined ? `${credits} cr` : undefined, payloadString(node, 'term')].filter(Boolean).join(' · ')
+    default: return [code, credits !== undefined ? `${credits} cr` : undefined, node.values[TERM]].filter(Boolean).join(' · ')
   }
 }
 
 /**
  * A department's highlight is its own teaching: the courses and labs it
- * contains, and whatever those depend on outside it. Everything else keeps
- * the library's walk.
+ * contains, and whatever those depend on outside it, but not a course's other
+ * listings. Everything else keeps the library's walk.
  */
 function highlight(active: GraphNode, base: Highlight, graph: HighlightGraph): Highlight {
   if (active.values[ENTITY] !== 'department') return base
@@ -238,16 +261,14 @@ function highlight(active: GraphNode, base: Highlight, graph: HighlightGraph): H
   }
   const members = new Set(nodes)
   for (const e of graph.visibleEdges) {
-    if (!isContainment(e) && members.has(e.sourceId)) nodes.add(e.targetId)
+    if (!isContainment(e) && e.values?.[LINK] !== 'cross-listed' && members.has(e.sourceId)) nodes.add(e.targetId)
   }
   return { nodes }
 }
 
 export const spec: TaxonomySpec = {
+  axes: AXES,
   styleAxis: ENTITY,
-  styleLabel: 'Entity',
-  values: VALUES,
-  filterAxes: FILTERS,
   edgeTypes: EDGE_TYPES,
   scalars: SCALARS,
   contextLine,
@@ -255,3 +276,8 @@ export const spec: TaxonomySpec = {
 }
 
 export const taxonomy = createTaxonomy(spec)
+
+export const DEFAULT_COLORING: Coloring = {
+  glow: { axis: PROGRAMME, values: Object.fromEntries(catalog.faculties.map(f => [f.id, 'split'])) },
+  ring: { axis: TERM },
+}

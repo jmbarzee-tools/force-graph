@@ -8,6 +8,24 @@
 import type { ReadableGraph } from './model'
 import { isContainment } from './model'
 
+/** A slider a scalar offers: a number its `compute` is shaped by, which the user may tune. */
+export interface ScalarSetting {
+  /** Stable id — the tuning names the setting by it. */
+  readonly id: string
+  /** The slider's label. Default: the id. */
+  readonly label?: string
+  /** One plain line saying what moving the slider does. */
+  readonly description: string
+  /** The slider's lowest value. */
+  readonly min: number
+  /** The slider's highest value. */
+  readonly max: number
+  /** The slider's increment. */
+  readonly step: number
+  /** The value until the user moves it; within [`min`, `max`]. */
+  readonly default: number
+}
+
 /** A computed scalar a layout axis may key on: a number per node, read off the graph and mapped onto [0, 1]. */
 export interface Scalar {
   /** Stable id — the tuning names the scalar by it. */
@@ -16,6 +34,8 @@ export interface Scalar {
   readonly label?: string
   /** The control's hover text. Default: the label. */
   readonly tooltip?: string
+  /** The sliders its Settings button opens; absent, no button. */
+  readonly settings?: readonly ScalarSetting[]
   /**
    * One value per node — a finite number, which the frame maps onto [0, 1]
    * as `normalize` says: non-negative under `max`, any under `range`,
@@ -33,8 +53,10 @@ export interface Scalar {
    * `scalar-answer-refused` diagnostic names the scalar, the node and the
    * answer. A throw from here rests every node there, as
    * `scalar-compute-threw`.
+   *
+   * `settings` holds every declared setting's value, the user's or its default.
    */
-  compute(graph: ReadableGraph): Map<string, number>
+  compute(graph: ReadableGraph, settings: Readonly<Record<string, number>>): Map<string, number>
   /**
    * How the frame maps the answers onto [0, 1]: `max` (the default) divides
    * by the largest, so 0 stays 0 and, when some answer is positive, a
@@ -57,7 +79,7 @@ export interface ResolvedScalar extends Scalar {
 /** A declared scalar with its defaults filled in: the id as label, the label as tooltip. */
 export function resolveScalar(scalar: Scalar): ResolvedScalar {
   const label = scalar.label ?? scalar.id
-  return { id: scalar.id, label, tooltip: scalar.tooltip ?? label, normalize: scalar.normalize, compute: graph => scalar.compute(graph) }
+  return { id: scalar.id, label, tooltip: scalar.tooltip ?? label, settings: scalar.settings, normalize: scalar.normalize, compute: (graph, settings) => scalar.compute(graph, settings) }
 }
 
 /**
@@ -75,15 +97,18 @@ export interface ScalarSpan {
 
 /**
  * A layout axis backed by a computed scalar: which scalar, and — only
- * once the user has dragged an end — its span. Absent, the span is the
- * taxonomy's (`defaultSpan`), so it follows the taxonomy as a band axis's
- * declared bands do; the tuning stores what the user decided, nothing else.
+ * once the user has dragged an end or a setting — its span and settings.
+ * Absent, the span is the taxonomy's (`defaultSpan`) and a setting its
+ * default, so they follow the taxonomy as a band axis's declared bands do; the
+ * tuning stores what the user decided, nothing else.
  */
 export interface ScalarTuning {
   /** The scalar's id. */
   readonly scalar: string
   /** The span the user dragged to; absent, the taxonomy's. */
   readonly span?: ScalarSpan
+  /** The values the user moved, by setting id. */
+  readonly settings?: Readonly<Record<string, number>>
 }
 
 /** The guard on a band-axis tuning: scalar, or a mapping with its overrides. */
@@ -96,9 +121,8 @@ export function isScalarTuning<T extends object>(t: ScalarTuning | T): t is Scal
  * propagated up the containment hierarchy (one rank per tier, so a container
  * strictly out-ranks everything it hosts), normalized by the top container.
  * Leaves score 0; a graph with no dependency edges scores 0 everywhere.
- * Topological gravity reads this over the visible subgraph; as an axis it is
- * read over the whole graph. Either way the answer covers exactly the graph's
- * nodes: propagation stops at an ancestor the graph does not hold.
+ * The answer covers exactly the graph's nodes: propagation stops at an
+ * ancestor the graph does not hold.
  */
 export function computeDownstreamReach(graph: ReadableGraph): Map<string, number> {
   const adj = new Map<string, string[]>()
@@ -207,12 +231,21 @@ export function rangeNormalized(values: Map<string, number>): Map<string, number
   return scores
 }
 
-/** The built-in reach scalar. */
+const CONTRAST = { id: 'contrast', label: 'Contrast', min: 1, max: 6, step: 0.1, default: 1 } as const
+
+/** The built-in reach scalar: topological order, shaped by a contrast exponent. */
 export const downstreamReach: Scalar = {
   id: 'reach',
   label: 'Reach',
-  tooltip: 'Downstream reach: how many dependency levels deep a node’s subtree runs, propagated up containment; leaves at 0',
-  compute: computeDownstreamReach,
+  tooltip: 'Topological order: how many dependency levels deep a node’s subtree runs, propagated up containment; leaves at 0',
+  settings: [{ ...CONTRAST, description: 'Reach raised to this power: higher leaves only the biggest hubs near 1 (the retired topological gravity used 3)' }],
+  compute: (graph, settings) => {
+    // The reader checks no range, so a contrast outside the slider's still answers within [0, 1].
+    const contrast = Math.min(CONTRAST.max, Math.max(CONTRAST.min, settings.contrast!))
+    const reach = computeDownstreamReach(graph)
+    for (const [id, r] of reach) reach.set(id, Math.pow(r, contrast))
+    return reach
+  },
   normalize: 'none',
 }
 

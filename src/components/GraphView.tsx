@@ -5,20 +5,20 @@ import React from 'react'
 import './GraphView.css'
 import { intensityAt, nodesById, isContainment, peakOf, seriesOf, unitWeight, windowOf, withContainmentEdges } from '../graph/model'
 import type { Graph, GraphEdge, GraphNode } from '../graph/model'
-import type { AxisChosen, FilterState, AxisLocks } from '../filter/types'
-import { GROUPS, changedAxes, initialFilter, filterStatesEqual, hiddenMatchesOf, isEmptyChosen, listEqual, locksEqual, reseedFilter, chosenOn, selects, setsEqual, withChosen } from '../filter/types'
+import type { FilterState, AxisLocks } from '../filter/types'
+import { axesOf, changedAxes, filterAxesOf, initialFilter, filterStatesEqual, hiddenMatchesOf, listEqual, locksEqual, passesAxes, reseedFilter, setsEqual } from '../filter/types'
 import { reconcileFilter } from '../filter/reconcile'
-import { toggleValue } from '../filter/toggle'
 import { NO_OVERRIDES } from '../filter/linked'
 import type { LinkedViewState } from '../filter/linked'
 import type { ForceParams, SimNode, Simulation } from '../graph/simulation'
 import { bandOverlay, resolvePhysics } from '../graph/forces'
-import { countsOn, mappingKey, valuesOn } from '../graph/axis'
-import type { AxisId, AxisLabels, AxisMapping, AxisValue } from '../graph/axis'
-import { colorChannels, coloringsEqual, fillOf, glowOf, resolveColoring } from '../graph/coloring'
-import type { ColorChannels, Coloring, SetColoring } from '../graph/coloring'
+import { countsOn, leavesOn } from '../graph/axis'
+import type { AxisId, AxisLabels, AxisValue } from '../graph/axis'
+import { fillOf, glowOf, ringOf, styleTier, tierTree, tiersEqual } from '../graph/coloring'
+import type { Coloring, TierColoring } from '../graph/coloring'
+import { ColorPanel } from './ColorPanel'
+import type { ColorPanelProps } from './ColorPanel'
 import { FillContext, useFill } from './graph-view/useFill'
-import { bucketsFill } from './controls/bucketColor'
 import type { PresentSets } from './graph-view/present'
 import { presentSetsOf } from './graph-view/present'
 import type { EdgeStroke, Theme } from '../graph/scheme'
@@ -26,13 +26,13 @@ import { scopeStyle } from '../styles/tokens'
 import type { ThemeTokens } from '../styles/tokens'
 import { useResolvedTheme, THEME_CHOICES } from './graph-view/useTheme'
 import type { ThemeChoice } from './graph-view/useTheme'
-import { axisOptions, labelledParams, layoutAxisOptions, styleLabelFor, pairTuning, sprungEdges } from '../graph/simulation'
+import { axisOptions, labelledParams, layoutAxisOptions, styleLabelFor, sprungEdges } from '../graph/simulation'
 import { copyGroups, copyKeyOf } from '../graph/model'
 import type { NodeScaleParams } from '../graph/node-scale'
 import { CONTAINMENT_STROKE, NEUTRAL_STROKE, played, weighted } from '../graph/shapes'
 import { defaultTuningFor, tuningsEqual, makeTuning, openTuning } from '../graph/tuning-internal'
 import type { Tuning } from '../graph/tuning'
-import { TUNING_PRESETS } from '../graph/presets'
+import { TUNING_PRESETS, ignoredDiagnostics } from '../graph/presets'
 import type { TuningPreset } from '../graph/presets'
 import { usePresets } from './graph-view/usePresets'
 import { TaxonomyContext, useTaxonomy } from './graph-view/useTaxonomy'
@@ -48,9 +48,8 @@ import { CanvasErrorBoundary } from './CanvasErrorBoundary'
 import { StringsContext, stringsOf, useStrings } from './graph-view/strings'
 import type { GraphViewStrings } from './graph-view/strings'
 import { GraphControlPanel } from './GraphControlPanel'
-import { hiddenByOf } from './controls/NothingVisible'
 import { Scrubber } from './Scrubber'
-import { activeGroupsOf, boostGroupsForNodes, cohesionOf, groupsByNode, nodeGroupsOf, type Groups, type NodeGroup } from '../graph/groups'
+import { activeGlowsOf, boostGlowsFor, cohesionOf } from '../graph/glow'
 import { FilterBar } from './FilterBar'
 import type { SearchState } from './FilterBar'
 export type { SearchState } from './FilterBar'
@@ -59,7 +58,7 @@ import { useViewport } from './graph-view/useViewport'
 import { useHighlight } from './graph-view/useHighlight'
 import { useSimulation } from './graph-view/useSimulation'
 import { useVisibleGraph } from './graph-view/useVisibleGraph'
-import { neighborhoodOf, passesFilter } from './graph-view/visibleGraph'
+import { neighborhoodOf } from './graph-view/visibleGraph'
 import { useSimulationLoop } from './graph-view/useSimulationLoop'
 import { useControllable, useControlledWarning, useLatest, useStable } from './graph-view/useControllable'
 import { namesNode, sameFocusRequest } from './graph-view/focus'
@@ -68,7 +67,7 @@ import type { FocusRequest } from './graph-view/focus'
 export type { FocusRequest } from './graph-view/focus'
 import { useIsomorphicLayoutEffect } from './graph-view/useIsomorphicLayoutEffect'
 import { useHoverGrace } from './graph-view/useHoverGrace'
-import { validateGraph, dropInvalid, tintDiagnostics } from '../graph/validate'
+import { coloringDiagnostics, filterDiagnostics, validateGraph, dropInvalid } from '../graph/validate'
 import type { GraphDiagnostic } from '../graph/validate'
 
 /** A node's position in the layout, in world units. */
@@ -87,20 +86,6 @@ export interface NodeAction {
   onSelect: (node: GraphNode) => void
 }
 
-/**
- * What `legend` may ask of the view about the glow's keys, through the filter
- * entry they are values of: `GROUPS` for the groups, the axis for a filter
- * axis this view shows, none for any other.
- */
-export interface GroupsHandle {
-  /** Whether the filter shows this key; always, with no entry. */
-  shown(id: string): boolean
-  /** Show or hide this key, as the bar writes an axis: `onFilterChange` names the entry touched. Absent when the filter is read-only, or with no entry. */
-  toggle?(id: string): void
-  /** Emphasise one key (a legend row under the pointer), or none; the view glows it stronger. */
-  emphasize(id: string | null): void
-}
-
 /** Which parts of the pane's own chrome are offered; every part is on by default. */
 export interface GraphViewChrome {
   /** The search control in the bar. */
@@ -115,6 +100,8 @@ export interface GraphViewChrome {
   shortcuts?: boolean
   /** The control panel (the forces, the node scale). */
   controls?: boolean
+  /** The colour panel. */
+  coloring?: boolean
   /** The Auto / Light / Dark button, whatever `transport` says. */
   themeToggle?: boolean
   /** The "dependencies / dependents" line in the hover box. */
@@ -158,7 +145,7 @@ export interface GraphViewProps {
   graph: Graph
   /** The taxonomy, when not supplied through `TaxonomyContext`. */
   taxonomy?: Taxonomy
-  /** Names for values, per axis, ahead of the descriptor's `labelFor`, on the chips, the controls and the search results. Keep one object until a name changes. */
+  /** Names for values, per axis, ahead of the taxonomy's, on the chips, the controls and the search results. Keep one object until a name changes. */
   labels?: AxisLabels
   /**
    * Where the pane's shortcuts listen. `pane` (the default): the root is
@@ -174,21 +161,16 @@ export interface GraphViewProps {
   counts?: ReadonlyMap<AxisId, ReadonlyMap<AxisValue, number>> | 'faceted'
   /** The host's findings bars, rendered under the filter chips. */
   findings?: React.ReactNode
-  /** Groups over the whole graph, derived from the data or listed: what the `GROUPS` filter and cohesion read, and the glow unless `coloring.glow` says otherwise. The view settles membership once per graph and groups, then restricts each to the visible set and colours it. */
-  groups?: Groups
-  /** A multiplier on the stiffness of every edge whose two ends share a visible group, so members drift together. Default 1, off. */
-  groupCohesion?: number
-  /** The host's legend (`ColorLegend`, or its own), rendered inside the pane — which sets `--gv-toolbar-height` on its root so a legend can anchor under the bar, and frames clear of it — and handed each channel's keys as drawn and the view's control over the glow's. */
-  legend?: (channels: ColorChannels, control: GroupsHandle) => React.ReactNode
-  /**
-   * Where the nodes' colours come from. `fill` colours each node's body by
-   * its key — the canvas, the chips, the control rows and the hover box
-   * alike; absent, the style axis's. Icon, size and physics stay on the style
-   * axis, and a new colouring repaints without relaying the layout. `glow`
-   * glows each key's nodes as one group; absent, it follows `groups`.
-   * `ring` rings each keyed node in its key's colour.
-   */
-  coloring?: { fill?: Coloring; glow?: SetColoring; ring?: Coloring }
+  /** A multiplier on the stiffness of every edge whose two ends share a glow value, so its nodes drift together. Default 1, off. */
+  glowCohesion?: number
+  /** The host's colour panel in place of the view's, rendered inside the pane — which sets `--gv-toolbar-height` on its root so a panel can anchor under the bar, and frames clear of it — and handed what the view's takes. */
+  legend?: (panel: ColorPanelProps) => React.ReactNode
+  /** Where each tier's colours come from. Controlled while defined; absent, the view keeps `defaultColoring`, else `{}`. */
+  coloring?: Coloring
+  /** Every change to the colouring. */
+  onColoringChange?: (next: Coloring) => void
+  /** Where the view's own colouring starts when the host does not control it. Read once. */
+  defaultColoring?: Coloring
   /** Edges to mark, by id, with a dashed band behind their stroke; a graduated edge is marked when the edge it stands for is. */
   markedEdges?: ReadonlySet<string>
   /** The host's action for a node, offered in the hover box: one for every node, or the host's answer per node (null for none). */
@@ -246,7 +228,7 @@ export interface GraphViewProps {
   onFilterChange?: (next: FilterState, touched: readonly AxisId[], focus?: FocusRequest) => void
   /**
    * Where the view's own filter starts when the host does not control it —
-   * a start that depends on the host's state, which a descriptor's
+   * a start that depends on the host's state, which an axis filter's
    * `initialChosen` cannot see. Read once; it counts as the user's on
    * every axis where it differs from `initialFilter(taxonomy, graph)`, and a
    * later graph re-seeds the rest.
@@ -336,7 +318,6 @@ export interface GraphViewProps {
   onSettled?: (positions: ReadonlyMap<string, Position>) => void
 }
 
-const NO_GROUPS: readonly NodeGroup[] = []
 const NO_SELECTION: ReadonlySet<string> = new Set()
 
 /** The ids of `selection` the graph holds, in order: `selection` itself when it holds them all. */
@@ -375,10 +356,9 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   defaultPositions,
   counts: hostCounts,
   findings,
-  groups,
-  groupCohesion = 1,
+  glowCohesion = 1,
   legend,
-  coloring,
+  coloring: coloringProp, onColoringChange, defaultColoring,
   markedEdges,
   nodeAction,
   chrome,
@@ -452,7 +432,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   }, [hostGraph]) // eslint-disable-line react-hooks/exhaustive-deps
   const [rawLocks, setLocks] = useControllable(locksProp, onLocksChange, () => defaultLocks ?? new Map<string, boolean>(), 'locks')
   const locks = useStable(rawLocks, locksEqual)
-  const [rawAxes, setAxes] = useControllable(hostAxes, onAxesChange, () => defaultAxes ?? taxonomy.filterAxes().map(d => d.id), 'axes')
+  const [rawAxes, setAxes] = useControllable(hostAxes, onAxesChange, () => defaultAxes ?? filterAxesOf(taxonomy).map(a => a.id), 'axes')
   const axes = useStable(rawAxes, listEqual)
   const axesEditable = hostAxes === undefined || onAxesChange !== undefined
   const s = React.useMemo(() => stringsOf(strings), [strings])
@@ -465,10 +445,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   const searchActive = search.active
   // The axes this view filters on are those shown, in order: an axis the host
   // declared but this view does not show is not filtering here.
-  const filterAxes = React.useMemo(
-    () => axes.flatMap(id => { const d = taxonomy.axisFor(id); return d ? [d] : [] }),
-    [axes, taxonomy],
-  )
+  const filterAxes = React.useMemo(() => filterAxesOf(taxonomy, axes), [axes, taxonomy])
   const show = {
     search: chrome?.search ?? true,
     locks: chrome?.locks ?? (locksProp !== undefined && onLocksChange !== undefined),
@@ -478,6 +455,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     directionLine: chrome?.directionLine ?? true,
     activateZoom: chrome?.activateZoom ?? true,
     controls: chrome?.controls ?? true,
+    coloring: chrome?.coloring ?? true,
     themeToggle: chrome?.themeToggle ?? true,
     scrubber: chrome?.scrubber ?? true,
   }
@@ -489,26 +467,25 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     const diagnostics = validateGraph(hostGraph, taxonomy)
     return { diagnostics, graph: withContainmentEdges(dropInvalid(hostGraph, diagnostics)) }
   }, [hostGraph, taxonomy])
-  const { groups: nodeGroups, diagnostics: groupDiagnostics } = React.useMemo(() => nodeGroupsOf(groups ?? NO_GROUPS, graph.nodes), [groups, graph])
-  const groupsOf = React.useMemo(() => groupsByNode(nodeGroups), [nodeGroups])
-  // What each filter axis can take, read off the graph: the engine declares no
-  // value vocabulary, so the bar learns an axis's domain from the nodes.
+  // The leaves each filter axis offers, read off the graph: the engine
+  // declares no value vocabulary, so the bar learns an axis's domain from
+  // the nodes.
   const valuesByAxis = React.useMemo(
-    () => new Map(taxonomy.filterAxes().map(d => [d.id, valuesOn(graph.nodes, d.id)])),
+    () => new Map(filterAxesOf(taxonomy).map(a => [a.id, leavesOn(a, graph.nodes)])),
     [graph, taxonomy],
   )
-  // The fill, resolved apart from the simulation: a new colouring repaints.
-  const fillColoring = useStable(coloring?.fill, coloringsEqual)
-  const fill = React.useMemo(() => fillOf(fillColoring, graph, taxonomy, labels), [fillColoring, graph, taxonomy, labels])
-  const glowColoring = useStable(coloring?.glow, coloringsEqual)
-  const glow = React.useMemo(() => glowOf(glowColoring, graph, taxonomy, groups ?? NO_GROUPS, labels), [glowColoring, graph, taxonomy, groups, labels])
-  const ringColoring = useStable(coloring?.ring, coloringsEqual)
-  const ring = React.useMemo(() => (ringColoring ? resolveColoring(ringColoring, graph, taxonomy, NO_GROUPS, labels) : null), [ringColoring, graph, taxonomy, labels])
+  const [coloring, setColoring] = useControllable(coloringProp, onColoringChange, () => defaultColoring ?? {}, 'coloring')
+  const fillTier = useStable(coloring.fill, tiersEqual)
+  const fill = React.useMemo(() => fillOf(fillTier, graph, taxonomy, labels), [fillTier, graph, taxonomy, labels])
+  const glowTier = useStable(coloring.glow, tiersEqual)
+  const glow = React.useMemo(() => glowOf(glowTier, graph, taxonomy, labels), [glowTier, graph, taxonomy, labels])
+  const ringTier = useStable(coloring.ring, tiersEqual)
+  const ring = React.useMemo(() => ringOf(ringTier, graph, taxonomy, labels), [ringTier, graph, taxonomy, labels])
   const graphIndex = React.useMemo(() => nodesById(graph.nodes), [graph])
   // Every edge by id: the host's own, and the containment edges derived from `parentId`.
   const edgeIndex = React.useMemo(() => new Map(graph.edges.map(e => [e.id, e])), [graph])
   const counts = React.useMemo(
-    () => (typeof hostCounts === 'object' ? hostCounts : countsOn(graph.nodes, axes, hostCounts && { filter, taxonomy })),
+    () => (typeof hostCounts === 'object' ? hostCounts : countsOn(graph.nodes, axes, { taxonomy, filter: hostCounts && filter })),
     [hostCounts, graph, axes, hostCounts === 'faceted' && filter, taxonomy],
   )
   // Every node's copies, by the key they share — derived here, once per graph.
@@ -570,6 +547,9 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   // from JSON each render is not read as a change, and the retune does not
   // write back every render.
   const tuning = openTuning(useStable(rawTuning, tuningsEqual))
+  // The tuning the host handed, for the paths its reader ignored.
+  const [firstDefault] = React.useState(() => defaultTuning)
+  const handedTuning = tuningProp ?? firstDefault
   const tuningRef = useLatest(tuning)
   const writeTuning = React.useCallback((next: Tuning) => {
     tuningRef.current = openTuning(next)
@@ -607,7 +587,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   }, [releaseFrame, handleNodeDragStart])
 
   const namedParams = React.useMemo(() => labelledParams(forceParams, taxonomy, labels), [forceParams, taxonomy, labels])
-  const namedResolved = React.useMemo(() => (namedParams === forceParams ? resolved : resolvePhysics(namedParams, taxonomy)), [namedParams, forceParams, resolved, taxonomy])
+  const namedResolved = React.useMemo(() => (namedParams === forceParams ? resolved : resolvePhysics(namedParams, taxonomy, labels)), [namedParams, forceParams, resolved, taxonomy, labels])
   const styleLabelOf = React.useMemo(() => {
     const engine = engineOf(taxonomy)
     const labelFor = styleLabelFor(taxonomy, labels)
@@ -617,10 +597,9 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     }
   }, [taxonomy, labels])
 
-  // What the push/pull tab offers: every axis this graph admits with its
-  // measured token cost, and the spring categories some edge falls in under
-  // the current one (the pull tokens). Both read the whole graph, not the
-  // visible subset — tuning covers what a filter may reveal next.
+  // What the layout axes offer: every axis this graph admits with its
+  // measured token cost, read on the whole graph, not the visible subset —
+  // tuning covers what a filter may reveal next.
   const axisChoices = React.useMemo(() => axisOptions(taxonomy, graph), [taxonomy, graph])
   const layoutAxes = React.useMemo(() => layoutAxisOptions(axisChoices, taxonomy), [axisChoices, taxonomy])
   // The theme the pane draws in: the choice, or the host's for system. The
@@ -630,15 +609,8 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   const theme = resolvedTheme ?? 'light'
   const schemeStyle = React.useMemo(() => scopeStyle(taxonomy, theme, tokens, fill), [taxonomy, theme, tokens, fill])
   const overlay = React.useMemo(() => bandOverlay(graph.nodes, forceParams, resolved, frame,
-    (axis, bucket) => bucketsFill(fill, axis.mapping) ? fill.keys.get(bucket)?.color[theme].fill : undefined),
+    (axis, bucket) => axis.mapping.axis === fill.axis ? fill.keys.get(bucket)?.color[theme].fill : undefined),
   [graph, forceParams, resolved, frame, fill, theme])
-
-  // A new axis starts both pair forces from the taxonomy's declared physics on
-  // its buckets (a tuning keyed by one axis has no reading on another).
-  const handleAxisChange = React.useCallback((mapping: AxisMapping) => {
-    if (mappingKey(mapping) === mappingKey(forceParams.pair.mapping)) return
-    handleRelayout({ pair: pairTuning(mapping) })
-  }, [forceParams.pair.mapping, handleRelayout])
 
   // Render-time node sizing — the tuning's other half, tunable from the
   // Controls panel (Misc → Node scaling); a pure-render concern, so a change
@@ -662,9 +634,9 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   }, [hostOverridden?.key]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Visible subgraph derived from the live sim (filter + edge graduation +
-  // summaries + downstream-depth scores), recomputed on filter / sim-rebuild.
-  const { visibleNodes, visibleEdges, visibleIds, edgeTypes, undirected, origins, nodeSummaries, downstreamScores } =
-    useVisibleGraph(simRef, simVersion, filter, filterAxes, taxonomy, groupsOf)
+  // summaries), recomputed on filter / sim-rebuild.
+  const { visibleNodes, visibleEdges, visibleIds, edgeTypes, undirected, origins, nodeSummaries } =
+    useVisibleGraph(simRef, simVersion, filter, filterAxes, taxonomy)
   visibleNodesRef.current = visibleNodes
   const visibleEdgesRef = useLatest(visibleEdges)
 
@@ -724,16 +696,17 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   // The pull half is read over the edges the simulation springs (the graph's
   // own, both ends visible), not over the graduated edges it draws.
   const sprung = React.useMemo(() => sprungEdges(graph.edges, visibleIds), [graph, visibleIds])
-  // Group cohesion: settled when the groups or the visible set change, never
-  // per tick; a changed multiplier warms the layout it retunes.
-  const cohesion = React.useMemo(() => cohesionOf(nodeGroups, sprung, groupCohesion), [nodeGroups, sprung, groupCohesion])
+  // Glow cohesion: settled when the glow, the visible set or the multiplier
+  // change, never per tick; a new glow tier or multiplier warms the layout it
+  // retunes, a tier only while the multiplier is not 1.
+  const cohesion = React.useMemo(() => cohesionOf(glow, sprung, glowCohesion), [glow, sprung, glowCohesion])
   React.useEffect(() => simRef.current?.setCohesion(cohesion), [cohesion, simVersion, simRef])
-  const cohesionWarmed = React.useRef(groupCohesion)
+  const cohesionWarmed = React.useRef({ glowTier, glowCohesion })
   React.useEffect(() => {
-    if (cohesionWarmed.current === groupCohesion) return
-    cohesionWarmed.current = groupCohesion
-    handleForceAdjust()
-  }, [groupCohesion, handleForceAdjust])
+    const was = cohesionWarmed.current
+    cohesionWarmed.current = { glowTier, glowCohesion }
+    if (was.glowCohesion !== glowCohesion || (was.glowTier !== glowTier && glowCohesion !== 1)) handleForceAdjust()
+  }, [glowTier, glowCohesion, handleForceAdjust])
   const present = React.useMemo<PresentSets>(
     () => presentSetsOf(visibleNodes, sprung, resolved, getSimNode),
     [visibleNodes, sprung, resolved, taxonomy, getSimNode],
@@ -746,10 +719,17 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   const selected = React.useMemo(() => heldBy(rawSelected, hostIndex), [rawSelected, hostIndex])
   const [defaultUnheld] = React.useState(() => unheldBy(defaultSelectedIds, hostIndex))
   const unheld = useStable(controlledSelection ? unheldBy(rawSelected, hostIndex) : defaultUnheld, setsEqual)
+  // Compared by content: inline presets are a new list each render, and a
+  // host that re-renders on `onDiagnostics` would otherwise hear it forever.
+  const ignored = useStable(React.useMemo(() => ignoredDiagnostics(handedTuning, presetMenu.choices), [handedTuning, presetMenu.choices]),
+    (a, b) => listEqual(a.map(d => d.message), b.map(d => d.message)))
+  // The filter's entries, not its choices: a toggle does not recompute the list.
+  const entries = useStable(axesOf(filter), listEqual)
   const diagnostics = React.useMemo(() => {
-    const added = [...groupDiagnostics, ...fill.diagnostics, ...glow.diagnostics, ...(ring?.diagnostics ?? []), ...tintDiagnostics(taxonomy, valuesByAxis, fill), ...frame.diagnostics, ...[...unheld].map(selectedMissing)]
+    const tiers = coloringDiagnostics({ fill: fillTier, ring: ringTier, glow: glowTier }, taxonomy)
+    const added = [...tiers, ...filterDiagnostics(taxonomy, entries), ...frame.diagnostics, ...[...unheld].map(selectedMissing), ...ignored]
     return added.length ? [...graphDiagnostics, ...added] : graphDiagnostics
-  }, [graphDiagnostics, groupDiagnostics, fill, glow, ring, taxonomy, valuesByAxis, frame, unheld])
+  }, [graphDiagnostics, fillTier, ringTier, glowTier, taxonomy, entries, frame, unheld, ignored])
   const selectedRef = useLatest(selected)
   const onSelectionChangeRef = useLatest(onSelectionChange)
   // Read through refs so the callback never goes stale: the physics loop
@@ -793,44 +773,33 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     activePullEdge, setActivePullEdge,
   } = useHighlight(visibleNodes, visibleEdges, visibleIds, undirected, getSimNode, graph, taxonomy, selected, hostIndex)
 
-  const hiddenBy = React.useMemo(() => hiddenByOf(graph.nodes, filter, groupsOf), [graph, filter, groupsOf])
+  // The glow as drawn: each source restricted to the visible set, the one the
+  // colour panel emphasises glowing stronger.
+  const [emphasizedGlow, setEmphasizedGlow] = React.useState<string | null>(null)
+  const activeGlows = React.useMemo(() => activeGlowsOf(glow, visibleIds, theme, emphasizedGlow), [glow, visibleIds, theme, emphasizedGlow])
 
-  // The glow as drawn: each source the filter shows, restricted to the visible
-  // set, the one its control emphasises glowing stronger. Drives the canvas
-  // glow and the host's legend.
-  const [emphasizedGroup, setEmphasizedGroup] = React.useState<string | null>(null)
-  const glowEntry = !glowColoring || glowColoring.by === 'groups' ? GROUPS
-    : glowColoring.by === 'axis' && filterAxes.some(d => d.id === glowColoring.axis) ? glowColoring.axis : undefined
-  const groupsHandle = React.useMemo<GroupsHandle>(() => {
-    if (glowEntry === undefined) return { shown: () => true, emphasize: setEmphasizedGroup }
-    const chosen = chosenOn(filter, glowEntry)
-    // An `emptyMeans: 'all'` axis with nothing chosen shows every value.
-    const showsEvery = (s: AxisChosen) => isEmptyChosen(s) && taxonomy.axisFor(glowEntry)?.emptyMeans === 'all'
+  // What the colour panel, the view's or the host's, is handed: each tier's
+  // value tree while one is shown; a fill absent or on an undeclared axis
+  // shows `styleTier`.
+  const coloringWritable = coloringProp === undefined || onColoringChange !== undefined
+  const showsPanel = legend !== undefined || show.coloring
+  const panel = React.useMemo<ColorPanelProps | undefined>(() => {
+    if (!showsPanel) return undefined
+    const tree = (name: keyof Coloring, tier: TierColoring | undefined) => tierTree(name, tier, graph, taxonomy, labels, visibleIds, theme)
     return {
-      shown: id => showsEvery(chosen) || selects(chosen, id),
-      toggle: filterWritable ? id => {
-        const f = filterRef.current
-        const next = showsEvery(chosenOn(f, glowEntry)) ? withChosen(f, glowEntry, { except: new Set([id]) }) : toggleValue(f, glowEntry, id)
-        userWriteFilter(next, [glowEntry])
-      } : undefined,
-      emphasize: setEmphasizedGroup,
+      coloring,
+      onColoringChange: coloringWritable ? setColoring : undefined,
+      trees: { fill: tree('fill', fillTier) ?? tree('fill', styleTier(taxonomy))!, ring: tree('ring', ringTier), glow: tree('glow', glowTier) },
+      emphasize: setEmphasizedGlow,
     }
-  }, [glowEntry, filter, taxonomy, filterWritable, userWriteFilter, filterRef])
-  const activeGroups = React.useMemo(() => activeGroupsOf(glow.sources, visibleIds, groupsHandle.shown, theme, emphasizedGroup), [glow, visibleIds, groupsHandle, theme, emphasizedGroup])
+  }, [showsPanel, coloring, coloringWritable, setColoring, fillTier, ringTier, glowTier, graph, taxonomy, labels, visibleIds, theme])
 
-  // Each channel's keys as drawn, for the host's legend: the glow's while it follows a colouring or groups.
-  const hasLegend = legend !== undefined
-  const channels = React.useMemo(
-    () => (hasLegend ? colorChannels(fill, glowColoring || groups ? glow.sources : undefined, ring, visibleIds, theme) : undefined),
-    [hasLegend, fill, glowColoring, groups, glow, ring, visibleIds, theme],
-  )
-
-  // Canvas glow set: the active groups with the group under the hovered/selected
-  // node strengthened, so one group surfaces from many faint ones as the pointer
+  // Canvas glow set: the active glows with the one under the hovered/selected
+  // node strengthened, so one surfaces from many faint ones as the pointer
   // moves.
-  const glowGroups = React.useMemo(
-    () => boostGroupsForNodes(activeGroups, [hoveredNodeId, ...selected]),
-    [activeGroups, hoveredNodeId, selected],
+  const glows = React.useMemo(
+    () => boostGlowsFor(activeGlows, [hoveredNodeId, ...selected]),
+    [activeGlows, hoveredNodeId, selected],
   )
 
   // Search matches against all nodes (not just visible). When search is
@@ -856,10 +825,10 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   const { fps } = useSimulationLoop({
     simRef, running, setRunning,
     onSettled: () => onSettledRef.current?.(positions()),
-    visibleIds, downstreamScores,
-    filter, axes: filterAxes, groupsOf,
+    visibleIds,
+    filter, axes: filterAxes,
     hoveredNodeId,
-    requestFrame, tickFrame, settleFrame, taxonomy,
+    requestFrame, tickFrame, settleFrame,
   })
 
   const { hover: handleHoverNode, hold: holdNodeHover } = useHoverGrace(setHoveredNodeId)
@@ -947,17 +916,16 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     if (!node) { settle(id, request, false); return false }
     // A waiting widening is not the host's filter until the host passes it back.
     const base = waiting?.from ?? filterRef.current
-    // Widened by whole chips: the graph says which values each chip holds.
-    const result = reconcileFilter({ destination: base, source: base, locks, transition: { kind: 'focus', target: { values: node.values, groups: groupsOf.get(id) } }, taxonomy, axes, graph })
+    const result = reconcileFilter({ destination: base, source: base, locks, transition: { kind: 'focus', target: { values: node.values } }, taxonomy, axes })
     const applied = filterWritable ? result.filter : base
     // A widening that cannot show the node is not written.
-    const shown = passesFilter(node, applied, taxonomy, filterAxes, groupsOf)
+    const shown = passesAxes(applied, filterAxes, node)
     if (!shown || filterStatesEqual(applied, base)) { settle(id, request, shown); return shown }
     writeFilter(applied, [], request ?? { id })
     if (result.overriddenLocks.size > 0) flash(result.overriddenLocks)
     waitRef.current = { id, request, from: base }
     return true
-  }, [graphIndex, graph, groupsOf, filterRef, filterWritable, writeFilter, flash, locks, axes, filterAxes, settle, taxonomy])
+  }, [graphIndex, filterRef, filterWritable, writeFilter, flash, locks, axes, filterAxes, settle, taxonomy])
   // The declarative focus. A request is new when its id or key differs from
   // the last one; it waits until its node is in the graph, then runs the
   // focus recipe once and reports whether the node could be shown. A null
@@ -983,7 +951,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     if (!wait || filterStatesEqual(filter, wait.from)) return
     waitRef.current = null
     const node = graphIndex.get(wait.id)
-    settle(wait.id, wait.request, node !== undefined && passesFilter(node, filter, taxonomy, filterAxes, groupsOf))
+    settle(wait.id, wait.request, node !== undefined && passesAxes(filter, filterAxes, node))
   }, [filter]) // eslint-disable-line react-hooks/exhaustive-deps
   // A request whose node is in the graph lands on the NEXT commit, not this
   // one: a write the host or its hook queued in this same commit — the
@@ -1211,7 +1179,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
             activeGravityBucket={activeGravityBucket}
             activePullEdge={activePullEdge}
             nodeScale={nodeScale}
-            groupGlows={glowGroups}
+            glows={glows}
             ring={ring}
             markedEdges={visibleMarked}
           />
@@ -1338,11 +1306,8 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
         onParamChange={handleParamChange}
         onAdjust={handleForceAdjust}
         onRelayout={handleRelayout}
-        axes={axisChoices}
         layoutAxes={layoutAxes}
         present={present}
-        hiddenBy={hiddenBy}
-        onAxisChange={handleAxisChange}
         onActiveSection={setActiveSection}
         onActivePushBucket={setActivePushBucket}
         onActiveGravityBucket={setActiveGravityBucket}
@@ -1353,8 +1318,8 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
         onPreset={choosePreset}
       />}
 
-      {/* The host's legend (top-left), handed each channel's keys as drawn. */}
-      {channels && legend?.(channels, groupsHandle)}
+      {/* The colour panel (top-left): the host's in place of the view's. */}
+      {panel && (legend ? legend(panel) : <ColorPanel {...panel} />)}
 
       {/* Shortcuts panel */}
       {show.shortcuts && shortcutsOpen && (

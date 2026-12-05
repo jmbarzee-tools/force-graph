@@ -13,8 +13,11 @@
 // crash. Anything that would be composite has to be interned to a stable string
 // before it reaches this type; `internValue` is that step.
 
-import type { FilterState } from '../filter/types'
-import { passesDescriptors } from '../filter/types'
+import type { FilterAxis, FilterState } from '../filter/types'
+import { filterAxesOf, passesAxes } from '../filter/types'
+import type { ThemedColor, ThemedHue } from './scheme'
+import type { ResolvedValueSpec, ValueSpec } from './shapes'
+import { themedColor } from './shapes'
 import type { Taxonomy } from './taxonomy'
 
 /** A named axis of node identity, e.g. the type axis or the source-file axis. */
@@ -40,38 +43,7 @@ export function internValue(parts: string | readonly string[]): AxisValue {
   return typeof parts === 'string' ? parts : parts.join('\u0000')
 }
 
-/** One button in a filter bar. */
-export interface FilterChip {
-  /** Unique among the axis's chips. */
-  id: string
-  /** The chip's text. */
-  label: string
-  /** A glyph drawn before the label. */
-  icon?: string
-  /**
-   * A key of the view's fill whose colour this chip wears, in the pane's
-   * theme. Absent, a one-value chip on the axis the fill follows wears its
-   * value's key, and any other chip is neutral.
-   */
-  tint?: string
-  /**
-   * Hover text, when the label alone is not enough to identify the chip.
-   *
-   * A chip for a path shows its last segment and needs the whole path here:
-   * two paths with the same last segment are otherwise indistinguishable.
-   * Omitted means "Show/Hide <label>", which is right for a chip whose label is
-   * already the whole identity.
-   */
-  tooltip?: string
-  /** Toggled as a unit — "any on" turns the whole group off. */
-  values: readonly AxisValue[]
-}
-
-/**
- * How an axis names itself and its values — the part of a descriptor a control
- * surface needs, split out so the style axis (which is not a filter and has no
- * descriptor) can supply one too and share the identity-mapping builder.
- */
+/** How an axis names itself and its values, for a control surface's tokens. */
 export interface AxisNamer {
   /** The axis named. */
   id: AxisId
@@ -95,128 +67,109 @@ export interface ReheatPolicy {
   resume: boolean
 }
 
-/**
- * One filter axis, as a host declares it: its id, its label, and what an
- * empty choice on it means. Everything else is policy with a default that
- * follows from `emptyMeans`, because the two kinds of axis want opposite
- * answers to each question:
- *
- *   - an **allow-list** (`emptyMeans: 'none'`): a node with no value is
- *     hidden, a focus always expands the choice, a change reseeds the
- *     revealed nodes at their ancestors, refits the camera and reheats to
- *     0.5, and the initial choice is every value;
- *   - a **narrowing** axis (`emptyMeans: 'all'`): a node with no value stays
- *     visible, a focus expands only an already-active choice (adding the
- *     first value would narrow everything to one thing — the opposite of
- *     focus), a change reheats to 0.3 in place and keeps the user's pan and
- *     zoom, and the initial choice is empty.
- *
- * **It does not carry the values.** Those are derived, not declared: the style
- * axis's values come from the taxonomy, and an origin axis's from scanning the
- * graph. Declaring them here too would be the same fact in two places with
- * nothing enforcing agreement, free to drift apart unnoticed.
- */
-export interface AxisDescriptor {
-  /** The axis a node's `values` are keyed by. */
-  id: AxisId
-  /** Human label for the axis itself, e.g. for a dropdown or a chip group. Default: the id. */
+/** The catch-all's id on every axis; no value may declare it. */
+export const OTHER: AxisValue = '@other'
+
+/** One value on an axis, as a host declares it. */
+export interface Value {
+  /** The value a node's `values` names on this axis. */
+  id: AxisValue
+  /** Display name, e.g. "Service". Default: the id. */
   label?: string
+  /** A hue for every tier, or a fill and border per theme; absent, the tier picks (palette slot, adjacency-aware on glow). */
+  color?: string | ThemedHue | ThemedColor
+  /** A glyph, drawn on its chip and, on the style axis, inside its node. */
+  icon?: string
+  /** The sub-group this value sits under, declared on the same axis. */
+  parent?: AxisValue
+  /** Hover text, when the label alone does not identify the value (a file's full path under its basename). */
+  tooltip?: string
+  /** One or two characters for a token: a control surface has no room for a name. Default: the label's first two characters. */
+  abbreviation?: string
+  /** 0..1: how far its glow halo and corridor swell. */
+  weight?: number
+}
+
+/**
+ * One axis of node identity: its values, which may nest under sub-groups, the
+ * catch-all a node with no value lands in, and whether it filters.
+ */
+export interface Axis {
+  /** The key a node's `values` names it by. */
+  id: AxisId
+  /** Its display name, for a control that names axes. */
+  label: string
   /**
-   * What an EMPTY choice on this axis means: `none` hides everything (the
-   * chips are an allow-list), `all` shows everything (the chips narrow).
+   * Its values, in order. A value the graph presents but this leaves out is
+   * still a value, after these. Only the style axis's leaves take the style
+   * fields.
    */
-  emptyMeans: 'all' | 'none'
-  /** What happens to a node carrying NO value on this axis while a choice is active. */
-  absentMeans?: 'visible' | 'hidden'
-  /**
-   * How a focus widens this axis to reveal its target: `always` adds the
-   * target's value; `whenActive` adds it only while a choice is active
-   * (on a narrowing axis, adding the first value would narrow everything to
-   * that one value — the opposite of a reveal). Default: `always` on an
-   * allow-list, `whenActive` on a narrowing axis.
-   */
+  values?: readonly ValueSpec[]
+  /** The catch-all: a node with no value here. Default label "Other". */
+  other?: Omit<ValueSpec, 'id' | 'parent'>
+  /** Whether the filter bar offers it, and how; `true` is `{}`. Absent, it does not filter. */
+  filter?: true | AxisFilter
+}
+
+/**
+ * How an axis filters. A node is judged by its leaf there, the catch-all
+ * when it names none or a sub-group. Every policy has a default that follows
+ * from `emptyMeans`, because the two kinds of axis want opposite answers:
+ *
+ *   - an **allow-list** (`'none'`, the default): a focus always expands the
+ *     choice, a change reseeds the revealed nodes at their ancestors, refits
+ *     the camera and reheats to 0.5, and the initial choice is every leaf;
+ *   - a **narrowing** axis (`'all'`): a focus expands only an already-active
+ *     choice (adding the first leaf would narrow everything to one thing —
+ *     the opposite of focus), a change reheats to 0.3 in place and keeps the
+ *     user's pan and zoom, and the initial choice is empty.
+ */
+export interface AxisFilter {
+  /** What an EMPTY choice means: `none` hides everything (the chips are an allow-list), `all` shows everything (the chips narrow). */
+  emptyMeans?: 'all' | 'none'
+  /** How a focus widens this axis to reveal its target: `always` adds the target's leaf; `whenActive` only while a choice is active. */
   widens?: 'always' | 'whenActive'
-  /**
-   * Whether a change on this axis keeps the user's pan and zoom. Default: an
-   * allow-list refits the camera to the new extent (and seeds revealed nodes
-   * at their ancestors); a narrowing axis keeps the camera and reheats in
-   * place.
-   */
+  /** Whether a change on this axis keeps the user's pan and zoom, rather than refitting the camera and seeding revealed nodes at their ancestors. */
   keepCamera?: boolean
   /**
-   * How this axis's available values group into chips. Not one chip per
-   * value: a chip may cover several values. Takes the available values
-   * rather than reading a declared list, because an axis's values are
-   * derived from the graph. Absent, one chip per value, labelled by
-   * `labelFor` and, on the style axis, wearing the value's icon.
-   * The values arrive in `order`.
-   */
-  chipsFor?(values: readonly AxisValue[]): readonly FilterChip[]
-  /**
-   * The order chips take: listed values first, in this order, the rest after
-   * them in first-encounter order. Default: the taxonomy's `values` order on
-   * the style axis, none elsewhere.
-   */
-  order?: readonly AxisValue[]
-  /** A value's display name, for a value the host's `labels` does not name. Absent: the style's label on the style axis, else the value itself. */
-  labelFor?(value: AxisValue): string
-  /** One or two characters for a token. Absent: the style's abbreviation on the style axis, else the first two characters of the value's label. */
-  abbreviationFor?(value: AxisValue): string
-  /** A chip's hover text, when the label alone does not identify the value (a file's full path under its basename). Absent: none. */
-  tooltipFor?(value: AxisValue): string
-  /** A value's glyph, drawn on its chip. Absent: the style's icon on the style axis, none elsewhere. */
-  iconFor?(value: AxisValue): string
-  /**
-   * The values chosen when the view first opens, given the values the
-   * graph presents on this axis. Absent: every value on an allow-list,
-   * none on a narrowing axis. `initialFilter` reads it; a host that passes the
-   * `defaultFilter` prop has chosen its own start, and this is not consulted.
-   */
-  initialChosen?(values: readonly AxisValue[]): readonly AxisValue[]
-  /**
-   * How the bar draws this axis's chips. `chip` (the default) is a tinted,
-   * glyph-led button that reads as a category; `tag` is a quieter, neutral
-   * label that reads as an origin — a file, a source, a place — and shows an
-   * "everything included" state when the choice is empty on an
-   * `emptyMeans: 'all'` axis.
+   * How the bar draws the chips. `chip` is a tinted, glyph-led button that
+   * reads as a category; `tag` is a quieter, neutral label that reads as an
+   * origin — a file, a source, a place — and shows an "everything included"
+   * state when the choice is empty on an `emptyMeans: 'all'` axis.
    */
   presentation?: 'chip' | 'tag'
+  /**
+   * The leaves chosen when the view first opens, given the leaves the graph
+   * presents, the catch-all among them. `initialFilter` reads it; a host
+   * that passes the `defaultFilter` prop has chosen its own start, and this
+   * is not consulted.
+   */
+  initialChosen?(leaves: readonly AxisValue[]): readonly AxisValue[]
 }
 
-/** A filter axis with every policy filled in — what `Taxonomy.filterAxes()` carries. */
-export interface ResolvedAxisDescriptor extends AxisNamer {
-  /** What an empty choice means: `none` hides everything, `all` shows everything. */
-  emptyMeans: 'all' | 'none'
-  /** What happens to a node carrying no value on this axis while a choice is active. */
-  absentMeans: 'visible' | 'hidden'
-  /** How a focus widens this axis to reveal its target. */
-  widens: 'always' | 'whenActive'
-  /** Whether a change on this axis keeps the user's pan and zoom (a narrowing axis does; an allow-list refits). */
-  keepCamera: boolean
-  /** A chip's hover text; absent, none. */
-  tooltipFor?(value: AxisValue): string
-  /** A value's glyph, or '' for none. */
-  iconFor(value: AxisValue): string
-  /** The chips the available values group into. */
-  chipsFor(values: readonly AxisValue[]): readonly FilterChip[]
-  /** The values chosen when the view first opens, given the values the graph presents. */
-  initialChosen(values: readonly AxisValue[]): readonly AxisValue[]
-  /** How the bar draws the chips: a tinted `chip`, or a neutral `tag`. */
-  presentation: 'chip' | 'tag'
+/** An axis's filter with every policy filled in. */
+export type ResolvedFilter = Readonly<Required<AxisFilter>>
+
+/** A value with every name filled in — what `ResolvedAxis.value` answers; `label` is from `labels` first, and `icon` is '' for none. */
+export interface ResolvedValue extends Readonly<Required<Pick<Value, 'id' | 'label' | 'abbreviation' | 'icon'>>>, Readonly<Pick<Value, 'tooltip' | 'weight'>> {
+  /** Its fill and border per theme; undefined where the tier picks. */
+  readonly color: ThemedColor | undefined
 }
 
-/** How the style axis names and adorns its values, for a descriptor's defaults. */
-export interface StyleNamer {
-  /** The style axis: a descriptor on it takes these names by default. */
-  axis: AxisId
-  /** The style values, in declaration order. */
-  values: readonly AxisValue[]
-  /** A style value's label. */
-  labelFor(value: AxisValue): string
-  /** A style value's abbreviation. */
-  abbreviationFor(value: AxisValue): string
-  /** A style value's icon, or '' for none. */
-  iconFor(value: AxisValue): string
+/** An axis as the taxonomy resolved it — what `Taxonomy.axis` answers. */
+export interface ResolvedAxis extends Readonly<Pick<Axis, 'id' | 'label'>> {
+  /** Every policy filled in; undefined when the axis does not filter. */
+  readonly filter: ResolvedFilter | undefined
+  /** The value a node sits on: the leaf `values[id]` names, declared or not; OTHER when it names none or a sub-group. */
+  leafOf(subject: { values: Readonly<Record<AxisId, AxisValue | undefined>> }): AxisValue
+  /** Parents before children: the declared values in declaration order, then the undeclared ones the subjects present in first-encounter order, then OTHER when a subject lands in it. */
+  valuesOver(subjects: Iterable<{ values: AxisValues }>): readonly AxisValue[]
+  /** A value's sub-groups, nearest first; [] for a root, an undeclared value and OTHER. */
+  ancestors(value: AxisValue): readonly AxisValue[]
+  /** A sub-group's children in declaration order; [] for anything else. */
+  children(value: AxisValue): readonly AxisValue[]
+  /** Its fields, its label from `labels` first, then its own, then its id. An undeclared value has no colour, icon, tooltip or weight; on the style axis, all but a sub-group take their style colour. */
+  value(value: AxisValue, labels?: AxisLabels): ResolvedValue
 }
 
 /** A host's names for values, per axis, passed beside the graph as `labels`. */
@@ -228,53 +181,75 @@ export function labelledBy(labels: AxisLabels | undefined, axis: AxisId, labelFo
   return named === undefined ? labelFor : value => (hasOwn(named, value) ? named[value] : labelFor(value))
 }
 
-const relabel = new WeakMap<ResolvedAxisDescriptor, (labels: AxisLabels) => ResolvedAxisDescriptor>()
-
-/** The axis as though resolved with `labels`: the values they name on it called by those names. */
-export function labelled(axis: ResolvedAxisDescriptor | undefined, labels: AxisLabels | undefined): ResolvedAxisDescriptor | undefined {
-  return axis === undefined || labels === undefined || !hasOwn(labels, axis.id) ? axis : relabel.get(axis)?.(labels) ?? axis
+/**
+ * Declared values parents before children: each root in declaration order,
+ * then its subtree. A value no root reaches, through a cycle or an unknown
+ * parent, is left out, as is a second declaration of one id.
+ */
+export function treeOrder(values: readonly Value[]): AxisValue[] {
+  const under = new Map<AxisValue | undefined, AxisValue[]>()
+  for (const v of values) under.set(v.parent, [...(under.get(v.parent) ?? []), v.id])
+  const seen = new Set<AxisValue>()
+  const walk = (parent: AxisValue | undefined): AxisValue[] =>
+    (under.get(parent) ?? []).flatMap(v => (seen.has(v) ? [] : (seen.add(v), [v, ...walk(v)])))
+  return walk(undefined)
 }
 
 /**
- * A declared axis with every default filled in. The policies follow from
- * `emptyMeans`; the names follow from `labels`, then from the style axis when
- * this is it, and from the value itself otherwise.
+ * A declared axis indexed: its tree, its catch-all and its filter's
+ * policies. `styleOf` is given on the style axis alone, and answers each
+ * value's colour and the catch-all's names.
  */
-export function resolveDescriptor(d: AxisDescriptor, style: StyleNamer, labels?: AxisLabels): ResolvedAxisDescriptor {
-  const allow = d.emptyMeans === 'none'
-  const onStyle = d.id === style.axis
-  const labelFor = labelledBy(labels, d.id, d.labelFor ?? (onStyle ? style.labelFor : (v: AxisValue) => v))
-  const abbreviationFor = d.abbreviationFor ?? (onStyle ? style.abbreviationFor : (v: AxisValue) => labelFor(v).slice(0, 2))
-  const keepCamera = d.keepCamera ?? !allow
-  const iconFor = d.iconFor ?? (onStyle ? style.iconFor : () => '')
-  const order = new Set(d.order ?? (onStyle ? style.values : []))
-  const chipsFor = d.chipsFor ?? (values => values.map(v => ({
-    id: v,
-    label: labelFor(v),
-    icon: iconFor(v) || undefined,
-    tooltip: d.tooltipFor?.(v),
-    values: [v],
-  })))
-  const resolved: ResolvedAxisDescriptor = {
-    id: d.id,
-    label: d.label ?? d.id,
-    emptyMeans: d.emptyMeans,
-    absentMeans: d.absentMeans ?? (allow ? 'hidden' : 'visible'),
-    widens: d.widens ?? (allow ? 'always' : 'whenActive'),
-    keepCamera,
-    labelFor,
-    abbreviationFor,
-    tooltipFor: d.tooltipFor,
-    iconFor,
-    chipsFor: values => {
-      const present = new Set(values)
-      return chipsFor([...[...order].filter(v => present.has(v)), ...values.filter(v => !order.has(v))])
-    },
-    initialChosen: d.initialChosen ?? (values => (allow ? values : [])),
-    presentation: d.presentation ?? 'chip',
+export function resolveAxis(axis: Axis, styleOf?: (value: AxisValue) => ResolvedValueSpec): ResolvedAxis {
+  const values = axis.values ?? []
+  const declared = new Map<AxisValue, Omit<Value, 'id'>>(values.map(v => [v.id, v]))
+  declared.set(OTHER, styleOf?.(OTHER) ?? { ...axis.other, label: axis.other?.label ?? 'Other' })
+  const parentOf = new Map(values.flatMap(v => (v.parent === undefined ? [] : [[v.id, v.parent] as const])))
+  const childrenOf = new Map<AxisValue, AxisValue[]>()
+  for (const [child, parent] of parentOf) childrenOf.set(parent, [...(childrenOf.get(parent) ?? []), child])
+  const order = treeOrder(values)
+  const leafOf = (subject: { values: Readonly<Record<AxisId, AxisValue | undefined>> }): AxisValue => {
+    const v = subject.values[axis.id]
+    return v === undefined || childrenOf.has(v) ? OTHER : v
   }
-  relabel.set(resolved, next => resolveDescriptor(d, style, next))
-  return resolved
+  const f = axis.filter === true ? {} : axis.filter
+  const allow = f?.emptyMeans !== 'all'
+  return {
+    id: axis.id,
+    label: axis.label,
+    filter: f && {
+      emptyMeans: allow ? 'none' : 'all',
+      widens: f.widens ?? (allow ? 'always' : 'whenActive'),
+      keepCamera: f.keepCamera ?? !allow,
+      presentation: f.presentation ?? 'chip',
+      initialChosen: f.initialChosen ?? (values => (allow ? values : [])),
+    },
+    leafOf,
+    valuesOver: subjects => {
+      const present = new Set<AxisValue>()
+      for (const s of subjects) present.add(leafOf(s))
+      return [...order, ...[...present].filter(v => !declared.has(v)), ...(present.has(OTHER) ? [OTHER] : [])]
+    },
+    ancestors: value => {
+      const up: AxisValue[] = []
+      for (let p = parentOf.get(value); p !== undefined; p = parentOf.get(p)) up.push(p)
+      return up
+    },
+    children: value => childrenOf.get(value) ?? [],
+    value: (value, labels) => {
+      const d = declared.get(value)
+      const label = labelledBy(labels, axis.id, v => d?.label ?? v)(value)
+      return {
+        id: value,
+        label,
+        abbreviation: d?.abbreviation ?? label.slice(0, 2),
+        icon: d?.icon ?? '',
+        color: styleOf && !childrenOf.has(value) ? styleOf(value).color : d?.color === undefined ? undefined : themedColor(d.color, 0),
+        tooltip: d?.tooltip,
+        weight: d?.weight,
+      }
+    },
+  }
 }
 
 /** Where a node sits on one axis, or undefined when it carries no value there. */
@@ -287,122 +262,32 @@ export function valueOf(
 
 // ── Axis mappings ───────────────────────────────────────────────────────────
 
-/** One bucket of a mapping: a named group of source values. */
-export interface MappingBucket {
-  /** Unique within its mapping. */
-  id: string
-  /** Display name — a tooltip, a column header. */
-  label: string
-  /**
-   * One or two characters for a token. Required rather than derived: a control
-   * surface has no room for a name, and truncating one is a guess the host can
-   * answer better.
-   */
-  abbreviation: string
-  /** The source values the bucket groups. */
-  values: readonly AxisValue[]
-}
-
 /**
- * A function from an axis's values to an equal-or-smaller set.
- *
- * The point is to bound a control surface. Push/pull renders one draggable
- * token per mapped pair, so an axis with fifty values has no usable control
- * surface until something collapses it — and a mapping is that something. The
- * existing example is three separate kinds folded into one filter chip.
+ * An axis's values as a control surface's tokens: one bucket per value, in
+ * order, each named for a column header and abbreviated for a token.
  */
 export interface AxisMapping {
-  /** Unique among mappings. */
-  id: string
   /** Display name. */
   label: string
-  /** The axis whose values are mapped. */
+  /** The axis whose values are bucketed. */
   axis: AxisId
-  /** The buckets, in order; no value sits in two. */
-  buckets: readonly MappingBucket[]
+  /** One per value, in order; a bucket's id is its value. */
+  buckets: readonly Bucket[]
   /** The bucket a value belongs to, or undefined if the mapping omits it. */
-  bucketFor(value: AxisValue | undefined): MappingBucket | undefined
-  /** Set on a host's mapping, from `TaxonomySpec.pairMappings`; absent on the view's own, built from an axis's values. */
-  readonly declared?: true
+  bucketFor(value: AxisValue | undefined): Bucket | undefined
 }
 
-/**
- * The one spelling of a mapping for a control's option value and for "is this
- * the one in use": a host's by its id, the view's by its axis — one per axis —
- * so no host id can collide with an axis.
- */
-export function mappingKey(mapping: AxisMapping): string {
-  return mapping.declared ? `declared:${mapping.id}` : `axis:${mapping.axis}`
-}
-
-/** What `createAxisMapping` is given, before the buckets are checked for overlap. */
-export interface AxisMappingSpec {
-  /** Unique among mappings. */
-  id: string
-  /** Display name. */
+/** One value of a mapping, named. */
+export interface Bucket {
+  /** The value. */
+  id: AxisValue
+  /** Display name — a tooltip, a column header. */
   label: string
-  /** The axis whose values are mapped. */
-  axis: AxisId
-  /** The buckets, in order. */
-  buckets: readonly MappingBucket[]
+  /** One or two characters for a token, unique within its mapping. */
+  abbreviation: string
 }
 
-/**
- * Build a mapping, refusing to build an incoherent one.
- *
- * **Buckets must not intersect.** A value in two buckets has no answer to "which
- * token tunes this node", and the failure would otherwise surface as a layout
- * that depends on bucket declaration order — the kind of bug that is found
- * months later by someone reordering a list for readability. So it throws here,
- * loudly, at construction, rather than resolving arbitrarily per lookup.
- */
-export function createAxisMapping(spec: AxisMappingSpec): AxisMapping {
-  const owner = new Map<AxisValue, string>()
-  const collisions: string[] = []
-  const ids = new Set<string>()
-  for (const bucket of spec.buckets) {
-    // Two buckets with one id are one override key for two sets of values, and
-    // an empty bucket is a token that tunes nothing; both are refused here
-    // rather than resolved arbitrarily per lookup.
-    if (ids.has(bucket.id)) collisions.push(`bucket id ${JSON.stringify(bucket.id)} is declared twice`)
-    ids.add(bucket.id)
-    if (bucket.values.length === 0) collisions.push(`bucket ${JSON.stringify(bucket.id)} has no values`)
-    for (const value of bucket.values) {
-      const existing = owner.get(value)
-      if (existing !== undefined && existing !== bucket.id) {
-        collisions.push(`${JSON.stringify(value)} is in both ${existing} and ${bucket.id}`)
-      } else {
-        owner.set(value, bucket.id)
-      }
-    }
-  }
-  if (collisions.length > 0) {
-    throw new Error(
-      `axis mapping ${JSON.stringify(spec.id)} is incoherent: ` +
-      collisions.join('; ') +
-      '. A value in two buckets has no defined answer for which one tunes it.',
-    )
-  }
-
-  const byValue = new Map<AxisValue, MappingBucket>()
-  for (const bucket of spec.buckets) {
-    for (const value of bucket.values) byValue.set(value, bucket)
-  }
-  return {
-    id: spec.id,
-    label: spec.label,
-    axis: spec.axis,
-    buckets: spec.buckets,
-    bucketFor: value => (value === undefined ? undefined : byValue.get(value)),
-  }
-}
-
-/**
- * The identity mapping for an axis — one bucket per value.
- *
- * Useful as the default for an axis that is already small enough to control
- * directly, so a consumer never has to special-case "no mapping".
- */
+/** The mapping of `values` on an axis, named by its namer. */
 export function identityMapping(
   axis: AxisNamer,
   values: readonly AxisValue[],
@@ -412,32 +297,19 @@ export function identityMapping(
   // is not unique within its own mapping is useless, so duplicates are numbered
   // here, where the whole set is visible.
   const seen = new Map<string, number>()
-  return createAxisMapping({
-    id: `${axis.id}:identity`,
+  const buckets = values.map(value => {
+    const base = axis.abbreviationFor(value)
+    const n = (seen.get(base) ?? 0) + 1
+    seen.set(base, n)
+    return { id: value, label: axis.labelFor(value), abbreviation: n === 1 ? base : `${base}${n}` }
+  })
+  const byValue = new Map(buckets.map(b => [b.id, b]))
+  return {
     label: axis.label,
     axis: axis.id,
-    buckets: values.map(value => {
-      const base = axis.abbreviationFor(value)
-      const n = (seen.get(base) ?? 0) + 1
-      seen.set(base, n)
-      return {
-        id: value,
-        label: axis.labelFor(value),
-        abbreviation: n === 1 ? base : `${base}${n}`,
-        values: [value],
-      }
-    }),
-  })
-}
-
-/**
- * True when every bucket is one value named after itself — the shape under
- * which bucket ids ARE the axis's values, so a rule written over values applies
- * to buckets unchanged. Structural, not a flag: a flag would be a second fact
- * about the buckets with nothing holding it to the first.
- */
-export function isIdentityMapping(mapping: AxisMapping): boolean {
-  return mapping.buckets.every(b => b.values.length === 1 && b.values[0] === b.id)
+    buckets,
+    bucketFor: value => (value === undefined ? undefined : byValue.get(value)),
+  }
 }
 
 /**
@@ -459,27 +331,38 @@ export function valuesOn(
 }
 
 /**
+ * The leaves the subjects land on, in `valuesOver` order: OTHER among them
+ * when one carries no value or names a sub-group.
+ */
+export function leavesOn(axis: ResolvedAxis, subjects: Iterable<{ values: AxisValues }>): AxisValue[] {
+  const all = [...subjects]
+  const present = new Set(all.map(axis.leafOf))
+  return axis.valuesOver(all).filter(v => present.has(v))
+}
+
+/**
  * How many entities carry each value on each of the given axes — the chip
  * badges' numbers when a host does not supply its own reading. The copies of
  * one entity (`copyKey`) count once; a subject with neither key nor id counts
  * as itself. An axis no subject has a value on gets an empty map, never a
- * missing one. Given `facets`, a subject counts on an axis only when the
- * filter's choices on the other axes pass it.
+ * missing one. Given the taxonomy, a subject counts on its leaf of each axis
+ * it declares; given its `filter` too, only where the filter's choices on
+ * the other axes pass it.
  */
 export function countsOn(
   subjects: Iterable<{ values: AxisValues; id?: string; copyKey?: string }>,
   axes: readonly AxisId[],
-  facets?: { filter: FilterState; taxonomy: Pick<Taxonomy, 'axisFor'> },
+  over?: { taxonomy: Pick<Taxonomy, 'axis'>; filter?: FilterState },
 ): ReadonlyMap<AxisId, ReadonlyMap<AxisValue, number>> {
   const counted = new Map<AxisId, Map<AxisValue, Set<string>>>(axes.map(d => [d, new Map()]))
   const out = new Map<AxisId, Map<AxisValue, number>>(axes.map(d => [d, new Map()]))
-  const descriptors = facets ? axes.flatMap(id => facets.taxonomy.axisFor(id) ?? []) : []
+  const faceting = over?.filter && filterAxesOf(over.taxonomy, axes)
   let anonymous = 0
   for (const s of subjects) {
     const key = s.copyKey ?? s.id ?? `\u0000${anonymous++}`
-    const failing = descriptors.filter(x => !passesDescriptors(facets!.filter, [x], axis => s.values[axis])).map(x => x.id)
+    const failing = faceting ? faceting.filter(x => !passesAxes(over!.filter!, [x], s)).map(x => x.id) : []
     for (const d of axes) {
-      const v = s.values[d]
+      const v = over?.taxonomy.axis(d)?.leafOf(s) ?? s.values[d]
       if (v === undefined || failing.some(f => f !== d)) continue
       const keys = counted.get(d)!
       let seen = keys.get(v)
@@ -516,8 +399,8 @@ export function hasOwn(table: object, key: string): boolean {
  * policies: an allow-list reheats harder; an axis that keeps the camera
  * neither seeds revealed nodes at their ancestors nor refits.
  */
-export function reheatOf(axis: Pick<ResolvedAxisDescriptor, 'emptyMeans' | 'keepCamera'>): ReheatPolicy {
-  return { alpha: axis.emptyMeans === 'none' ? 0.5 : 0.3, seedRevealed: !axis.keepCamera, refit: !axis.keepCamera, resume: true }
+export function reheatOf(filter: Pick<ResolvedFilter, 'emptyMeans' | 'keepCamera'>): ReheatPolicy {
+  return { alpha: filter.emptyMeans === 'none' ? 0.5 : 0.3, seedRevealed: !filter.keepCamera, refit: !filter.keepCamera, resume: true }
 }
 
 /** What a filter change asks of the running simulation, folded across axes. */
@@ -533,11 +416,11 @@ export interface ReheatPlan extends ReheatPolicy {
  * wants seeding, refitting or resuming gets it.
  */
 export function foldReheatPolicy(
-  changedAxes: readonly ResolvedAxisDescriptor[],
+  changedAxes: readonly FilterAxis[],
 ): ReheatPlan {
   let alpha = 0, seedRevealed = false, refit = false, resume = false
   for (const axis of changedAxes) {
-    const policy = reheatOf(axis)
+    const policy = reheatOf(axis.filter)
     alpha = Math.max(alpha, policy.alpha)
     seedRevealed = seedRevealed || policy.seedRevealed
     refit = refit || policy.refit
