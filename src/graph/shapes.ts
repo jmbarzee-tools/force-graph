@@ -144,7 +144,7 @@ export interface SpringPhysics {
  * which relation it expresses, optionally which values the edge itself must
  * carry (`match`), and — optionally — how it is stroked, its spring and its
  * hover text. Which type an edge is: [the classification
- * table](https://github.com/jmbarzee/force-graph#classifying-an-edge).
+ * table](https://github.com/jmbarzee-tools/force-graph#classifying-an-edge).
  * A label left out is the id; a stroke left out is the neutral
  * stroke (the containment stroke for a containment type), field by field; a
  * spring left out is the middling spring; a tooltip left out is the label.

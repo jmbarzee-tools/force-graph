@@ -76,7 +76,7 @@ showing labs while courses are visible, each lab emerges from its course.
 An axis that refits (`keepCamera` off, an allow-list's default) seeds this
 way; one that keeps the camera reheats in place. The fades and force ramps
 that would animate a reveal or a hide are
-[#8](https://github.com/jmbarzee/force-graph/issues/8).
+[#8](https://github.com/jmbarzee-tools/force-graph/issues/8).
 
 ## Viewport
 

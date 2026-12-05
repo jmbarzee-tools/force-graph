@@ -4,13 +4,13 @@
   "description": "A force-directed graph view with composable axes: a host declares the axes, values, colours and physics of its nodes and edges, and the view lays out, filters, highlights and tunes the graph without knowing what any of it means.",
   "type": "module",
   "license": "MIT",
-  "homepage": "https://github.com/jmbarzee/force-graph",
+  "homepage": "https://github.com/jmbarzee-tools/force-graph",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/jmbarzee/force-graph.git"
+    "url": "git+https://github.com/jmbarzee-tools/force-graph.git"
   },
   "bugs": {
-    "url": "https://github.com/jmbarzee/force-graph/issues"
+    "url": "https://github.com/jmbarzee-tools/force-graph/issues"
   },
   "keywords": [
     "graph",

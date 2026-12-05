@@ -706,10 +706,10 @@ draw in lanes.
 
 The charge force is O(n²) over the visible nodes: a few hundred draw
 smoothly, a few thousand do not (Barnes-Hut,
-[#30](https://github.com/jmbarzee/force-graph/issues/30)). The layout
+[#30](https://github.com/jmbarzee-tools/force-graph/issues/30)). The layout
 controls bound their tokens by a ceiling
 ([SPEC § The control panel](SPEC.md#the-control-panel)).
 What is not built is filed as an issue: animated reveals
-([#8](https://github.com/jmbarzee/force-graph/issues/8)).
+([#8](https://github.com/jmbarzee-tools/force-graph/issues/8)).
 
 `src/index.ts` names the whole surface.
