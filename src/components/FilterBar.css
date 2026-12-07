@@ -251,7 +251,7 @@
 }
 
 /* An icon on its value's fill, as its node draws it. */
-.on-fill {
+.gv-chip-icon-on-fill {
   display: grid;
   place-items: center;
   width: 1.5em;

@@ -492,7 +492,7 @@ export function FilterBar<R extends SearchRecord = SearchRecord>({
               onClick={() => change(withChosen(filter, axis, withValues(chosen, chip.leaves, pressed === false)), axis)}
               title={chip.tooltip ?? (pressed ? s.chipHide(chip.label) : s.chipShow(chip.label))}
             >
-              {chip.icon && <span className={disc ? `${look.iconClass} on-fill` : look.iconClass} style={disc}>{chip.icon}</span>}
+              {chip.icon && <span className={look.iconClass + (disc ? ' gv-chip-icon-on-fill' : '')} style={disc}>{chip.icon}</span>}
               <span className={look.labelClass}>{chip.label}</span>
               {count !== undefined && <span className="gv-header-chip-count">{count}</span>}
               {hiddenCount > 0 && (

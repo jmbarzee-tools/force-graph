@@ -112,7 +112,8 @@ pointer, so zoomed content bleeds visibly under it. The bar is one row of chips
 per axis shown, each with its lock and a `×` on hover that removes it; a `+`
 adds a declared axis not shown; then the search. A sub-group is a box around
 its name and its children's chips; the name turns them together, and the box
-reads mixed while only some are on; the catch-all's chip, "Other (n)", comes
+reads mixed while only some are on; a chip with a fill colour draws its icon on
+a disc of that fill, in its glyph colour; the catch-all's chip, "Other (n)", comes
 last. The host's
 `findings` fill a slot at its bottom, and the bar can flash on a host's
 refresh. The colour panel, or a host's `legend` in its place, anchors under
@@ -120,7 +121,8 @@ it at `--gv-toolbar-height`, at the left. The panel ends above the pane's foot: 
 tab per tier, Fill, Ring and Glow, styled as the control panel's, each an axis
 picker over a value tree that scrolls. A row is a caret on a sub-group, which
 only shows or hides its children, collapsed at first, and an empty space on
-a leaf; then a box, the value's swatch in its colour on the tier, its label,
+a leaf; then a box, the value's swatch in its colour on the tier, carrying its icon in the glyph
+colour, its label,
 and its count of visible nodes, muted at 0. A leaf's box is on or off; a
 sub-group's runs on, off, split (mixed), and under a sub-group on or off a
 child's box rests. Off draws a value's nodes neutral and keeps them shown.
