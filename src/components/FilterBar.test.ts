@@ -249,6 +249,17 @@ describe('FilterBar', () => {
       expect(chosen()).toEqual([{ except: new Set() }])
     })
 
+    it('restores an emptyMeans \'all\' axis to its empty inclusion', async () => {
+      const narrowing = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind' }, { id: 'site', label: 'site', filter: { emptyMeans: 'all' } }] })
+      const changes: FilterState[] = []
+      const host = document.body.appendChild(document.createElement('div'))
+      await act(async () => {
+        createRoot(host).render(React.createElement(FilterBar, { taxonomy: narrowing, axes: ['site'], available: new Map([['site', ['x', 'y']]]), filter: new Map([['site', new Set(['x'])]]), onFilterChange: next => { changes.push(next) } }))
+      })
+      await act(async () => { host.querySelector('.gv-chip')!.dispatchEvent(new MouseEvent('click', alt)) })
+      expect(changes.map(f => f.get('site'))).toEqual([new Set()])
+    })
+
     it('takes Alt+Enter and Alt+Space from the keyboard, and leaves a plain Enter to the click', async () => {
       const { chip, chosen, sent } = await bar(all)
       await sent(chip('red'), { key: 'Enter', altKey: true })

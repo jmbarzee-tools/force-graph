@@ -482,7 +482,7 @@ export function FilterBar<R extends SearchRecord = SearchRecord>({
             look.chipClass === 'gv-chip' && tint === undefined ? 'untinted' : '',
             isChanged ? 'recently-changed' : '',
           ].filter(Boolean).join(' ')
-          const only = () => change(withChosen(filter, axis, onlyValues(chosen, chip.leaves, look.leaves)), axis)
+          const only = () => change(withChosen(filter, axis, onlyValues(chosen, chip.leaves, look.leaves, filtering?.filter.emptyMeans === 'all' ? new Set() : { except: new Set() })), axis)
           const hint = isOnly(chosen, chip.leaves, look.leaves) ? s.chipAll : s.chipOnly(chip.label)
           // A keyboard activation may not carry Alt on its click, so Alt+Enter and Alt+Space are taken here, the key's own click withheld.
           const altKey = (e: React.KeyboardEvent) => e.altKey && (e.key === 'Enter' || e.key === ' ')
