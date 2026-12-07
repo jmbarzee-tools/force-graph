@@ -106,7 +106,7 @@ export interface GraphViewChrome {
   themeToggle?: boolean
   /** The "dependencies / dependents" line in the hover box. */
   directionLine?: boolean
-  /** The hover box's line of the node's value on each axis, the fill's axis and the catch-all left out. */
+  /** The hover box's line of the node's value on each axis, less the catch-all and any axis the fill row names. */
   axisValues?: boolean
   /** Centre and zoom to a node's neighbours on double-click. */
   activateZoom?: boolean
@@ -1382,7 +1382,6 @@ interface GraphHoverTooltipProps {
   shiftHeld: boolean
   /** Whether the "dependencies / dependents" line is shown. */
   directionLine: boolean
-  /** Whether the line of the node's axis values is shown. */
   axisValues: boolean
   labels: AxisLabels | undefined
   /** Every node's copies by their shared key, over the whole graph. */
@@ -1415,10 +1414,9 @@ function GraphHoverTooltip({ nodeId, simRef, visibleEdges, undirected, visibleId
   const icon = engine.nodeStyleOf(node).icon
   const fillKey = fill.of.get(node.id)
 
-  // Each axis's value, but not the one the fill row above already names, nor a catch-all.
   const valuesLine = axisValues
     ? taxonomy.axes()
-        .filter(a => !(fillKey !== undefined && a.id === fill.axis))
+        .filter(a => fillKey === undefined || a.id !== fill.axis)
         .flatMap(a => { const v = a.leafOf(node); return v === OTHER ? [] : [a.value(v, labels).label] })
         .join(' · ')
     : ''
