@@ -7,10 +7,10 @@ import { PushPullControls } from '../PushPullControls'
 import { GravityControls } from '../GravityControls'
 import { TaxonomyContext } from '../graph-view/useTaxonomy'
 import { computeVisibleGraph } from '../graph-view/visibleGraph'
-import { presentSetsOf } from '../graph-view/present'
+import { presentSetsOf, sprungOriginsOf } from '../graph-view/present'
 import { createTaxonomy } from '../../graph/taxonomy'
 import { resolvePhysics } from '../../graph/forces'
-import { axisOptions, defaultParamsFor, layoutAxisOptions, sprungEdges } from '../../graph/simulation'
+import { axisOptions, defaultParamsFor, layoutAxisOptions } from '../../graph/simulation'
 import type { ForceParams, SimNode } from '../../graph/simulation'
 import { initialFilter } from '../../filter/types'
 import type { ValueSpec } from '../../graph/shapes'
@@ -51,8 +51,8 @@ async function forceTabs({ grouped = false, onTeam = false, onParamChange = () =
   const defaults = defaultParamsFor(taxonomy)
   const params = onTeam ? { ...defaults, bandX: { mapping: axes.find(m => m.axis === 'team')!, overrides: new Map() } } : defaults
   const resolved = resolvePhysics(params, taxonomy)
-  const { visibleNodes, visibleIds } = computeVisibleGraph({ nodes, edges: graph.edges, getNode }, initialFilter(taxonomy, graph), taxonomy)
-  const present = presentSetsOf(visibleNodes, sprungEdges(graph.edges, visibleIds), resolved, getNode)
+  const { visibleNodes, visibleEdges, origins } = computeVisibleGraph({ nodes, edges: graph.edges, getNode }, initialFilter(taxonomy, graph), taxonomy)
+  const present = presentSetsOf(visibleNodes, sprungOriginsOf(visibleEdges, origins, id => graph.edges.find(e => e.id === id)), resolved, getNode)
   const noop = () => {}
   const root = roots.get(el) ?? createRoot(el)
   roots.set(el, root)

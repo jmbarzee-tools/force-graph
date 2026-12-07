@@ -5,9 +5,9 @@ import { PushPullControls } from '../../src/components/PushPullControls'
 import { GravityControls } from '../../src/components/GravityControls'
 import { TaxonomyContext } from '../../src/components/graph-view/useTaxonomy'
 import { computeVisibleGraph } from '../../src/components/graph-view/visibleGraph'
-import { presentSetsOf } from '../../src/components/graph-view/present'
+import { presentSetsOf, sprungOriginsOf } from '../../src/components/graph-view/present'
 import { resolvePhysics } from '../../src/graph/forces'
-import { axisOptions, defaultParamsFor, layoutAxisOptions, sprungEdges } from '../../src/graph/simulation'
+import { axisOptions, defaultParamsFor, layoutAxisOptions } from '../../src/graph/simulation'
 import type { SimNode } from '../../src/graph/simulation'
 import { initialFilter, withChosen } from '../../src/filter/types'
 import { catalog } from './data'
@@ -26,8 +26,8 @@ const noop = () => {}
 function forceTabs(entities?: string[]): (s: string) => number {
   const opening = initialFilter(taxonomy, graph)
   const filter = entities ? withChosen(opening, ENTITY, new Set(entities)) : opening
-  const { visibleNodes, visibleIds } = computeVisibleGraph({ nodes, edges: graph.edges, getNode }, filter, taxonomy)
-  const present = presentSetsOf(visibleNodes, sprungEdges(graph.edges, visibleIds), resolved, getNode)
+  const { visibleNodes, visibleEdges, origins } = computeVisibleGraph({ nodes, edges: graph.edges, getNode }, filter, taxonomy)
+  const present = presentSetsOf(visibleNodes, sprungOriginsOf(visibleEdges, origins, id => graph.edges.find(e => e.id === id)), resolved, getNode)
   const html = renderToStaticMarkup(React.createElement(TaxonomyContext.Provider, { value: taxonomy },
     React.createElement(PushPullControls, {
       params, resolved, present, onParamChange: noop, onActiveSection: noop,

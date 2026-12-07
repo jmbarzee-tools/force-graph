@@ -20,13 +20,13 @@ import { ColorPanel } from './ColorPanel'
 import type { ColorPanelProps } from './ColorPanel'
 import { FillContext, useFill } from './graph-view/useFill'
 import type { PresentSets } from './graph-view/present'
-import { presentSetsOf } from './graph-view/present'
+import { presentSetsOf, sprungOriginsOf } from './graph-view/present'
 import type { EdgeStroke, Theme } from '../graph/scheme'
 import { scopeStyle } from '../styles/tokens'
 import type { ThemeTokens } from '../styles/tokens'
 import { useResolvedTheme, THEME_CHOICES } from './graph-view/useTheme'
 import type { ThemeChoice } from './graph-view/useTheme'
-import { axisOptions, labelledParams, layoutAxisOptions, styleLabelFor, sprungEdges } from '../graph/simulation'
+import { axisOptions, labelledParams, layoutAxisOptions, styleLabelFor } from '../graph/simulation'
 import { copyGroups, copyKeyOf } from '../graph/model'
 import type { NodeScaleParams } from '../graph/node-scale'
 import { CONTAINMENT_STROKE, NEUTRAL_STROKE, played, weighted } from '../graph/shapes'
@@ -693,13 +693,16 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
 
   // What the controls offer: only what the post-filter visible set holds —
   // `presentSetsOf`.
-  // The pull half is read over the edges the simulation springs (the graph's
-  // own, both ends visible), not over the graduated edges it draws.
-  const sprung = React.useMemo(() => sprungEdges(graph.edges, visibleIds), [graph, visibleIds])
+  // The pull half is read over the edges the simulation springs: the ones
+  // the canvas draws, each classified as the host edge it stands for.
+  const sprungOrigins = React.useMemo(
+    () => sprungOriginsOf(visibleEdges, origins, id => edgeIndex.get(id)),
+    [visibleEdges, origins, edgeIndex],
+  )
   // Glow cohesion: settled when the glow, the visible set or the multiplier
   // change, never per tick; a new glow tier or multiplier warms the layout it
   // retunes, a tier only while the multiplier is not 1.
-  const cohesion = React.useMemo(() => cohesionOf(glow, sprung, glowCohesion), [glow, sprung, glowCohesion])
+  const cohesion = React.useMemo(() => cohesionOf(glow, visibleEdges, glowCohesion), [glow, visibleEdges, glowCohesion])
   React.useEffect(() => simRef.current?.setCohesion(cohesion), [cohesion, simVersion, simRef])
   const cohesionWarmed = React.useRef({ glowTier, glowCohesion })
   React.useEffect(() => {
@@ -708,8 +711,8 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     if (was.glowCohesion !== glowCohesion || (was.glowTier !== glowTier && glowCohesion !== 1)) handleForceAdjust()
   }, [glowTier, glowCohesion, handleForceAdjust])
   const present = React.useMemo<PresentSets>(
-    () => presentSetsOf(visibleNodes, sprung, resolved, getSimNode),
-    [visibleNodes, sprung, resolved, taxonomy, getSimNode],
+    () => presentSetsOf(visibleNodes, sprungOrigins, resolved, getSimNode),
+    [visibleNodes, sprungOrigins, resolved, taxonomy, getSimNode],
   )
 
   const controlledSelection = selectedIds !== undefined
@@ -825,7 +828,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   const { fps } = useSimulationLoop({
     simRef, running, setRunning,
     onSettled: () => onSettledRef.current?.(positions()),
-    visibleIds,
+    visibleIds, visibleEdges, origins,
     filter, axes: filterAxes,
     hoveredNodeId,
     requestFrame, tickFrame, settleFrame,
