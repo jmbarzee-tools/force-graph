@@ -3,7 +3,7 @@ import type { AxisId, AxisLabels, AxisValue, ResolvedAxis } from './axis'
 import { glowSlotsOf } from './glow'
 import type { GlowSource } from './glow'
 import type { Graph } from './model'
-import { cssSuffix, hueOf, pairOf } from './scheme'
+import { cssSuffix, glyphOf, hueOf, pairOf } from './scheme'
 import type { Theme, ThemedColor, ThemedHue } from './scheme'
 import { NEUTRAL_STROKE } from './shapes'
 import { styleLabelFor } from './simulation'
@@ -226,6 +226,10 @@ export interface TierRow {
   label: string
   /** Its own colour on this tier in the pane's theme, whatever its state; neutral for an uncoloured catch-all. */
   color: string
+  /** The colour its icon is drawn in on `color`. */
+  glyph: string
+  /** Its icon; empty when it has none. */
+  icon: string
   /** Visible nodes on it or under it. */
   count: number
   /** As the tier reads it: unlisted is `on`, a leaf is never `split`. */
@@ -261,10 +265,14 @@ export function tierTree(name: keyof Coloring, tier: TierColoring | undefined, g
   const rowOf = (id: AxisValue): TierRow => {
     const children = axis.children(id).map(rowOf)
     const state = hasOwn(states, id) ? states[id] : 'on'
+    const { label, icon } = axis.value(id, labels)
+    const pair = (resolved.colors.get(id) ?? NEUTRAL_FILL)[theme]
     return {
       id,
-      label: axis.value(id, labels).label,
-      color: (resolved.colors.get(id) ?? NEUTRAL_FILL)[theme].fill,
+      label,
+      color: pair.fill,
+      glyph: glyphOf(pair),
+      icon,
       count: count.get(id) ?? 0,
       state: state === 'split' && children.length === 0 ? 'on' : state,
       children,

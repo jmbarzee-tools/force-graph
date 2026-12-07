@@ -15,19 +15,24 @@ export type Theme = 'light' | 'dark'
 /** Both themes, in order. */
 export const THEMES: readonly Theme[] = ['light', 'dark']
 
-/** A fill and a border. */
+/** A fill, a border, and the colour an icon is drawn in on that fill. */
 export interface ColorPair {
   /** Canvas fill colour. */
   readonly fill: string
   /** Canvas border colour, a few stops darker than the fill. */
   readonly border: string
+  /** The colour an icon is drawn in on this fill; absent, white. */
+  readonly glyph?: string
 }
+
+/** The colour an icon is drawn in on `pair`'s fill: the canvas, the legend and the chips all read it here. */
+export const glyphOf = (pair: ColorPair): string => pair.glyph ?? 'white'
 
 /** A value's colour in both themes — declared together, so no half can go missing. */
 export interface ThemedColor {
-  /** The fill and border in the light theme. */
+  /** The fill, border and glyph in the light theme. */
   readonly light: ColorPair
-  /** The fill and border in the dark theme. */
+  /** The fill, border and glyph in the dark theme. */
   readonly dark: ColorPair
 }
 

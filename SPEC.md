@@ -353,7 +353,8 @@ axis.
 ## Appearance
 
 - **Nodes.** A disc of the value's `size.r` in its fill and border for the
-  resolved theme, its icon inside and its name below, in
+  resolved theme, its icon inside in the fill's `glyph` colour (white where it
+  sets none) and its name below, in
   `--gv-color-graph-label`, semibold and slightly translucent. Names over 15
   characters show 12 and an ellipsis. Badges sit above the node. A `stack`
   node draws two fading copies of its body up and to its right, behind

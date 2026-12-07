@@ -115,7 +115,7 @@ function Row({ row, onToggle, onHover, decidedBy }: {
             disabled={!onToggle || decidedBy !== undefined}
             onChange={() => onToggle!(row)}
           />
-          <span className="gv-color-swatch" style={{ background: row.color }} />
+          <span className="gv-color-swatch" style={{ background: row.color, color: row.glyph }}>{row.icon}</span>
           <span className="gv-color-label">{row.label}</span>
           <span className="gv-color-count">{row.count}</span>
         </label>

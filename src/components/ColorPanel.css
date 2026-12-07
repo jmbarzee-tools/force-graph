@@ -38,7 +38,7 @@
 }
 .gv-color-item { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 2px 0; cursor: pointer; }
 .gv-color-item input { margin: 0; accent-color: var(--gv-accent); }
-.gv-color-swatch { width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--gv-color-border); flex: none; }
+.gv-color-swatch { width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--gv-color-border); flex: none; display: grid; place-items: center; font-size: 8px; line-height: 1; }
 .gv-color-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gv-color-count { color: var(--gv-color-text-muted); font-variant-numeric: tabular-nums; }
 .gv-color-item.empty .gv-color-label { color: var(--gv-color-text-muted); }
