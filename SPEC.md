@@ -300,15 +300,19 @@ contains and what they require.
 The hover box, beside the node, holds:
 
 1. the value's icon and the name;
-2. the context line (`contextLine`; default the parent's name);
-3. for a `children` value, its visible children counted per style value in
+2. the node's value on each axis, by label, in the taxonomy's axis order
+   and joined by ` · `, leaving out the catch-all and the axis whose
+   value the box already names beside the fill's swatch (`chrome.axisValues`;
+   on by default);
+3. the context line (`contextLine`; default the parent's name);
+4. for a `children` value, its visible children counted per style value in
    the taxonomy's order (`1 Dp · 4 Co`);
-4. the node's badges;
-5. `copy N of M`, when more than one copy of it is visible;
-6. its visible dependency degree (`→3 ←2`), when it has any and its
+5. the node's badges;
+6. `copy N of M`, when more than one copy of it is visible;
+7. its visible dependency degree (`→3 ←2`), when it has any and its
    `summaryKind` is not `none`;
-7. `dependencies` or `dependents`, the walk's direction;
-8. the host's `nodeAction` button.
+8. `dependencies` or `dependents`, the walk's direction;
+9. the host's `nodeAction` button.
 
 The box stays open while the pointer travels onto it and over it, so its
 button can be clicked.

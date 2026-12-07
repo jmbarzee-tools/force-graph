@@ -12,7 +12,7 @@ import { NO_OVERRIDES } from '../filter/linked'
 import type { LinkedViewState } from '../filter/linked'
 import type { ForceParams, SimNode, Simulation } from '../graph/simulation'
 import { bandOverlay, resolvePhysics } from '../graph/forces'
-import { countsOn, leavesOn } from '../graph/axis'
+import { OTHER, countsOn, leavesOn } from '../graph/axis'
 import type { AxisId, AxisLabels, AxisValue } from '../graph/axis'
 import { fillOf, glowOf, ringOf, styleTier, tierTree, tiersEqual } from '../graph/coloring'
 import type { Coloring, TierColoring } from '../graph/coloring'
@@ -106,6 +106,8 @@ export interface GraphViewChrome {
   themeToggle?: boolean
   /** The "dependencies / dependents" line in the hover box. */
   directionLine?: boolean
+  /** The hover box's line of the node's value on each axis, less the catch-all and any axis the fill row names. */
+  axisValues?: boolean
   /** Centre and zoom to a node's neighbours on double-click. */
   activateZoom?: boolean
   /** The scrubber that plays the graph's `window` back, shown only when the graph declares a valid one. */
@@ -453,6 +455,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     diagnostics: chrome?.diagnostics ?? true,
     shortcuts: chrome?.shortcuts ?? true,
     directionLine: chrome?.directionLine ?? true,
+    axisValues: chrome?.axisValues ?? true,
     activateZoom: chrome?.activateZoom ?? true,
     controls: chrome?.controls ?? true,
     coloring: chrome?.coloring ?? true,
@@ -1193,6 +1196,8 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
           viewport={viewport}
           shiftHeld={shiftHeld}
           directionLine={show.directionLine}
+          axisValues={show.axisValues}
+          labels={labels}
           copies={copies}
           nodeSummaries={nodeSummaries}
           nodeAction={actionFor}
@@ -1377,6 +1382,8 @@ interface GraphHoverTooltipProps {
   shiftHeld: boolean
   /** Whether the "dependencies / dependents" line is shown. */
   directionLine: boolean
+  axisValues: boolean
+  labels: AxisLabels | undefined
   /** Every node's copies by their shared key, over the whole graph. */
   copies: ReadonlyMap<string, ReadonlySet<string>>
   nodeSummaries: Map<string, string>
@@ -1389,7 +1396,7 @@ interface GraphHoverTooltipProps {
   onMouseLeave: () => void
 }
 
-function GraphHoverTooltip({ nodeId, simRef, visibleEdges, undirected, visibleIds, viewport, shiftHeld, directionLine, copies, nodeSummaries, nodeAction, contextOf, onMouseEnter, onMouseLeave }: GraphHoverTooltipProps) {
+function GraphHoverTooltip({ nodeId, simRef, visibleEdges, undirected, visibleIds, viewport, shiftHeld, directionLine, axisValues, labels, copies, nodeSummaries, nodeAction, contextOf, onMouseEnter, onMouseLeave }: GraphHoverTooltipProps) {
   // Before the early returns: this is a hook, and the component bails out four
   // different ways below.
   const taxonomy = useTaxonomy()
@@ -1406,6 +1413,13 @@ function GraphHoverTooltip({ nodeId, simRef, visibleEdges, undirected, visibleId
   const action = nodeAction(node)
   const icon = engine.nodeStyleOf(node).icon
   const fillKey = fill.of.get(node.id)
+
+  const valuesLine = axisValues
+    ? taxonomy.axes()
+        .filter(a => fillKey === undefined || a.id !== fill.axis)
+        .flatMap(a => { const v = a.leafOf(node); return v === OTHER ? [] : [a.value(v, labels).label] })
+        .join(' · ')
+    : ''
 
   // The composition line for a node that summarises its children (counted
   // per style value, named by its abbreviation). Degree nodes are covered by
@@ -1460,6 +1474,7 @@ function GraphHoverTooltip({ nodeId, simRef, visibleEdges, undirected, visibleId
           {fill.keys.get(fillKey)!.label}
         </div>
       )}
+      {valuesLine && <div className="gv-tooltip-values">{valuesLine}</div>}
       {contextLines.map((line, i) => <div key={i} className="gv-tooltip-parent">{line}</div>)}
       {compositionLine && <div className="gv-tooltip-summary">{compositionLine}</div>}
       {badgesLine && <div className="gv-tooltip-summary">{badgesLine}</div>}
