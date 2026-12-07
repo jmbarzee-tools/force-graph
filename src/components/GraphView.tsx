@@ -275,7 +275,7 @@ export interface GraphViewProps {
    * `defaultTuning`, else the taxonomy's defaults.
    */
   tuning?: Tuning
-  /** Every change to the tuning — the user's in the control panel and the view's retune for the graph and taxonomy it faces, the first included: a tuning the first graph does not fit is reported on mount. */
+  /** Every change to the tuning — the user's in the control panel and the view's retune for the graph and taxonomy it faces. A tuning the first graph does not fit is retuned on mount, so the host learns the tuning in effect. */
   onTuningChange?: (next: Tuning) => void
   /** Where the view's own tuning starts when the host does not control it — `createTuning`'s or `tuningFromJSON`'s answer, say. Read once. */
   defaultTuning?: Tuning

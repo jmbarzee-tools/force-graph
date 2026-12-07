@@ -173,6 +173,17 @@ it("runs a layout scalar's compute once per edit, for the panel, the overlay and
   expect(computed).toBe(1)
 })
 
+it('reports the retuned tuning on mount when the opening one names an axis the graph lacks', async () => {
+  const onTuningChange = vi.fn()
+  const noTeam: Graph = { nodes: [{ id: 'n0', name: 'a', values: { site: 'x' } }], edges: [] }
+  const defaultTuning = createTuning({ forces: { bandX: { axis: 'team' } } }, taxonomy)
+  await act(async () => {
+    newRoot(document.createElement('div')).render(React.createElement(GraphView, { graph: noTeam, taxonomy, defaultTuning, onTuningChange }))
+  })
+  expect(onTuningChange).toHaveBeenCalledTimes(1)
+  expect(tuningToJSON(onTuningChange.mock.calls[0]![0]).forces!.bandX).toEqual({ axis: 'kind' })
+})
+
 // Two edges over two buckets: `a` peaks the graph at 4; `b` has no series.
 const played: Graph = {
   ...graphOf(['a', 'x'], ['b', 'y']),
