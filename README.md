@@ -506,7 +506,7 @@ When each output fires. Every node handed out is the host's own object.
 | `onSearchChange(next)` | the search opened, typed in or closed | no |
 | `onThemeChange(next)` | the theme button | no |
 | `onThemeResolved(theme)` | the resolved theme changing — for the host's own chrome; a host that writes it as an ancestor's `data-theme` passes `systemTheme` too, so `'system'` follows the host and not the pane's echo | yes |
-| `onTuningChange(next)` | the control panel, a preset, and the view's retune for a new graph or taxonomy | when the tuning it opens with does not fit the first graph |
+| `onTuningChange(next)` | the control panel, a preset, and the view's retune for a new graph or taxonomy | when the tuning it opens with does not fit the first graph, so the host learns the tuning in effect |
 | `onPlayheadChange(next)` | the scrubber's seek, play and reset | no |
 | `onDiagnostics(diagnostics)` | the defects recomputed — a new graph, taxonomy, colouring, forces' tuning, `presets` or `selectedIds` — an empty list included | yes |
 | `onHover(node \| null)` | the pointer reaching a node; null 150 ms after it leaves, so a tooltip can be reached | no |
