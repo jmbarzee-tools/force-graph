@@ -297,6 +297,12 @@
   margin-bottom: 2px;
 }
 
+.gv-tooltip-values {
+  font-size: 11px;
+  color: var(--gv-color-text-muted);
+  margin-bottom: 2px;
+}
+
 .gv-tooltip-swatch {
   width: 8px;
   height: 8px;

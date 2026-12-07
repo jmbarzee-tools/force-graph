@@ -446,7 +446,7 @@ the console. Everything else is optional.
   button), `search`, `locks` (the lock toggles; off until the host controls
   `locks` with `onLocksChange`), `transport` (the Fit / Play / count
   cluster), `diagnostics`,
-  `shortcuts`, `directionLine` (the hover box's), `activateZoom` (the
+  `shortcuts`, `directionLine` and `axisValues` (the hover box's lines), `activateZoom` (the
   double-click zoom) and `scrubber` (shown only for a valid `window`) —
   `strings` for the host's own words (every string the pane and its bar
   render, titles and `aria-label`s included, over the English

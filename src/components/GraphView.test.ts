@@ -293,6 +293,27 @@ describe('coloring.fill', () => {
     expect(row.querySelector<HTMLElement>('.gv-tooltip-swatch')!.style.background).toBe('var(--gv-node-red)')
   })
 
+  it("lists the hovered node's other axis values in axis order, without the fill's axis or a catch-all", async () => {
+    const wide = createTaxonomy({
+      styleAxis: 'kind', axes: [
+        { id: 'kind', label: 'kind', values: [{ id: 'svc', label: 'Service' }] },
+        { id: 'team', label: 'team', values: [{ id: 'red', label: 'Red team' }] },
+        { id: 'zone', label: 'zone' },
+        { id: 'tier', label: 'tier' },
+      ],
+    })
+    const sparse: Graph = { nodes: [{ id: 'n0', name: 'zero', values: { kind: 'svc', team: 'red', zone: 'east' } }], edges: [] }
+    const view = await mount({ taxonomy: wide, coloring: { fill: { axis: 'team' } } }, sparse)
+    await act(async () => drawn.hover('n0'))
+    expect(view.el.querySelector('.gv-tooltip-values')!.textContent).toBe('Service · east')
+  })
+
+  it('drops the axis values line when chrome.axisValues is off', async () => {
+    const view = await mount({ taxonomy: filled, chrome: { axisValues: false } }, graph)
+    await act(async () => drawn.hover('n0'))
+    expect(view.el.querySelector('.gv-tooltip-values')).toBeNull()
+  })
+
   it('neither repaints nor re-reports a colouring rebuilt equal to the last', async () => {
     const onDiagnostics = vi.fn()
     const root = newRoot(document.createElement('div'))
