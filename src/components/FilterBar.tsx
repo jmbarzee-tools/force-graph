@@ -75,7 +75,7 @@ import { NO_OVERRIDES } from '../filter/linked'
 import type { LinkedViewState } from '../filter/linked'
 import React from 'react'
 import './FilterBar.css'
-import { changedAxes, filterAxesOf, filterStatesEqual, isEmptyChosen, listEqual, lockedFor, locksEqual, seedChosen, selects, chosenEqual, withLock, withChosen, withValues } from '../filter/types'
+import { changedAxes, filterAxesOf, filterStatesEqual, isEmptyChosen, isOnly, listEqual, lockedFor, locksEqual, seedChosen, selects, chosenEqual, withLock, withChosen, withValues, onlyValues } from '../filter/types'
 import type { AxisChosen, FilterAxis, FilterState, AxisLocks, HiddenMatches } from '../filter/types'
 import { LockToggle } from './LockToggle'
 import { SearchIcon } from './icons/SearchIcon'
@@ -464,7 +464,8 @@ export function FilterBar<R extends SearchRecord = SearchRecord>({
         // An `emptyMeans: 'all'` axis with nothing chosen is not "off" — it is
         // matching everything, and the chips say so rather than reading as a
         // filter that hides the lot.
-        const allIncluded = isEmptyChosen(chosen) && filtering?.filter.emptyMeans === 'all'
+        const emptyAll = filtering?.filter.emptyMeans === 'all'
+        const allIncluded = emptyAll && isEmptyChosen(chosen)
         const sum = (chip: FilterChip, of: ReadonlyMap<AxisValue, number> | undefined) => chip.leaves.reduce((n, v) => n + (of?.get(v) ?? 0), 0)
         const render = (chip: FilterChip): React.ReactNode => {
           const pressed = pressedOf(chip, chosen)
@@ -482,6 +483,11 @@ export function FilterBar<R extends SearchRecord = SearchRecord>({
             look.chipClass === 'gv-chip' && tint === undefined ? 'untinted' : '',
             isChanged ? 'recently-changed' : '',
           ].filter(Boolean).join(' ')
+          const offersOnly = chip.leaves.length > 0 && look.leaves.some(v => !chip.leaves.includes(v))
+          const only = () => change(withChosen(filter, axis, onlyValues(chosen, chip.leaves, look.leaves, emptyAll)), axis)
+          const hint = offersOnly && (isOnly(chosen, chip.leaves, look.leaves, emptyAll) ? s.chipAll : s.chipOnly(chip.label))
+          // A keyboard click may not carry Alt, so Alt+Enter/Space act on keydown and the key's own click is withheld.
+          const onlyKey = (e: React.KeyboardEvent) => offersOnly && e.altKey && (e.key === 'Enter' || e.key === ' ')
           const button = (
             <button
               key={chip.id}
@@ -489,8 +495,10 @@ export function FilterBar<R extends SearchRecord = SearchRecord>({
               aria-pressed={pressed}
               className={cls}
               style={style}
-              onClick={() => change(withChosen(filter, axis, withValues(chosen, chip.leaves, pressed === false)), axis)}
-              title={chip.tooltip ?? (pressed ? s.chipHide(chip.label) : s.chipShow(chip.label))}
+              onClick={e => (e.altKey && offersOnly ? only() : change(withChosen(filter, axis, withValues(chosen, chip.leaves, pressed === false)), axis))}
+              onKeyDown={e => { if (onlyKey(e)) { e.preventDefault(); only() } }}
+              onKeyUp={e => { if (onlyKey(e)) e.preventDefault() }}
+              title={[chip.tooltip ?? (pressed ? s.chipHide(chip.label) : s.chipShow(chip.label)), hint].filter(Boolean).join(' · ')}
             >
               {chip.icon && <span className={look.iconClass + (disc ? ' gv-chip-icon-on-fill' : '')} style={disc}>{chip.icon}</span>}
               <span className={look.labelClass}>{chip.label}</span>

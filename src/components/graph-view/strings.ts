@@ -21,6 +21,10 @@ export interface GraphViewStrings {
   chipShow: (chip: string) => string
   /** A chip's title while its values are shown. */
   chipHide: (chip: string) => string
+  /** What Alt-click on a chip adds to its title: keep only its values. */
+  chipOnly: (chip: string) => string
+  /** What Alt-click adds to the title of a chip already alone: bring every value back. */
+  chipAll: string
   /** A chip's badge title: matches it hides. */
   chipHidden: (count: number) => string
   /** An axis with no values in view, in place of its chips. */
@@ -327,6 +331,8 @@ export const DEFAULT_STRINGS: GraphViewStrings = {
   searchHidden: n => `${matches(n)} hidden by filters`,
   chipShow: chip => `Show ${chip.toLowerCase()}`,
   chipHide: chip => `Hide ${chip.toLowerCase()}`,
+  chipOnly: chip => `Alt-click: only ${chip.toLowerCase()}`,
+  chipAll: 'Alt-click: show all',
   chipHidden: n => `${matches(n)} hidden by this filter`,
   axisEmpty: axis => `no ${axis.toLowerCase()} values`,
   axisEmptyTitle: axis => `${axis} has no values in this view`,

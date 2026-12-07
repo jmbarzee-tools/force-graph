@@ -153,8 +153,11 @@ spreading the built object.
   rest in first-encounter order, the catch-all last, each named, adorned and
   titled by its value. A sub-group's chip is a box around its name and its
   children's chips; the name turns its leaves off while any is on, else on,
-  and the box reads mixed while only some are. A chip on the axis the fill
-  follows wears the key of its value or its nearest sub-group that has one.
+  and the box reads mixed while only some are. Alt-click (Alt+Enter or
+  Alt+Space on a focused chip) keeps only that chip's leaves, as an
+  inclusion, and on a chip already alone brings every value back. A chip on
+  the axis the fill follows wears the key of its value or its nearest
+  sub-group that has one.
   `initialChosen(leaves)` is what the first open chooses (default every leaf
   on an allow-list, the catch-all's among them, none on a narrowing axis),
   `presentation` is `'chip'` or `'tag'`.
