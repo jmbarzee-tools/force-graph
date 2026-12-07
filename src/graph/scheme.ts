@@ -21,13 +21,18 @@ export interface ColorPair {
   readonly fill: string
   /** Canvas border colour, a few stops darker than the fill. */
   readonly border: string
+  /** The colour an icon is drawn in on this fill; absent, white. */
+  readonly glyph?: string
 }
+
+/** A pair's glyph colour, white where it sets none. */
+export const glyphOf = (pair: ColorPair): string => pair.glyph ?? 'white'
 
 /** A value's colour in both themes — declared together, so no half can go missing. */
 export interface ThemedColor {
-  /** The fill and border in the light theme. */
+  /** The fill, border and glyph in the light theme. */
   readonly light: ColorPair
-  /** The fill and border in the dark theme. */
+  /** The fill, border and glyph in the dark theme. */
   readonly dark: ColorPair
 }
 

@@ -11,7 +11,7 @@ import { createTaxonomy } from '../graph/taxonomy'
 
 const taxonomy = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'Kind' }, { id: 'term', label: 'Term' }, { id: 'site', label: 'Site' }] })
 
-const row = (id: string, state: TierState, children: TierRow[] = [], count = 1): TierRow => ({ id, label: id.toUpperCase(), color: `#00000${children.length}`, count, state, children })
+const row = (id: string, state: TierState, children: TierRow[] = [], count = 1): TierRow => ({ id, label: id.toUpperCase(), color: `#00000${children.length}`, glyph: 'white', icon: '', count, state, children })
 /** Semesters ⊃ { autumn, spring }, and summer, which no visible node wears. */
 const term = (semester: TierState): TierTree => ({ axis: 'term', rows: [row('semester', semester, [row('autumn', 'on'), row('spring', 'off')]), row('summer', 'on', [], 0)] })
 

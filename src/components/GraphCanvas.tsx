@@ -25,7 +25,7 @@ import { listenWheelZoom } from './graph-view/wheelZoom'
 import { lassoed, type Point } from './graph-view/lasso'
 import type { EdgeStroke, Theme } from '../graph/scheme'
 import { NEUTRAL_STROKE } from '../graph/shapes'
-import { withAlpha } from '../graph/scheme'
+import { glyphOf, withAlpha } from '../graph/scheme'
 import type { ForceSection } from './GraphControlPanel'
 import type { GravityHover } from './GravityControls'
 
@@ -59,8 +59,6 @@ const MARK_DASH = [6, 4]
 const MARK_WIDTH = 6
 const MARK_ALPHA = 0.55
 
-// White, not the surface token: a glyph sits on its node's fill, not on the surface.
-const GLYPH_COLOR = 'white'
 const LABEL_FONT_PX = 11
 // Slight translucency on node labels so they don't read as the only bright
 // text on the dark canvas and edges remain visible through them.
@@ -999,7 +997,8 @@ export function GraphCanvas({
         const nodeAlpha = nodeDimmed ? dimAlpha : 1
         ctx.globalAlpha = nodeAlpha
 
-        const { fill, border } = pairFor(d.fill, node.id, def.color)[d.theme]
+        const pair = pairFor(d.fill, node.id, def.color)[d.theme]
+        const { fill, border } = pair
         const icon   = def.icon
 
         // Filled body + crisp border, ~3 stops darker than the fill.
@@ -1017,7 +1016,7 @@ export function GraphCanvas({
         if (vp.scale >= LABEL_ELIDE_SCALE && icon) {
           ctx.save()
           ctx.font = `${def.size.iconSize * mul}px ${p.fontSans}`
-          ctx.fillStyle = GLYPH_COLOR
+          ctx.fillStyle = glyphOf(pair)
           ctx.globalAlpha = nodeAlpha * 0.92
           ctx.fillText(icon, sx, sy + 0.5)
           ctx.restore()

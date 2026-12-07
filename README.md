@@ -92,7 +92,10 @@ spreading the built object.
   `Value` needs only its `id`; it may give a `label` (default the id), an
   `abbreviation` (default the label's first two characters), an `icon`, a
   `tooltip`, a `color` (one colour, a hue per theme `{ light, dark }`, or a
-  fill and border per theme; hex, `rgb()` or `hsl()`), a `weight` in 0..1,
+  fill and border per theme, whose pair may add a `glyph`, the colour its
+  icon is drawn in on that fill; a bare or per-theme hue gets white; hex,
+  `rgb()` or `hsl()`),
+  a `weight` in 0..1,
   and a `parent`: the sub-group on the same axis it sits under. A node sits
   on the leaf its `values[axis]` names, declared or not; one naming nothing,
   or a sub-group, lands in the catch-all, `OTHER` (`'@other'`), labelled by

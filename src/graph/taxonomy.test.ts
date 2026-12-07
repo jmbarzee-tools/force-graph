@@ -200,4 +200,8 @@ describe('createTaxonomy', () => {
     const color = { light: { fill: 'teal', border: '#000' }, dark: { fill: '#fff', border: '#fff' } }
     expect(() => createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind', values: [{ id: 'service', color }] }] })).toThrow(/values\.service\.color\.light\.fill is "teal"/)
   })
+  it('refuses a glyph no reader parses', () => {
+    const color = { light: { fill: '#fff', border: '#000', glyph: 'ink' }, dark: { fill: '#000', border: '#fff' } }
+    expect(() => createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind', values: [{ id: 'service', color }] }] })).toThrow(/values\.service\.color\.light\.glyph is "ink"/)
+  })
 })

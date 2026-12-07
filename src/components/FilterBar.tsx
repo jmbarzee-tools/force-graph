@@ -19,6 +19,7 @@ import { useTheme } from './graph-view/useTheme'
 import type { ThemeChoice } from './graph-view/useTheme'
 import { scopeStyle } from '../styles/tokens'
 import type { ThemeTokens } from '../styles/tokens'
+import { glyphOf } from '../graph/scheme'
 import type { Theme } from '../graph/scheme'
 import { useRecentlyChanged } from './graph-view/useRecentlyChanged'
 import type { RecentlyChanged } from './graph-view/useRecentlyChanged'
@@ -472,6 +473,8 @@ export function FilterBar<R extends SearchRecord = SearchRecord>({
           const count = look.counts && sum(chip, look.counts)
           const tint = filtering && tintOf(chip, filtering, fill)
           const style = tint === undefined ? undefined : ({ ['--gv-chip-tint' as string]: `var(${fill.keys.get(tint)!.cssVar})` } as React.CSSProperties)
+          const pair = tint === undefined ? undefined : fill.keys.get(tint)!.color[theme]
+          const disc = pair && { background: pair.fill, color: glyphOf(pair) }
           const cls = [
             look.chipClass,
             allIncluded ? 'all-included' : (pressed ? look.activeClass : ''),
@@ -489,7 +492,7 @@ export function FilterBar<R extends SearchRecord = SearchRecord>({
               onClick={() => change(withChosen(filter, axis, withValues(chosen, chip.leaves, pressed === false)), axis)}
               title={chip.tooltip ?? (pressed ? s.chipHide(chip.label) : s.chipShow(chip.label))}
             >
-              {chip.icon && <span className={look.iconClass}>{chip.icon}</span>}
+              {chip.icon && <span className={look.iconClass + (disc ? ' gv-chip-icon-on-fill' : '')} style={disc}>{chip.icon}</span>}
               <span className={look.labelClass}>{chip.label}</span>
               {count !== undefined && <span className="gv-header-chip-count">{count}</span>}
               {hiddenCount > 0 && (
