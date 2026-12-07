@@ -250,6 +250,15 @@
   line-height: 1;
 }
 
+/* An icon on its value's fill, as its node draws it. */
+.on-fill {
+  display: grid;
+  place-items: center;
+  width: 1.5em;
+  height: 1.5em;
+  border-radius: 50%;
+}
+
 .gv-chip-label {
   line-height: 1;
 }

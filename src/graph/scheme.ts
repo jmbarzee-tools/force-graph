@@ -25,7 +25,7 @@ export interface ColorPair {
   readonly glyph?: string
 }
 
-/** The colour an icon is drawn in on `pair`'s fill: the canvas, the legend and the chips all read it here. */
+/** The colour an icon is drawn in on `pair`'s fill: the canvas, the legend and the chips read it here. */
 export const glyphOf = (pair: ColorPair): string => pair.glyph ?? 'white'
 
 /** A value's colour in both themes — declared together, so no half can go missing. */
