@@ -42,7 +42,7 @@ const simOf = (pair?: ForceParams['pair']) => {
   const defaults = defaultParamsFor(taxonomy)
   const params = pair ? { ...defaults, pair } : defaults
   const resolved = resolvePhysics(params, taxonomy)
-  const positions = new Map([['A', { x: 0, y: 0 }], ['B', { x: 0, y: 0 }], ['C', { x: 600, y: 0 }], ['D', { x: -600, y: 0 }]])
+  const positions = new Map([['A', { x: 0, y: 0 }], ['B', { x: 0, y: 300 }], ['C', { x: 600, y: 0 }], ['D', { x: -600, y: 0 }]])
   const sim = new Simulation(graph, { params, resolved, frame: layoutFrame(readableGraph(graph), resolved) }, () => 0.5, positions)
   return { sim, resolved }
 }
@@ -64,8 +64,11 @@ describe('a graduated edge', () => {
     pulled.tick({ ids: vg.visibleIds, edges: vg.visibleEdges, origins: vg.origins })
     const loose = simOf().sim
     loose.tick({ ids: vg.visibleIds, edges: vg.visibleEdges.filter(e => !(e.sourceId === 'C' && e.targetId === 'A')), origins: vg.origins })
-    // C sits right of A: the graduated spring pulls it further left.
+    // C sits right of A, and hidden B apart from A: the spring acts on C–A,
+    // so A, which a spring on the origin pair C–B would leave alone, is
+    // pulled toward C.
     expect(at(pulled, 'C').vx).toBeLessThan(at(loose, 'C').vx)
+    expect(at(pulled, 'A').vx).toBeGreaterThan(at(loose, 'A').vx)
   })
 
   it('settles a node whose parent is hidden where a host edge of its type on that pair would hold it', () => {
@@ -118,5 +121,40 @@ describe('a graduated edge', () => {
     }
     const base = defaultParamsFor(taxonomy).pair
     expect(cVelocity(withSpringOverride(base, 'in', { strength: 2, distance: 40 }))).not.toBe(cVelocity())
+  })
+})
+
+describe('a graduated dependency edge', () => {
+  // B feeds D; with B hidden, the edge ascends to A → D and keeps `feeds`.
+  const feeding = createTaxonomy({
+    styleAxis: 'kind',
+    axes: [{ id: 'kind', label: 'kind', values: [style('top'), style('mid')], filter: true }],
+    edgeTypes: [{ id: 'feeds', relation: 'dependency', sources: 'mid', targets: 'top', physics: { strength: 0.5, distance: 40 } }],
+  })
+  const fed: Graph = {
+    nodes: [node('A', 'top'), node('B', 'mid', 'A'), node('D', 'top')],
+    edges: [
+      { id: 'BA', sourceId: 'B', targetId: 'A', relation: 'containment' },
+      { id: 'BD', sourceId: 'B', targetId: 'D', relation: 'dependency' },
+    ],
+  }
+  const run = (keep: (e: GraphEdge) => boolean) => {
+    const params = defaultParamsFor(feeding)
+    const resolved = resolvePhysics(params, feeding)
+    const positions = new Map([['A', { x: 0, y: 0 }], ['B', { x: 0, y: 300 }], ['D', { x: 600, y: 0 }]])
+    const s = new Simulation(fed, { params, resolved, frame: layoutFrame(readableGraph(fed), resolved) }, () => 0.5, positions)
+    const vg = computeVisibleGraph({ nodes: s.nodes as SimNode[], edges: fed.edges, getNode: id => s.getNode(id) }, withChosen(initialFilter(feeding, fed), 'kind', new Set(['top'])), feeding)
+    s.tick({ ids: vg.visibleIds, edges: vg.visibleEdges.filter(keep), origins: vg.origins })
+    const present = presentSetsOf(vg.visibleNodes, sprungOriginsOf(vg.visibleEdges, vg.origins, id => fed.edges.find(e => e.id === id)), resolved, id => s.getNode(id))
+    return { s, vg, present }
+  }
+
+  it('pulls its two drawn ends together, under the type it carries', () => {
+    const { s: pulled, vg, present } = run(() => true)
+    expect(vg.visibleEdges.some(e => e.sourceId === 'A' && e.targetId === 'D')).toBe(true)
+    expect(present.springs.has('feeds')).toBe(true)
+    const { s: loose } = run(e => !(e.sourceId === 'A' && e.targetId === 'D'))
+    expect(at(pulled, 'A').vx).toBeGreaterThan(at(loose, 'A').vx)
+    expect(at(pulled, 'D').vx).toBeLessThan(at(loose, 'D').vx)
   })
 })
