@@ -216,15 +216,17 @@ describe('FilterBar', () => {
   describe('Alt on a chip', () => {
     const nested = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind' }, { id: 'team', label: 'team', filter: true, values: [{ id: 'warm', label: 'Warm' }, { id: 'red', parent: 'warm' }, { id: 'amber', parent: 'warm' }] }] })
     const available = new Map([['team', ['red', 'amber', 'blue']]])
-    async function bar(filter: FilterState) {
+    async function bar(filter: FilterState, over: { taxonomy?: typeof nested; available?: typeof available } = {}) {
       const changes: FilterState[] = []
       const host = document.body.appendChild(document.createElement('div'))
+      const shown = over.available ?? available
+      const [axis] = shown.keys()
       await act(async () => {
-        createRoot(host).render(React.createElement(FilterBar, { taxonomy: nested, axes: ['team'], available, filter, onFilterChange: next => { changes.push(next) } }))
+        createRoot(host).render(React.createElement(FilterBar, { taxonomy: over.taxonomy ?? nested, axes: [axis!], available: shown, filter, onFilterChange: next => { changes.push(next) } }))
       })
       const chip = (label: string) => [...host.querySelectorAll<HTMLElement>('.gv-chip')].find(c => c.querySelector('.gv-chip-label')?.textContent === label)!
       const sent = (el: HTMLElement, init: KeyboardEventInit) => act(async () => { el.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })) })
-      return { chip, changes, sent, chosen: () => changes.map(f => f.get('team')) }
+      return { chip, changes, sent, chosen: () => changes.map(f => f.get(axis!)) }
     }
     const all: FilterState = new Map([['team', { except: new Set<string>() }]])
     const alt = { altKey: true, bubbles: true } as MouseEventInit
@@ -249,37 +251,25 @@ describe('FilterBar', () => {
       expect(chosen()).toEqual([{ except: new Set() }])
     })
 
+    const narrowing = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind' }, { id: 'site', label: 'site', filter: { emptyMeans: 'all' } }] })
+    const sites = { taxonomy: narrowing, available: new Map([['site', ['x', 'y']]]) }
+
     it('restores an emptyMeans \'all\' axis to its empty inclusion', async () => {
-      const narrowing = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind' }, { id: 'site', label: 'site', filter: { emptyMeans: 'all' } }] })
-      const changes: FilterState[] = []
-      const host = document.body.appendChild(document.createElement('div'))
-      await act(async () => {
-        createRoot(host).render(React.createElement(FilterBar, { taxonomy: narrowing, axes: ['site'], available: new Map([['site', ['x', 'y']]]), filter: new Map([['site', new Set(['x'])]]), onFilterChange: next => { changes.push(next) } }))
-      })
-      await act(async () => { host.querySelector('.gv-chip')!.dispatchEvent(new MouseEvent('click', alt)) })
-      expect(changes.map(f => f.get('site'))).toEqual([new Set()])
+      const { chip, chosen } = await bar(new Map([['site', new Set(['x'])]]), sites)
+      await act(async () => { chip('x').dispatchEvent(new MouseEvent('click', alt)) })
+      expect(chosen()).toEqual([new Set()])
     })
 
     it('gives a chip standing for every value no only: no hint, a plain click', async () => {
-      const solo = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind' }, { id: 'team', label: 'team', filter: true }] })
-      const changes: FilterState[] = []
-      const host = document.body.appendChild(document.createElement('div'))
-      await act(async () => {
-        createRoot(host).render(React.createElement(FilterBar, { taxonomy: solo, axes: ['team'], available: new Map([['team', ['a']]]), filter: new Map([['team', new Set(['a'])]]), onFilterChange: next => { changes.push(next) } }))
-      })
-      const chip = host.querySelector<HTMLElement>('.gv-chip')!
-      expect(chip.title).toBe('Hide a')
-      await act(async () => { chip.dispatchEvent(new MouseEvent('click', alt)) })
-      expect(changes.map(f => f.get('team'))).toEqual([new Set()])
+      const { chip, chosen } = await bar(new Map([['team', new Set(['a'])]]), { taxonomy, available: new Map([['team', ['a']]]) })
+      expect(chip('a').title).toBe('Hide a')
+      await act(async () => { chip('a').dispatchEvent(new MouseEvent('click', alt)) })
+      expect(chosen()).toEqual([new Set()])
     })
 
     it('reads an empty inclusion on an emptyMeans \'all\' axis as every value shown', async () => {
-      const narrowing = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind' }, { id: 'site', label: 'site', filter: { emptyMeans: 'all' } }] })
-      const host = document.body.appendChild(document.createElement('div'))
-      await act(async () => {
-        createRoot(host).render(React.createElement(FilterBar, { taxonomy: narrowing, axes: ['site'], available: new Map([['site', ['x', 'y']]]), filter: new Map(), onFilterChange: () => {} }))
-      })
-      expect(host.querySelector<HTMLElement>('.gv-chip')!.title).toMatch(/Alt-click: only x$/)
+      const { chip } = await bar(new Map(), sites)
+      expect(chip('x').title).toMatch(/Alt-click: only x$/)
     })
 
     it('leaves the Space keyup after Alt+Space from toggling the chip back', async () => {

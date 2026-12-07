@@ -99,7 +99,7 @@ export function isOnly(chosen: AxisChosen, values: readonly string[], all: reado
   return all.every(v => (everything || selects(chosen, v)) === values.includes(v))
 }
 
-/** `chosen` narrowed to an inclusion of `values`; where it already is that, every value in the axis's own form: the empty inclusion on an `emptyMeans: 'all'` axis, an empty exclusion otherwise. */
+/** `chosen` narrowed to an inclusion of `values`, or, where it already is that, back to every value. */
 export function onlyValues(chosen: AxisChosen, values: readonly string[], all: readonly string[], emptyAll: boolean): AxisChosen {
   return isOnly(chosen, values, all, emptyAll) ? (emptyAll ? new Set() : { except: new Set() }) : new Set(values)
 }
