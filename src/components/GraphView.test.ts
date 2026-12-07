@@ -308,6 +308,13 @@ describe('coloring.fill', () => {
     expect(view.el.querySelector('.gv-tooltip-values')!.textContent).toBe('Service · east')
   })
 
+  it("lists the fill's axis too where the node has no fill row", async () => {
+    const view = await mountFilled({ fill: { axis: 'team', values: { red: 'off' } } })
+    await act(async () => drawn.hover('n0'))
+    expect(view.el.querySelector('.gv-tooltip-fill')).toBeNull()
+    expect(view.el.querySelector('.gv-tooltip-values')!.textContent).toBe('Service · red')
+  })
+
   it('drops the axis values line when chrome.axisValues is off', async () => {
     const view = await mount({ taxonomy: filled, chrome: { axisValues: false } }, graph)
     await act(async () => drawn.hover('n0'))
