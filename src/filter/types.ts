@@ -93,6 +93,16 @@ export function withValues(chosen: AxisChosen, values: Iterable<string>, on: boo
   return exclusion ? { except: named } : named
 }
 
+/** Whether `chosen` shows exactly `values` among `all`. */
+export function isOnly(chosen: AxisChosen, values: readonly string[], all: readonly string[]): boolean {
+  return all.every(v => selects(chosen, v) === values.includes(v))
+}
+
+/** `chosen` narrowed to an inclusion of `values`; where it already is that, every value of `all` again. */
+export function onlyValues(chosen: AxisChosen, values: readonly string[], all: readonly string[]): AxisChosen {
+  return isOnly(chosen, values, all) ? { except: new Set() } : new Set(values)
+}
+
 /** Whether two sets hold the same strings. */
 export function setsEqual(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
   if (a === b) return true
