@@ -9,6 +9,7 @@ import type { FilterAxis, FilterState } from '../../filter/types'
 import { chosenOn, chosenEqual, passesAxes } from '../../filter/types'
 import { foldReheatPolicy } from '../../graph/axis'
 import React from 'react'
+import type { GraphEdge } from '../../graph/model'
 import type { Simulation } from '../../graph/simulation'
 import type { FrameRequest } from './frame'
 
@@ -19,6 +20,10 @@ export interface SimulationLoopParams {
   /** The simulation came to rest on its own: not a pause, which stops the loop without it. */
   onSettled: () => void
   visibleIds: Set<string>
+  /** The edges the canvas draws over `visibleIds`, graduated ones among them: the ones the simulation springs. */
+  visibleEdges: readonly GraphEdge[]
+  /** The host edge each visible edge stands for, by drawn id: a graduated edge springs as its origin does. */
+  origins: ReadonlyMap<string, string>
   filter: FilterState
   /** The axes the view filters on — its chain; a change elsewhere in the filter moves nothing here. */
   axes: readonly FilterAxis[]
@@ -30,7 +35,7 @@ export interface SimulationLoopParams {
 
 export function useSimulationLoop({
   simRef, running, setRunning, onSettled,
-  visibleIds,
+  visibleIds, visibleEdges, origins,
   filter, axes,
   hoveredNodeId,
   requestFrame, tickFrame, settleFrame,
@@ -53,7 +58,7 @@ export function useSimulationLoop({
       const sim = simRef.current
       if (!sim) return
 
-      sim.tick(visibleIds)
+      sim.tick({ ids: visibleIds, edges: visibleEdges, origins })
 
       tickFrame()
 
@@ -82,7 +87,7 @@ export function useSimulationLoop({
 
     frameId = requestAnimationFrame(loop)
     return () => { if (frameId) cancelAnimationFrame(frameId) }
-  }, [running, visibleIds]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [running, visibleIds, visibleEdges, origins]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // While hovering a node during a running sim, re-render at ~10fps so the DOM
   // tooltip tracks the moving node (canvas nodes update at 60fps via refs).

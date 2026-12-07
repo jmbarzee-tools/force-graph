@@ -24,8 +24,8 @@ the energy (alpha) cools, and ticking pauses below a threshold.
 - **Push and pull key on the style axis**, one bucket per value, each
   starting from its value's declared physics. The spring categories are the
   declared edge types, and one untyped category per relation for an edge no
-  type claims. A sprung edge is an original edge with both ends visible; a
-  graduated edge is drawn and never sprung.
+  type claims. Every edge drawn is sprung: a graduated edge acts on the pair
+  it is drawn between, with the spring of the edge it stands for.
 - **Two layout axes**, X and Y, each keyed on a node axis — every bucket rests
   in a band — or on a computed scalar, read across a span from where 0 rests to
   where 1 rests (built in: reach, degree, depth; the catalog adds credits and
