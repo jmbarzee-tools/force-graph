@@ -115,8 +115,7 @@ its name and its children's chips; the name turns them together, and the box
 reads mixed while only some are on; a chip with a fill colour draws its icon on
 a disc of that fill, in its glyph colour; Alt-click on a chip, or Alt+Enter or
 Alt+Space focused on it, keeps only its values, and again brings every value
-back; the catch-all's chip, "Other (n)", comes
-last. The host's
+back; the catch-all's chip, "Other (n)", comes last. The host's
 `findings` fill a slot at its bottom, and the bar can flash on a host's
 refresh. The colour panel, or a host's `legend` in its place, anchors under
 it at `--gv-toolbar-height`, at the left. The panel ends above the pane's foot: a

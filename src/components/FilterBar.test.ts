@@ -260,6 +260,37 @@ describe('FilterBar', () => {
       expect(changes.map(f => f.get('site'))).toEqual([new Set()])
     })
 
+    it('gives a chip standing for every value no only: no hint, a plain click', async () => {
+      const solo = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind' }, { id: 'team', label: 'team', filter: true }] })
+      const changes: FilterState[] = []
+      const host = document.body.appendChild(document.createElement('div'))
+      await act(async () => {
+        createRoot(host).render(React.createElement(FilterBar, { taxonomy: solo, axes: ['team'], available: new Map([['team', ['a']]]), filter: new Map([['team', new Set(['a'])]]), onFilterChange: next => { changes.push(next) } }))
+      })
+      const chip = host.querySelector<HTMLElement>('.gv-chip')!
+      expect(chip.title).toBe('Hide a')
+      await act(async () => { chip.dispatchEvent(new MouseEvent('click', alt)) })
+      expect(changes.map(f => f.get('team'))).toEqual([new Set()])
+    })
+
+    it('reads an empty inclusion on an emptyMeans \'all\' axis as every value shown', async () => {
+      const narrowing = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind' }, { id: 'site', label: 'site', filter: { emptyMeans: 'all' } }] })
+      const host = document.body.appendChild(document.createElement('div'))
+      await act(async () => {
+        createRoot(host).render(React.createElement(FilterBar, { taxonomy: narrowing, axes: ['site'], available: new Map([['site', ['x', 'y']]]), filter: new Map(), onFilterChange: () => {} }))
+      })
+      expect(host.querySelector<HTMLElement>('.gv-chip')!.title).toMatch(/Alt-click: only x$/)
+    })
+
+    it('leaves the Space keyup after Alt+Space from toggling the chip back', async () => {
+      const { chip, chosen, sent } = await bar(all)
+      await sent(chip('red'), { key: ' ', altKey: true })
+      const up = new KeyboardEvent('keyup', { key: ' ', altKey: true, bubbles: true, cancelable: true })
+      await act(async () => { chip('red').dispatchEvent(up) })
+      expect(up.defaultPrevented).toBe(true)
+      expect(chosen()).toEqual([new Set(['red'])])
+    })
+
     it('takes Alt+Enter and Alt+Space from the keyboard, and leaves a plain Enter to the click', async () => {
       const { chip, chosen, sent } = await bar(all)
       await sent(chip('red'), { key: 'Enter', altKey: true })

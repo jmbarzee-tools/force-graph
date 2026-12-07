@@ -93,14 +93,15 @@ export function withValues(chosen: AxisChosen, values: Iterable<string>, on: boo
   return exclusion ? { except: named } : named
 }
 
-/** Whether `chosen` shows exactly `values` among `all`. */
-export function isOnly(chosen: AxisChosen, values: readonly string[], all: readonly string[]): boolean {
-  return all.every(v => selects(chosen, v) === values.includes(v))
+/** Whether `chosen` shows exactly `values` among `all`; on an `emptyMeans: 'all'` axis an empty inclusion shows every value. */
+export function isOnly(chosen: AxisChosen, values: readonly string[], all: readonly string[], emptyAll: boolean): boolean {
+  const everything = emptyAll && isEmptyChosen(chosen)
+  return all.every(v => (everything || selects(chosen, v)) === values.includes(v))
 }
 
-/** `chosen` narrowed to an inclusion of `values`; where it already is that, `every` — the axis's own choice of all values. */
-export function onlyValues(chosen: AxisChosen, values: readonly string[], all: readonly string[], every: AxisChosen): AxisChosen {
-  return isOnly(chosen, values, all) ? every : new Set(values)
+/** `chosen` narrowed to an inclusion of `values`; where it already is that, every value in the axis's own form: the empty inclusion on an `emptyMeans: 'all'` axis, an empty exclusion otherwise. */
+export function onlyValues(chosen: AxisChosen, values: readonly string[], all: readonly string[], emptyAll: boolean): AxisChosen {
+  return isOnly(chosen, values, all, emptyAll) ? (emptyAll ? new Set() : { except: new Set() }) : new Set(values)
 }
 
 /** Whether two sets hold the same strings. */
