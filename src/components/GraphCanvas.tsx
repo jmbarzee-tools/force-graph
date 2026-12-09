@@ -887,8 +887,8 @@ export function GraphCanvas({
           const ring = style.size * (1 + u)
           const scale = style.size / COMET_SIZE
           // A reverse comet's tail starts behind its ring, a cap's reach clear of it, so the head reads hollow.
-          const start = reverse ? Math.max(0, head - ring - 1.25 - 2 * u) : head
-          const tail = Math.min(start, style.tail, length * COMET_TAIL)
+          const start = reverse ? Math.max(0, head - ring - (1.25 + 2 * u) * scale) : head
+          const tail = Math.min(start, style.tail, length * COMET_TAIL * (reverse ? 0.5 : 1))
           const dim = paint(edge, style.color[d.theme])
           ctx.lineCap = 'round'
           for (let i = 0; i < COMET_STEPS; i++) {

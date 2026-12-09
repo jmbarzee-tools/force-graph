@@ -221,7 +221,7 @@ export interface CometStyle {
   tail: number
 }
 
-/** A type's comet styles, filled in. A reverse comet keeps its hollow head whatever its style. */
+/** A type's comet styles, filled in. */
 export interface EdgeComets {
   /** A comet running source to target. */
   forward: CometStyle
@@ -231,14 +231,14 @@ export interface EdgeComets {
 
 /** A comet's default head radius, in px. */
 export const COMET_SIZE = 3
-/** A forward comet's default greatest tail, in px; a reverse comet's is half. */
-export const COMET_TAIL_PX = 60
+/** A comet's default greatest tail, in px. */
+const COMET_TAIL_PX = 60
 
-/** The comets of an edge whose type declares none: its stroke's colour, the default size, a full tail forward and half of it back. */
+/** The comets of an edge whose type declares none. */
 export function defaultComets(stroke: EdgeStroke): EdgeComets {
   return {
     forward: { color: stroke.color, size: COMET_SIZE, tail: COMET_TAIL_PX },
-    reverse: { color: stroke.color, size: COMET_SIZE, tail: COMET_TAIL_PX / 2 },
+    reverse: { color: stroke.color, size: COMET_SIZE, tail: COMET_TAIL_PX },
   }
 }
 
@@ -347,6 +347,7 @@ export function resolveEdgeType(type: EdgeType, every: readonly AxisValue[]): Re
   const targets = endpointValues(type.targets, every)
   const stroke: EdgeStroke = { ...start, ...type.stroke, color: { ...start.color, ...type.stroke?.color } }
   const comets = defaultComets(stroke)
+  const merge = (base: CometStyle, over: Partial<CometStyle> | undefined): CometStyle => ({ ...base, ...over, color: { ...base.color, ...over?.color } })
   return {
     ...type,
     label,
@@ -356,10 +357,7 @@ export function resolveEdgeType(type: EdgeType, every: readonly AxisValue[]): Re
     pairs: edgePairs(type, every),
     physics: type.physics ?? { ...MIDDLING_SPRING },
     stroke,
-    comets: {
-      forward: { ...comets.forward, ...type.comets?.forward, color: { ...comets.forward.color, ...type.comets?.forward?.color } },
-      reverse: { ...comets.reverse, ...type.comets?.reverse, color: { ...comets.reverse.color, ...type.comets?.reverse?.color } },
-    },
+    comets: { forward: merge(comets.forward, type.comets?.forward), reverse: merge(comets.reverse, type.comets?.reverse) },
     tooltip: type.tooltip ?? label,
   }
 }

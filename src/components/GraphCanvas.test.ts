@@ -243,14 +243,30 @@ describe('GraphCanvas', () => {
       expect(at('reverse', false).y).toBe(200)
     })
 
-    it('starts a reverse comet\'s tail behind its ring, so the head reads hollow', () => {
+    it.each([3, 6])('starts a size-%i reverse comet\'s tail behind its ring, so the head reads hollow', size => {
       vi.spyOn(performance, 'now').mockReturnValue(1000)
-      const { paints } = paintFrame({ nodes, edges, twoWayEdges: new Set(['e']), comets: { current: [{ edgeId: 'e', direction: 'reverse', at: 600, intensity: 1, call }] } })
-      const ring = paints.find(p => p.op === 'stroke' && p.radius === 6 && p.x! > 200 && p.x! < 300)!
+      const stroke = { color: { light: '#000000', dark: '#000000' }, size, tail: 60 }
+      const edgeComets = new Map([[edges[0]!, { forward: stroke, reverse: stroke }]])
+      const { paints } = paintFrame({ nodes, edges, edgeComets, twoWayEdges: new Set(['e']), comets: { current: [{ edgeId: 'e', direction: 'reverse', at: 600, intensity: 1, call }] } })
+      const ring = paints.find(p => p.op === 'stroke' && p.radius === 2 * size && p.x! > 200 && p.x! < 300)!
       const tail = paints.filter(p => p.line && p.line[1] === 197)
       expect(tail.length).toBeGreaterThan(0)
       // Each tail stroke, with its round caps, lies behind the ring: right of its trailing edge, as the comet moves left.
       for (const { line, width } of tail) expect(Math.min(line![0], line![2]) - width / 2).toBeGreaterThanOrEqual(ring.x! + ring.radius!)
+    })
+
+    it('caps a reverse comet\'s tail at 60 px, or at an eighth of a short edge', () => {
+      vi.spyOn(performance, 'now').mockReturnValue(1000)
+      const span = (far: number) => {
+        const { paints } = paintFrame({
+          nodes: [simNode('a', 0), simNode('b', far)], edges, twoWayEdges: new Set(['e']),
+          comets: { current: [{ edgeId: 'e', direction: 'reverse', at: 600, intensity: 1, call }] },
+        })
+        const xs = paints.filter(p => p.line && p.line[1] === 197).flatMap(p => [p.line![0], p.line![2]])
+        return Math.max(...xs) - Math.min(...xs)
+      }
+      expect(span(1000)).toBeCloseTo(60)
+      expect(span(100)).toBeLessThan(100 / 8)
     })
 
     it('draws a styled forward and reverse comet at their own size and colour', () => {

@@ -215,7 +215,7 @@ describe('comet styles', () => {
     const [type] = make({ forward: { size: 5 }, reverse: { tail: 12 } }, { color: teal }).edgeTypes()
     expect(type!.comets.forward).toEqual({ color: teal, size: 5, tail: 60 })
     expect(type!.comets.reverse).toEqual({ color: teal, size: 3, tail: 12 })
-    expect(make(undefined).edgeTypes()[0]!.comets.reverse.tail).toBe(30)
+    expect(make(undefined).edgeTypes()[0]!.comets.reverse.tail).toBe(60)
   })
 
   it('refuses a colour that is not a hex, rgb() or hsl() colour, and a size or tail that is not finite and positive', () => {

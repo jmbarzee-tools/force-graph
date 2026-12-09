@@ -700,8 +700,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     }
     return strokes
   }, [visibleEdges, edgeTypes, taxonomy])
-  // Every visible edge's comet styles, from its type once, not per frame; an
-  // untyped edge's are the defaults in its stroke's colour.
+  // Every visible edge's comet styles, once.
   const edgeComets = React.useMemo(() => {
     const byType = new Map(taxonomy.edgeTypes().map(t => [t.id, t.comets] as const))
     const comets = new Map<GraphEdge, EdgeComets>()

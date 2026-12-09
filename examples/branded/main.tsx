@@ -21,11 +21,7 @@ const taxonomy = createTaxonomy({
     { id: 'in', sources: 'berth', targets: 'harbour', relation: 'containment' },
     { id: 'ferry', sources: 'berth', targets: 'berth', relation: 'dependency',
       stroke: { color: { light: '#9C3415', dark: '#F08A6C' } },
-      // Comets in the brand's orange; this graph has no calls, so only the forward style plays.
-      comets: {
-        forward: { color: { light: '#E4572E', dark: '#F08A6C' }, size: 4, tail: 80 },
-        reverse: { color: { light: '#0B4F6C', dark: '#5FB3D4' }, size: 3, tail: 30 },
-      } },
+      comets: { forward: { color: { light: '#E4572E', dark: '#F08A6C' }, size: 4, tail: 80 } } },
   ],
 })
 

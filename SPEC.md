@@ -395,8 +395,9 @@ axis.
   it dims with its edge and draws under the comets. A comet is styled by its
   edge's resolved type (`EdgeType.comets`, forward and reverse: `color`,
   `size` as the head's base radius, `tail` as its greatest length), each field
-  left out taking the type's stroke colour, 3 px, and a 60 px tail (30 px
-  reverse); an untyped edge takes those. A reverse comet's head stays hollow.
+  left out taking the type's stroke colour, 3 px and 60 px; an untyped edge
+  takes those. A waiting call's mark takes the forward comet's colour. A `size` or `tail` not finite and
+  positive is refused.
 
 ## Playback
 
