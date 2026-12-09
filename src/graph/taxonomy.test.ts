@@ -205,3 +205,24 @@ describe('createTaxonomy', () => {
     expect(() => createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind', values: [{ id: 'service', color }] }] })).toThrow(/values\.service\.color\.light\.glyph is "ink"/)
   })
 })
+
+describe('comet styles', () => {
+  const make = (comets: EdgeType['comets'], stroke?: EdgeType['stroke']) =>
+    createTaxonomy({ styleAxis: 'kind', axes, edgeTypes: [{ ...dependency('calls', {}), stroke, comets }] })
+
+  it('fills a partial style from the type\'s stroke colour and the default size and tail, field by field', () => {
+    const teal = { light: '#0F766E', dark: '#5EEAD4' }
+    const [type] = make({ forward: { size: 5 }, reverse: { tail: 12 } }, { color: teal }).edgeTypes()
+    expect(type!.comets.forward).toEqual({ color: teal, size: 5, tail: 60 })
+    expect(type!.comets.reverse).toEqual({ color: teal, size: 3, tail: 12 })
+    expect(make(undefined).edgeTypes()[0]!.comets.reverse.tail).toBe(30)
+  })
+
+  it('refuses a colour that is not a hex, rgb() or hsl() colour, and a size or tail that is not finite and positive', () => {
+    const color = { light: 'teal', dark: '#000000' }
+    expect(() => make({ forward: { color } })).toThrow(/edgeTypes\.calls\.comets\.forward\.color\.light is "teal"/)
+    expect(() => make({ reverse: { size: 0 } })).toThrow(/edgeTypes\.calls\.comets\.reverse\.size is 0/)
+    expect(() => make({ forward: { tail: Infinity } })).toThrow(/edgeTypes\.calls\.comets\.forward\.tail is Infinity/)
+    expect(() => make({ forward: { tail: -2 } })).toThrow(/comets\.forward\.tail is -2/)
+  })
+})

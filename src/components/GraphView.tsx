@@ -33,7 +33,7 @@ import type { ThemeChoice } from './graph-view/useTheme'
 import { axisOptions, labelledParams, layoutAxisOptions, styleLabelFor } from '../graph/simulation'
 import { copyGroups, copyKeyOf } from '../graph/model'
 import type { NodeScaleParams } from '../graph/node-scale'
-import { CONTAINMENT_STROKE, NEUTRAL_STROKE, played, weighted } from '../graph/shapes'
+import { CONTAINMENT_STROKE, NEUTRAL_STROKE, defaultComets, played, weighted } from '../graph/shapes'
 import { defaultTuningFor, tuningsEqual, makeTuning, openTuning } from '../graph/tuning-internal'
 import type { Tuning } from '../graph/tuning'
 import { TUNING_PRESETS, ignoredDiagnostics } from '../graph/presets'
@@ -41,7 +41,7 @@ import type { TuningPreset } from '../graph/presets'
 import { usePresets } from './graph-view/usePresets'
 import { TaxonomyContext, useTaxonomy } from './graph-view/useTaxonomy'
 import type { ContextLine, Taxonomy } from '../graph/taxonomy'
-import type { EdgeTypeId } from '../graph/shapes'
+import type { EdgeComets, EdgeTypeId } from '../graph/shapes'
 import { engineOf } from '../graph/taxonomy'
 import { worldToScreen } from '../graph/viewport'
 import type { Viewport } from '../graph/viewport'
@@ -699,6 +699,17 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     }
     return strokes
   }, [visibleEdges, edgeTypes, taxonomy])
+  // Every visible edge's comet styles, from its type once, not per frame; an
+  // untyped edge's are the defaults in its stroke's colour.
+  const edgeComets = React.useMemo(() => {
+    const byType = new Map(taxonomy.edgeTypes().map(t => [t.id, t.comets] as const))
+    const comets = new Map<GraphEdge, EdgeComets>()
+    for (const [edge, stroke] of typeStrokes) {
+      const type = edgeTypes.get(edge.id)
+      comets.set(edge, (type !== undefined && byType.get(type)) || defaultComets(stroke))
+    }
+    return comets
+  }, [typeStrokes, edgeTypes, taxonomy])
   // At a playhead, an edge with a series strokes its count there over the
   // peak of the whole graph, not of what the filter shows; else its weight.
   // The playback bar: the scrubber over a valid window, and the host's controls.
@@ -1254,6 +1265,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
             overlay={overlay}
             theme={theme}
             edgeStrokes={edgeStrokes}
+            edgeComets={edgeComets}
             edgeOffsets={edgeOffsets}
             edgeLabels={edgeLabels}
             undirectedEdges={undirected}

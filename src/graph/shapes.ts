@@ -183,6 +183,8 @@ export interface EdgeType {
   physics?: SpringPhysics
   /** How the canvas strokes an edge of this type, in both themes; any field left out is its relation's default stroke's (`NEUTRAL_STROKE`, or `CONTAINMENT_STROKE` for a containment type). */
   stroke?: Partial<EdgeStroke>
+  /** How the comets of a replay look on an edge of this type, forward and reverse; any field left out is `defaultComets`' (the type's stroke colour, the default size and tail). */
+  comets?: { forward?: Partial<CometStyle>; reverse?: Partial<CometStyle> }
   /** The hover text for the type. Default: the label. */
   tooltip?: string
 }
@@ -203,8 +205,41 @@ export interface ResolvedEdgeType extends Omit<EdgeType, 'sources' | 'targets'> 
   physics: SpringPhysics
   /** The declared stroke over its relation's default, field by field. */
   stroke: EdgeStroke
+  /** The declared comet styles over the defaults, field by field. */
+  comets: EdgeComets
   /** The declared tooltip, else the label. */
   tooltip: string
+}
+
+/** How one comet looks. */
+export interface CometStyle {
+  /** The comet's colour, per theme. */
+  color: ThemedHue
+  /** Its head's base radius in px, from which a bucket comet's count scales it. */
+  size: number
+  /** Its tail's greatest length in px. */
+  tail: number
+}
+
+/** A type's comet styles, filled in. A reverse comet keeps its hollow head whatever its style. */
+export interface EdgeComets {
+  /** A comet running source to target. */
+  forward: CometStyle
+  /** A comet carrying a result back, target to source. */
+  reverse: CometStyle
+}
+
+/** A comet's default head radius, in px. */
+export const COMET_SIZE = 3
+/** A forward comet's default greatest tail, in px; a reverse comet's is half. */
+export const COMET_TAIL_PX = 60
+
+/** The comets of an edge whose type declares none: its stroke's colour, the default size, a full tail forward and half of it back. */
+export function defaultComets(stroke: EdgeStroke): EdgeComets {
+  return {
+    forward: { color: stroke.color, size: COMET_SIZE, tail: COMET_TAIL_PX },
+    reverse: { color: stroke.color, size: COMET_SIZE, tail: COMET_TAIL_PX / 2 },
+  }
 }
 
 /** The stroke a dependency type starts from, and the stroke of a dependency edge no type claims: a quiet, solid grey. */
@@ -310,6 +345,8 @@ export function resolveEdgeType(type: EdgeType, every: readonly AxisValue[]): Re
   const label = type.label ?? type.id
   const sources = endpointValues(type.sources, every)
   const targets = endpointValues(type.targets, every)
+  const stroke: EdgeStroke = { ...start, ...type.stroke, color: { ...start.color, ...type.stroke?.color } }
+  const comets = defaultComets(stroke)
   return {
     ...type,
     label,
@@ -318,7 +355,11 @@ export function resolveEdgeType(type: EdgeType, every: readonly AxisValue[]): Re
     swatch: [type.sources === undefined ? null : sources[0]!, type.targets === undefined ? null : targets[0]!],
     pairs: edgePairs(type, every),
     physics: type.physics ?? { ...MIDDLING_SPRING },
-    stroke: { ...start, ...type.stroke, color: { ...start.color, ...type.stroke?.color } },
+    stroke,
+    comets: {
+      forward: { ...comets.forward, ...type.comets?.forward, color: { ...comets.forward.color, ...type.comets?.forward?.color } },
+      reverse: { ...comets.reverse, ...type.comets?.reverse, color: { ...comets.reverse.color, ...type.comets?.reverse?.color } },
+    },
     tooltip: type.tooltip ?? label,
   }
 }

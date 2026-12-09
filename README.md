@@ -132,7 +132,11 @@ spreading the built object.
   `label` defaults to the id, `stroke` (colour per theme, alpha, dash, width)
   field by field to the relation's stroke (`NEUTRAL_STROKE`, a quiet solid
   grey; `CONTAINMENT_STROKE`, the same grey faint and dashed, for a
-  containment type), `physics` (a spring's strength and rest length) to a
+  containment type), `comets` (`forward` and `reverse`, each a `CometStyle`:
+  `color` per theme, `size`, the head's base radius in px, and `tail`, its
+  greatest length in px) field by field to the type's stroke colour, 3 px and
+  a 60 px tail, 30 px reverse (a reverse comet's head stays hollow; a `size`
+  or `tail` that is not finite and positive is refused), `physics` (a spring's strength and rest length) to a
   middling spring, `tooltip` to the label. Resolved, in `Taxonomy.edgeTypes()`,
   a type carries `sources` and `targets`, every value each end claims (every
   declared value for an end left out), and `swatch`, the two halves of its

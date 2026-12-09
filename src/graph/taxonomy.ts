@@ -338,6 +338,16 @@ export function createTaxonomy(spec: TaxonomySpec): Taxonomy {
     edgeIds.add(e.id)
     if (e.stroke?.color?.light !== undefined) colour(`edgeTypes.${e.id}.stroke.color.light`, e.stroke.color.light)
     if (e.stroke?.color?.dark !== undefined) colour(`edgeTypes.${e.id}.stroke.color.dark`, e.stroke.color.dark)
+    for (const way of ['forward', 'reverse'] as const) {
+      const style = e.comets?.[way]
+      const at = `edgeTypes.${e.id}.comets.${way}`
+      if (style?.color?.light !== undefined) colour(`${at}.color.light`, style.color.light)
+      if (style?.color?.dark !== undefined) colour(`${at}.color.dark`, style.color.dark)
+      for (const key of ['size', 'tail'] as const) {
+        const n = style?.[key]
+        if (n !== undefined && !(Number.isFinite(n) && n > 0)) problems.push(`${at}.${key} is ${n}; a comet's ${key} must be finite and positive`)
+      }
+    }
     for (const end of ['sources', 'targets'] as const) {
       if (e[end] === undefined) continue
       const declared = endpointValues(e[end], values)
