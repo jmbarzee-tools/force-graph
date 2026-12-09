@@ -243,7 +243,7 @@
   box-shadow: var(--gv-tooltip-shadow);
 }
 
-.gv-graph-mark-tooltip {
+.gv-graph-burst-tooltip {
   min-width: 0;
   pointer-events: none;
 }

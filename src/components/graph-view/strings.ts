@@ -60,13 +60,13 @@ export interface GraphViewStrings {
   counts: (nodes: number, edges: number) => string
   /** The canvas's line when the filter hides every node. */
   paneEmpty: string
-  /** A `failed` call mark's tooltip. */
+  /** A `failed` call's shatter tooltip. */
   callFailed: string
-  /** A `timedOut` call mark's tooltip. */
+  /** A `timedOut` call's shatter tooltip. */
   callTimedOut: string
-  /** A `cancelled` call mark's tooltip. */
+  /** A `cancelled` call's shatter tooltip. */
   callCancelled: string
-  /** An `unreceived` call mark's tooltip: a call, or its result, that landed on nothing. */
+  /** An `unreceived` call's ripple tooltip: a call, or its result, that landed on nothing. */
   callUnreceived: string
   /** The pane's fallback when it throws. */
   paneFailed: string

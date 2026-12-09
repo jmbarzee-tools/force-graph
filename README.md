@@ -263,11 +263,14 @@ one.
   give `calls`, one `Call` per attempt: `{ id, edgeId, calledAt,
   startedAt?, endedAt?, attempt?, outcome? }`, its times on the clock, each
   played as a comet out, a wait at the callee, a busy callee and the result
-  back ([SPEC § Playback](SPEC.md#playback) has the rules), and one that
-  ended badly or landed on a node outside its span as a mark where it ended. A comet of a
-  call, crossing or waiting, or its mark, hands its record to `onCallHover` and
+  back ([SPEC § Playback](SPEC.md#playback) has the rules). A `failed`,
+  `timedOut` or `cancelled` call shatters at its callee as it ends, and a
+  call or result that lands on a node outside its span ripples there;
+  each fades within 2 s. A comet of a
+  call, crossing or waiting, or its shatter or ripple, hands its record to `onCallHover` and
   `onCallClick`. Changing only `calls` keeps the layout running. Under `prefers-reduced-motion` no
-  comet is sent, and a waiting call and a busy callee sit still.
+  comet is sent, a waiting call and a busy callee sit still, and a shatter
+  or ripple sits still.
   The pane's scrubber seeks,
   plays from the playhead to the window's end at `playbackSpeed` clock units
   per real second (default: the window's span over 10 s), skipping a quiet
@@ -557,8 +560,8 @@ When each output fires. Every node handed out is the host's own object.
 | `onDiagnostics(diagnostics)` | the defects recomputed — a new graph, taxonomy, colouring, forces' tuning, `presets`, `selectedIds` or `playbackSpeed` — an empty list included | yes |
 | `onHover(node \| null)` | the pointer reaching a node; null 150 ms after it leaves, so a tooltip can be reached | no |
 | `onEdgeHover(edge \| null)` | the pointer on an edge while on no node, a graduated edge handed as the host's edge it stands for; null 150 ms after | no |
-| `onCallHover(call \| null)` | the pointer on a call's comet, crossing or waiting, or its mark, while on no node; null when it leaves | no |
-| `onCallClick(call)` | a click on a call's comet or mark | no |
+| `onCallHover(call \| null)` | the pointer on a call's comet, crossing or waiting, or its shatter or ripple, while on no node; null when it leaves | no |
+| `onCallClick(call)` | a click on a call's comet, shatter or ripple | no |
 | `onNodeActivate(node)` | a double-click on a node | no |
 | `onSettled(positions)` | the simulation coming to rest on its own, not on a pause | once the opening layout rests: the first frame, when `defaultPositions` covers every node |
 

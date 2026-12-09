@@ -6,7 +6,8 @@ import { drawGhosts, drawRing, edgeAt, FOCUS_DASH, GraphCanvas, SELECTION_WIDTH,
 import { TaxonomyContext } from './graph-view/useTaxonomy'
 import { createTaxonomy, engineOf } from '../graph/taxonomy'
 import type { Call, GraphEdge } from '../graph/model'
-import type { EndMark } from '../graph/outcomes'
+import { BURST_MS } from '../graph/outcomes'
+import type { Mishap } from '../graph/outcomes'
 import type { EdgeStroke } from '../graph/scheme'
 import { NEUTRAL_STROKE } from '../graph/shapes'
 import { AFTERGLOW_MS, COMET_MS } from '../graph/comets'
@@ -153,9 +154,9 @@ describe('GraphCanvas', () => {
       selectedNodeIds: new Set(), focusedNodeId: null, highlightedNodes: null, highlightedEdges: null, hoveredNodeId: null,
       hoveredEdgeId: null, flashNode: null, searchMatchIds: null, running: false, edgeStrokes: new Map(), edgeComets: new Map(), edgeOffsets: new Map(), edgeLabels: new Map(),
       undirectedEdges: new Set(), activeSection: null, glows: [], markedEdges: new Set(), dimmedNodes: new Set(), dimmedEdges: new Set(), comets: { current: [] }, clock: realClock,
-      waitingCalls: [], twoWayEdges: new Set(), busyNodes: new Set(), endMarks: [], ...props,
+      waitingCalls: [], twoWayEdges: new Set(), busyNodes: new Set(), bursts: { current: [] }, ...props,
     }
-    const all = { allEndMarks: base.endMarks, ...base } as unknown as React.ComponentProps<typeof GraphCanvas>
+    const all = base as unknown as React.ComponentProps<typeof GraphCanvas>
     const el = document.body.appendChild(document.createElement('div'))
     const root = createRoot(el)
     act(() => root.render(React.createElement(TaxonomyContext.Provider, { value: taxonomy },
@@ -319,7 +320,7 @@ describe('GraphCanvas', () => {
         selectedNodeIds: new Set(), focusedNodeId: null, highlightedNodes: null, highlightedEdges: null, hoveredNodeId: null,
         hoveredEdgeId: null, flashNode: null, searchMatchIds: null, running: false, edgeStrokes: new Map(), edgeComets: new Map(), edgeOffsets: new Map(), edgeLabels: new Map(),
         undirectedEdges: new Set(), activeSection: null, glows: [], markedEdges: new Set(), dimmedNodes: new Set(), dimmedEdges: new Set(), comets: { current: [] }, clock: realClock,
-        waitingCalls, twoWayEdges: new Set(), busyNodes: new Set(), endMarks: [], allEndMarks: [], onHoverNode: () => {}, onHoverEdge: () => {}, onHoverCall,
+        waitingCalls, twoWayEdges: new Set(), busyNodes: new Set(), bursts: { current: [] }, onHoverNode: () => {}, onHoverEdge: () => {}, onHoverCall,
       }) as unknown as React.ComponentProps<typeof GraphCanvas>
       const el = document.body.appendChild(document.createElement('div'))
       const root = createRoot(el)
@@ -353,20 +354,67 @@ describe('GraphCanvas', () => {
     })
 
     describe('that ended badly', () => {
-      const chips = (props: Partial<React.ComponentProps<typeof GraphCanvas>>) =>
-        paintFrame({ nodes, edges, ...props }).paints.filter(p => p.op === 'fill' && p.radius === 7).map(p => p.x!)
-      const failed: EndMark = { call, outcome: 'failed', end: 'callee', from: 0 }
+      const r = engineOf(createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind' }] })).nodeStyleOf(nodes[1]!).size.r * nodeSizeMul(1, DEFAULT_NODE_SCALE)
+      const failed: Mishap = { call, outcome: 'failed', end: 'callee', at: 0 }
+      const lost: Mishap = { call, outcome: 'unreceived', end: 'caller', at: 0 }
+      // What a burst begun at layer time 0 paints at `now`, over the rest of the frame; its rim.
+      const burst = (mishap: Mishap, now: number) => {
+        const x = mishap.end === 'callee' ? 300 - r - 2 : 200 + r + 2
+        const drawn = paintFrame({ nodes, edges, clock: { now: () => now } }).paints.length
+        const ours = paintFrame({ nodes, edges, clock: { now: () => now }, bursts: { current: [{ mishap, at: 0 }] } }).paints.slice(drawn)
+        expect(ours.every(p => p.x === undefined || (p.x === x && p.y === 200))).toBe(true)
+        return {
+          x, flash: ours.find(p => p.op === 'fill' && p.radius !== undefined), rings: ours.filter(p => p.op === 'stroke' && p.radius! >= 10),
+          shards: ours.filter(p => p.op === 'fill' && p.radius === undefined), glyph: ours.filter(p => p.op === 'stroke' && p.radius === undefined),
+        }
+      }
 
-      it('marks the callee\'s rim on a chip once its comet lands', () => {
-        vi.spyOn(performance, 'now').mockReturnValue(1000)
-        const r = engineOf(createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind' }] })).nodeStyleOf(nodes[1]!).size.r * nodeSizeMul(1, DEFAULT_NODE_SCALE)
-        expect(chips({ endMarks: [failed] })).toEqual([300 - r - 2 - 7])
-        expect(chips({ endMarks: [failed], comets: { current: [{ edgeId: 'e', direction: 'forward', at: 1000, intensity: 1, call }] } })).toEqual([])
+      it('shatters at the callee\'s rim from its first frame, the shards just breaking, and is gone after its fade', () => {
+        const start = burst(failed, 0)
+        expect([start.flash!.radius, start.flash!.alpha, start.shards.length]).toEqual([10, 0.45, 8])
+        const later = burst(failed, BURST_MS / 2)
+        expect(later.shards.length).toBe(8)
+        expect(Math.max(...later.shards.map(s => Math.hypot(s.line![0] - later.x, s.line![1] - 200)))).toBeGreaterThan(Math.max(...start.shards.map(s => Math.hypot(s.line![0] - start.x, s.line![1] - 200))))
+        expect(burst(failed, BURST_MS)).toEqual({ x: start.x, flash: undefined, rings: [], shards: [], glyph: [] })
       })
 
-      it('marks a result landing on nothing at the caller\'s rim', () => {
-        const [x] = chips({ endMarks: [{ call, outcome: 'unreceived', end: 'caller', from: 0 }] })
-        expect(x).toBeLessThan(250)
+      it('ripples at the rim of the node a missed message failed to reach, its rings spreading', () => {
+        expect(burst(lost, 0).rings.map(p => p.radius)).toEqual([10])
+        const later = burst(lost, BURST_MS * 0.4).rings.map(p => p.radius!)
+        expect(later.length).toBe(3)
+        expect(later[0]).toBeGreaterThan(later[1]!)
+        expect(burst(lost, BURST_MS).rings).toEqual([])
+      })
+
+      it('under reduced motion is a still flash, or a still ring, fading by opacity alone', () => {
+        vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce') }))
+        const [start, later] = [burst(failed, 0), burst(failed, BURST_MS / 2)]
+        expect([start.shards, later.shards]).toEqual([[], []])
+        expect(later.flash!.radius).toBe(start.flash!.radius)
+        expect(later.flash!.alpha).toBeLessThan(start.flash!.alpha)
+        const [ring, faded] = [burst(lost, 0).rings, burst(lost, BURST_MS / 2).rings]
+        expect([ring.length, faded.length, faded[0]!.radius]).toEqual([1, 1, ring[0]!.radius])
+        expect(faded[0]!.alpha).toBeLessThan(ring[0]!.alpha)
+        expect(burst(lost, BURST_MS / 2).flash!.radius).toBe(start.flash!.radius)
+      })
+
+      it('shatters each failure in its own glyph', () => {
+        const glyphs = (['failed', 'timedOut', 'cancelled'] as const).map(outcome => JSON.stringify(burst({ ...failed, outcome }, 0).glyph.map(p => p.line)))
+        expect(new Set(glyphs).size).toBe(3)
+      })
+
+      it('sits on the callee\'s rim on the line between the centres where the bodies meet', () => {
+        const near = [simNode('a', 0), simNode('b', 5)]
+        const { paints } = paintFrame({ nodes: near, edges, clock: { now: () => 0 }, bursts: { current: [{ mishap: failed, at: 0 }] } })
+        const flash = paints.filter(p => p.op === 'fill' && p.radius === 10)
+        expect(flash.map(p => [p.x, p.y])).toEqual([[205 - r, 200]])
+      })
+
+      it('fans bursts that start together at one end of one edge along the rim, in the order their calls end', () => {
+        const second: Mishap = { ...failed, call: { ...call, attempt: 2 }, at: 1 }
+        const { paints } = paintFrame({ nodes, edges, clock: { now: () => 0 }, bursts: { current: [{ mishap: second, at: 0 }, { mishap: failed, at: 0 }] } })
+        const flash = paints.filter(p => p.op === 'fill' && p.radius === 10)
+        expect(flash.map(p => [p.x, p.y])).toEqual([[300 - r - 2, 190], [300 - r - 2, 210]])
       })
 
       it('draws each outcome in its own shape', () => {

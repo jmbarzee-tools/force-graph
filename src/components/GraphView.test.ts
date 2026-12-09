@@ -15,8 +15,9 @@ import type { Tuning } from '../graph/tuning'
 import type { Call, Graph, GraphNode } from '../graph/model'
 import { COMET_MS, progressOf } from '../graph/comets'
 import type { Comet } from '../graph/comets'
-import type { EndMark } from '../graph/outcomes'
-import type { CallHit, MarkHit } from './GraphCanvas'
+import { BURST_MS, burstAgeOf } from '../graph/outcomes'
+import type { Burst } from '../graph/outcomes'
+import type { BurstHit, CallHit } from './GraphCanvas'
 import type { GraphDiagnostic } from '../graph/validate'
 import type { FilterState } from '../filter/types'
 import { chosenOn, withChosen } from '../filter/types'
@@ -33,8 +34,8 @@ const drawn = vi.hoisted(() => ({
   dimmedNodes: new Set<string>() as ReadonlySet<string>, dimmedEdges: new Set<string>() as ReadonlySet<string>,
   comets: { current: [] as Comet[] }, clock: undefined as { running: boolean; now(): number } | undefined, nodes: [] as { id: string }[], edges: [] as { id: string }[],
   waitingCalls: [] as readonly Call[], busyNodes: new Set<string>() as ReadonlySet<string>,
-  twoWayEdges: new Set<string>() as ReadonlySet<string>, endMarks: [] as readonly EndMark[],
-  hoverCall: (_hit: CallHit | MarkHit | null) => {}, clickCall: (_call: Call) => {},
+  twoWayEdges: new Set<string>() as ReadonlySet<string>, bursts: { current: [] as Burst[] },
+  hoverCall: (_hit: CallHit | BurstHit | null) => {}, clickCall: (_call: Call) => {},
 }))
 vi.mock('./GraphCanvas', async () => {
   const { useContext } = await import('react')
@@ -45,14 +46,14 @@ vi.mock('./GraphCanvas', async () => {
     nodes: typeof drawn.nodes; edges: typeof drawn.edges
     glows: readonly Glow[]; comets: typeof drawn.comets; clock: typeof drawn.clock; dimmedNodes: ReadonlySet<string>; dimmedEdges: ReadonlySet<string>
     waitingCalls: readonly Call[]; busyNodes: ReadonlySet<string>; onHoverCall: typeof drawn.hoverCall; onClickCall: typeof drawn.clickCall
-    twoWayEdges: ReadonlySet<string>; endMarks: typeof drawn.endMarks
+    twoWayEdges: ReadonlySet<string>; bursts: typeof drawn.bursts
   }) => {
     drawn.strokes = props.edgeStrokes; drawn.hover = props.onHoverNode; drawn.hoverEdge = props.onHoverEdge; drawn.hoveredEdgeId = props.hoveredEdgeId
     drawn.select = props.onSelectNode; drawn.lasso = props.onLassoSelect; drawn.selected = props.selectedNodeIds; drawn.ring = props.ring; drawn.glows = props.glows; drawn.comets = props.comets; drawn.clock = props.clock; drawn.fill = useContext(FillContext)!
     drawn.nodes = props.nodes; drawn.edges = props.edges
     drawn.dimmedNodes = props.dimmedNodes; drawn.dimmedEdges = props.dimmedEdges
     drawn.waitingCalls = props.waitingCalls; drawn.busyNodes = props.busyNodes; drawn.hoverCall = props.onHoverCall; drawn.clickCall = props.onClickCall
-    drawn.twoWayEdges = props.twoWayEdges; drawn.endMarks = props.endMarks
+    drawn.twoWayEdges = props.twoWayEdges; drawn.bursts = props.bursts
     return null
   } }
 })
@@ -63,6 +64,13 @@ vi.mock('../graph/simulation', async importOriginal => {
   }
   return { ...actual, Simulation }
 })
+
+/** Real time fixed at 0 for this test, moved through the spy it returns. */
+function clockAt0() {
+  const real = vi.spyOn(performance, 'now').mockReturnValue(0)
+  onTestFinished(() => { real.mockRestore() })
+  return real
+}
 
 // Every root a test mounts, unmounted after it: a view left alive re-renders and rewrites `drawn`.
 const roots: Root[] = []
@@ -356,8 +364,7 @@ describe('calls', () => {
   })
 
   it('lets the comets a seek sends while paused land, then holds the layer', async () => {
-    const real = vi.spyOn(performance, 'now').mockReturnValue(0)
-    onTestFinished(() => { real.mockRestore() })
+    const real = clockAt0()
     const render = await view()
     await render(0.5)
     real.mockReturnValue(10_000)
@@ -393,9 +400,9 @@ describe('calls', () => {
     const g = graph()
     return { ...g, nodes: g.nodes.map(n => (n.id === id ? { ...n, span } : n)) }
   }
-  const marked = () => drawn.endMarks.map(m => [m.call.attempt, m.outcome, m.end])
+  const burst = () => drawn.bursts.current.map(({ mishap: m }) => [m.call.attempt, m.outcome, m.end])
 
-  it('sends a call toward a callee whose span has not begun down its drawn edge, never waits, and marks it unreceived there', async () => {
+  it('sends a call toward a callee whose span has not begun down its drawn edge, never waits, and ripples there as it lands', async () => {
     const g = spanned('n1', { from: 2.8 })
     const render = await view()
     await render(0.5, g)
@@ -406,36 +413,72 @@ describe('calls', () => {
     expect(drawn.waitingCalls).toEqual([])
     expect(drawn.busyNodes).toEqual(new Set())
     expect(drawn.twoWayEdges).toEqual(new Set())
-    expect(marked()).toEqual([[1, 'unreceived', 'callee'], [2, 'unreceived', 'callee']])
+    expect(burst()).toEqual([[1, 'unreceived', 'callee'], [2, 'unreceived', 'callee']])
+    const landing = drawn.comets.current.filter(c => c.edgeId === 'd').map(c => c.at + COMET_MS)
+    expect(drawn.bursts.current.map(b => b.at)).toEqual(landing)
   })
 
-  it('marks a result returning to a caller whose span has ended unreceived at the caller', async () => {
+  it('ripples a result returning to a caller whose span has ended at the caller', async () => {
     const render = await view()
-    await render(2.6, spanned('n0', { from: 0, until: 2.2 }))
-    expect(marked()).toEqual([[1, 'failed', 'callee'], [2, 'unreceived', 'caller']])
+    const g = spanned('n0', { from: 0, until: 2.2 })
+    await render(2.4, g)
+    await render(2.6, g)
+    expect(burst()).toEqual([[2, 'unreceived', 'caller']])
   })
 
-  it('redraws the marks of a changed span without rebuilding the simulation', async () => {
-    const render = await view()
-    await render(1.7)
-    const built = drawn.simulations.length
-    expect(marked()).toEqual([[1, 'failed', 'callee']])
-    await render(1.7, spanned('n1', { from: 2.8 }))
-    expect(marked()).toEqual([[1, 'unreceived', 'callee'], [2, 'unreceived', 'callee']])
-    expect(drawn.simulations.length).toBe(built)
-  })
-
-  it('shows a mark from the call\'s end on, and every mark over the whole window', async () => {
+  it('shatters a failure at its callee as the playhead passes its end, at once, and clears at the whole window', async () => {
+    clockAt0()
     const render = await view()
     await render(1.3)
-    expect(marked()).toEqual([])
+    expect(burst()).toEqual([])
     await render(1.4)
-    expect(marked()).toEqual([[1, 'failed', 'callee']])
+    expect(burst()).toEqual([[1, 'failed', 'callee']])
+    expect(drawn.bursts.current[0]!.at).toBe(drawn.clock!.now())
     await render(null as unknown as number)
-    expect(marked()).toEqual([[1, 'failed', 'callee']])
+    expect(burst()).toEqual([])
   })
 
-  it('names a hovered mark\'s outcome in a tooltip, and hands the host its call', async () => {
+  it('clears a burst already showing on a seek', async () => {
+    const render = await view()
+    await render(1.3)
+    await render(1.4)
+    expect(burst()).toEqual([[1, 'failed', 'callee']])
+    await render(1.7)
+    expect(burst()).toEqual([])
+  })
+
+  it('clears the layer at the whole window where no scrubber shows', async () => {
+    const render = await view({ chrome: { scrubber: false } })
+    await render(1.3)
+    await render(1.4)
+    expect(burst()).toEqual([[1, 'failed', 'callee']])
+    expect(drawn.comets.current).not.toEqual([])
+    await render(null as unknown as number)
+    expect([burst(), drawn.comets.current]).toEqual([[], []])
+  })
+
+  it('holds a ripple a seek while paused sends at its first frame, as its comet lands', async () => {
+    const real = clockAt0()
+    const g = spanned('n1', { from: 2.8 })
+    const render = await view()
+    await render(0.5, g)
+    real.mockReturnValue(10_000)
+    await render(1.7, g)
+    real.mockReturnValue(20_000)
+    expect(drawn.bursts.current.map(b => burstAgeOf(b, drawn.clock!.now()))).toEqual([0, 0])
+  })
+
+  it('sends a burst at once under reduced motion, where no comet carries it', async () => {
+    clockAt0()
+    window.matchMedia = () => ({ matches: true }) as MediaQueryList
+    const render = await view()
+    await render(1.3)
+    await render(1.4)
+    expect([burst(), drawn.comets.current]).toEqual([[[1, 'failed', 'callee']], []])
+    expect(drawn.bursts.current[0]!.at).toBe(drawn.clock!.now())
+  })
+
+  it('names a hovered burst\'s outcome in a tooltip, and hands the host its call', async () => {
     const onCallHover = vi.fn()
     const el = document.body.appendChild(document.createElement('div'))
     const root = newRoot(el)
@@ -443,7 +486,7 @@ describe('calls', () => {
     const tooltip = () => el.querySelector('[role="tooltip"]')?.textContent
     await act(async () => drawn.hoverCall({ call: tries[0]!, x: 10, y: 20, outcome: 'failed' }))
     expect(tooltip()).toBe('Failed')
-    // It follows the mark as the layout moves it.
+    // It follows the burst as the layout moves it.
     await act(async () => drawn.hoverCall({ call: tries[0]!, x: 30, y: 40, outcome: 'failed' }))
     expect(el.querySelector<HTMLElement>('[role="tooltip"]')!.style.left).toBe('30px')
     expect(onCallHover.mock.calls).toEqual([[tries[0]]])
@@ -561,7 +604,7 @@ describe('the scrubber', () => {
   })
 
   it('runs the replay layer while it plays, keeping what is in flight, holds it on a pause, and resumes it from there', async () => {
-    const real = vi.spyOn(performance, 'now').mockReturnValue(0)
+    const real = clockAt0()
     const view = await mount({ defaultPlayhead: 0, playbackSpeed: 0.5 }, busy)
     const toggle = () => act(async () => view.el.querySelector<HTMLButtonElement>('.gv-scrubber-btn')!.click())
     real.mockReturnValue(2000)
@@ -581,6 +624,19 @@ describe('the scrubber', () => {
     await toggle()
     real.mockReturnValue(3000 + COMET_MS * 3 / 4)
     expect(progressOf(flying, drawn.clock!.now())).toBe(0.75)
+  })
+
+  it('freezes a burst partway through its fade on a pause', async () => {
+    const real = clockAt0()
+    const view = await mount({ defaultPlayhead: 0, playbackSpeed: 0.5 }, busy)
+    const toggle = () => act(async () => view.el.querySelector<HTMLButtonElement>('.gv-scrubber-btn')!.click())
+    await toggle()
+    const shatter: Burst = { mishap: { call: busy.calls![0]!, outcome: 'failed', end: 'callee', at: 0 }, at: drawn.clock!.now() }
+    drawn.bursts.current = [shatter]
+    real.mockReturnValue(BURST_MS / 2)
+    await toggle()
+    real.mockReturnValue(BURST_MS * 2)
+    expect([burstAgeOf(shatter, drawn.clock!.now()), drawn.bursts.current]).toEqual([0.5, [shatter]])
   })
 
   it('stops playing when the scrubber goes away', async () => {
@@ -614,7 +670,7 @@ describe('the scrubber', () => {
   })
 
   it('lets the comets crossing at the window\'s end land, then holds the layer', async () => {
-    const real = vi.spyOn(performance, 'now').mockReturnValue(0)
+    const real = clockAt0()
     await playAt({ playbackSpeed: 5 })
     expect(drawn.clock!.running).toBe(true)
     real.mockReturnValue(COMET_MS)

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { endMarksOf, landingOf, marksAt } from './outcomes'
+import { BURST_MS, burstAgeOf, burstsOf, landingOf, liveBursts, mishapsOf } from './outcomes'
+import { COMET_MS } from './comets'
 import type { Call } from './model'
 
 const call: Call = { id: 'c', edgeId: 'e', calledAt: 2, startedAt: 3, endedAt: 5 }
@@ -24,32 +25,45 @@ describe('landingOf', () => {
   })
 })
 
-describe('endMarksOf', () => {
-  const marks = (c: Call, landing: 'caller' | 'callee' | null) => endMarksOf(c, landing).map(m => [m.outcome, m.end, m.from])
+describe('mishapsOf', () => {
+  const mishaps = (c: Call, landing: 'caller' | 'callee' | null) => mishapsOf(c, landing).map(m => [m.outcome, m.end, m.at])
 
-  it('marks a call landing on nothing at its callee once, unreceived there from calledAt, whatever the host gave', () => {
-    expect(marks(call, 'callee')).toEqual([['unreceived', 'callee', 2]])
-    expect(marks({ ...call, outcome: 'failed' }, 'callee')).toEqual([['unreceived', 'callee', 2]])
-    expect(marks({ ...call, outcome: 'unreceived' }, 'callee')).toEqual([['unreceived', 'callee', 2]])
+  it('has a call landing on nothing at its callee go unreceived there once, at calledAt, whatever the host gave', () => {
+    expect(mishaps(call, 'callee')).toEqual([['unreceived', 'callee', 2]])
+    expect(mishaps({ ...call, outcome: 'failed' }, 'callee')).toEqual([['unreceived', 'callee', 2]])
+    expect(mishaps({ ...call, outcome: 'unreceived' }, 'callee')).toEqual([['unreceived', 'callee', 2]])
   })
-  it('marks a result landing on nothing at its caller unreceived there, beside the host\'s outcome at the callee', () => {
-    expect(marks(call, 'caller')).toEqual([['unreceived', 'caller', 5]])
-    expect(marks({ ...call, outcome: 'timedOut' }, 'caller')).toEqual([['timedOut', 'callee', 5], ['unreceived', 'caller', 5]])
+  it('has a result landing on nothing at its caller go unreceived there, beside the host\'s outcome at the callee', () => {
+    expect(mishaps(call, 'caller')).toEqual([['unreceived', 'caller', 5]])
+    expect(mishaps({ ...call, outcome: 'timedOut' }, 'caller')).toEqual([['timedOut', 'callee', 5], ['unreceived', 'caller', 5]])
   })
-  it('marks the host\'s outcome at the callee from the call\'s end: endedAt, else startedAt, else calledAt', () => {
-    expect(marks({ ...call, outcome: 'failed' }, null)).toEqual([['failed', 'callee', 5]])
-    expect(marks({ ...call, endedAt: undefined, outcome: 'cancelled' }, null)).toEqual([['cancelled', 'callee', 3]])
-    expect(marks({ id: 'c', edgeId: 'e', calledAt: 2, outcome: 'timedOut' }, null)).toEqual([['timedOut', 'callee', 2]])
+  it('puts the host\'s outcome at the callee at the call\'s end: endedAt, else startedAt, else calledAt', () => {
+    expect(mishaps({ ...call, outcome: 'failed' }, null)).toEqual([['failed', 'callee', 5]])
+    expect(mishaps({ ...call, endedAt: undefined, outcome: 'cancelled' }, null)).toEqual([['cancelled', 'callee', 3]])
+    expect(mishaps({ id: 'c', edgeId: 'e', calledAt: 2, outcome: 'timedOut' }, null)).toEqual([['timedOut', 'callee', 2]])
   })
-  it('marks nothing for a call that returned', () => {
-    expect(endMarksOf(call, null)).toEqual([])
+  it('has none for a call that returned', () => {
+    expect(mishapsOf(call, null)).toEqual([])
   })
 })
 
-describe('marksAt', () => {
-  it('shows a mark from its time on, and every mark over the whole window', () => {
-    const [mark] = endMarksOf({ ...call, outcome: 'failed' }, null)
-    expect([4.9, 5, 9].map(t => marksAt([mark!], t).length)).toEqual([0, 1, 1])
-    expect(marksAt([mark!], null)).toEqual([mark])
+describe('bursts', () => {
+  const [unreceived] = mishapsOf(call, 'callee')
+  const [failed, lost] = mishapsOf({ ...call, outcome: 'failed' }, 'caller')
+  const comet = (direction: 'forward' | 'reverse', at: number) => ({ edgeId: 'e', direction, at, intensity: 1, call: { ...call } })
+
+  it('start as the comet carrying their call to their end lands, else at once', () => {
+    expect(burstsOf([unreceived!], [comet('forward', 100)], 100)).toEqual([{ mishap: unreceived, at: 100 + COMET_MS }])
+    expect(burstsOf([lost!], [comet('reverse', 100)], 150)).toEqual([{ mishap: lost, at: 100 + COMET_MS }])
+    // The result leaving the callee carries nothing to it; a comet already landed carries nothing.
+    expect(burstsOf([failed!], [comet('reverse', 100)], 100)).toEqual([{ mishap: failed, at: 100 }])
+    expect(burstsOf([unreceived!], [comet('forward', 0)], COMET_MS)).toEqual([{ mishap: unreceived, at: COMET_MS }])
+  })
+
+  it('show from their start until their fade ends, and are gone after', () => {
+    const burst = { mishap: failed!, at: 100 }
+    expect([99, 100, 100 + BURST_MS / 2, 100 + BURST_MS].map(t => burstAgeOf(burst, t))).toEqual([null, 0, 0.5, null])
+    expect(liveBursts([burst], 99 + BURST_MS)).toEqual([burst])
+    expect(liveBursts([burst], 100 + BURST_MS)).toEqual([])
   })
 })

@@ -6,9 +6,9 @@ import './GraphView.css'
 import { bucketsPassed, crossing, departures, inFlight, settledAt } from '../graph/comets'
 import type { Comet } from '../graph/comets'
 import { edgeOffsetsOf } from './graph-view/edgeOffsets'
-import { busyAt, callKey, crossings, playableCalls, twoWayEdges, waitingAt } from '../graph/calls'
-import { endMarksOf, landingOf, marksAt } from '../graph/outcomes'
-import type { EndMark } from '../graph/outcomes'
+import { busyAt, callKey, crossings, passed, playableCalls, twoWayEdges, waitingAt } from '../graph/calls'
+import { burstsOf, landingOf, mishapsOf } from '../graph/outcomes'
+import type { Burst } from '../graph/outcomes'
 import { nodesById, isContainment, peakOf, seriesOf, unitWeight, windowOf, withContainmentEdges } from '../graph/model'
 import { quietUntil } from '../graph/quiet'
 import type { Call, CallOutcome, Graph, GraphEdge, GraphNode } from '../graph/model'
@@ -50,7 +50,7 @@ import { worldToScreen } from '../graph/viewport'
 import type { Viewport } from '../graph/viewport'
 import { zoomAt } from '../graph/viewport'
 import { GraphCanvas } from './GraphCanvas'
-import type { CallHit, EdgeHover, MarkHit } from './GraphCanvas'
+import type { BurstHit, CallHit, EdgeHover } from './GraphCanvas'
 import { CanvasErrorBoundary } from './CanvasErrorBoundary'
 import { StringsContext, stringsOf, useStrings } from './graph-view/strings'
 import type { GraphViewStrings } from './graph-view/strings'
@@ -334,9 +334,9 @@ export interface GraphViewProps {
   onHover?: (node: GraphNode | null) => void
   /** The edge under the pointer while no node is, or null: the host's edge, the one a graduated edge stands for, or a derived containment edge. */
   onEdgeHover?: (edge: GraphEdge | null) => void
-  /** The call whose comet, crossing or waiting, or mark is under the pointer while no node is, or null: the host's record. Null fires at once, without the grace node and edge hover have. */
+  /** The call whose comet, crossing or waiting, or its shatter or ripple is under the pointer while no node is, or null: the host's record. Null fires at once, without the grace node and edge hover have. */
   onCallHover?: (call: Call | null) => void
-  /** A click on a call's comet, crossing or waiting, or mark: the host's record. */
+  /** A click on a call's comet, crossing or waiting, or its shatter or ripple: the host's record. */
   onCallClick?: (call: Call) => void
   /** The theme the pane resolved to draw in — the choice, or the host's for `system`. */
   onThemeResolved?: (theme: Theme) => void
@@ -346,7 +346,6 @@ export interface GraphViewProps {
 
 const NO_IDS: ReadonlySet<string> = new Set()
 const NO_CALLS: readonly Call[] = []
-const NO_MARKS: readonly EndMark[] = []
 const OUTCOME_STRINGS = { failed: 'callFailed', timedOut: 'callTimedOut', cancelled: 'callCancelled', unreceived: 'callUnreceived' } as const satisfies Record<CallOutcome, keyof GraphViewStrings>
 
 /** The ids of `selection` the graph holds, in order: `selection` itself when it holds them all. */
@@ -724,8 +723,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   const twoWay = React.useMemo(() => twoWayEdges(received), [received])
   const waitingCalls = React.useMemo(() => (playhead === null ? NO_CALLS : waitingAt(received, playhead)), [received, playhead])
   const busyNodes = React.useMemo(() => new Set(playhead === null ? [] : busyAt(received, playhead).map(c => edgeIndex.get(c.edgeId)!.targetId)), [received, playhead, edgeIndex])
-  const marks = React.useMemo(() => shownCalls.flatMap(c => endMarksOf(c, landings.get(c)!)), [shownCalls, landings])
-  const endMarks = React.useMemo(() => (timeWindow ? marksAt(marks, playhead) : NO_MARKS), [marks, timeWindow, playhead])
+  const mishaps = React.useMemo(() => shownCalls.flatMap(c => mishapsOf(c, landings.get(c)!)), [shownCalls, landings])
 
   // The edges the host marks or dims, each through its original.
   const visibleMarked = React.useMemo(() => visibleEdgesIn(markedEdges, visibleEdges, origins), [markedEdges, visibleEdges, origins])
@@ -739,14 +737,15 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   React.useEffect(() => { if (!scrubbing) setPlaying(false) }, [scrubbing])
   const [clock] = React.useState(() => new LayerClock())
   const comets = React.useRef<Comet[]>([])
+  const bursts = React.useRef<Burst[]>([])
   const runLayer = (landing: readonly Comet[]) => clock.runUntil(!scrubbing || playing ? Infinity : settledAt(landing, clock.now()))
   React.useEffect(() => runLayer([]), [clock, scrubbing, playing]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Each bucket start the playhead passes sends a comet down every directed
   // dependency edge active in that bucket and carrying no call; each call
-  // time it passes, a comet down the call's edge, forward or back. Where the
-  // scrubber shows, a move that is not its play is a seek: it clears the
-  // layer first.
+  // time it passes, a comet down the call's edge, forward or back; each
+  // mishap it passes, a burst. Where the scrubber shows, a move that is not
+  // its play is a seek: it clears the layer first, as the whole window does.
   const lastPlayhead = React.useRef<number | null>(null)
   const seeking = React.useRef(true)
   const movePlayhead = (next: number | null, seek: boolean) => {
@@ -758,15 +757,17 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     lastPlayhead.current = playhead
     const seek = scrubbing !== undefined && seeking.current
     seeking.current = true
-    if (!timeWindow || reducedMotion()) return
+    if (!timeWindow) return
     const bucketEdges = visibleEdges.filter(e => !isContainment(e) && !undirected.has(e.id) && !calledEdges.has(origins.get(e.id)!))
     const now = clock.now()
-    const sent = [
+    const sent = reducedMotion() ? [] : [
       ...bucketsPassed(timeWindow, from, playhead).flatMap(b => departures(bucketEdges, timeWindow, peak, b, now)),
       ...crossings(shownCalls, from, playhead, call => landings.get(call) !== 'callee')
         .map(({ call, direction }) => ({ edgeId: call.edgeId, direction, at: now, intensity: 1, call })),
     ]
-    comets.current = inFlight(seek ? [] : comets.current, sent, now)
+    const clear = seek || playhead === null
+    comets.current = inFlight(clear ? [] : comets.current, sent, now)
+    bursts.current = [...(clear ? [] : bursts.current), ...burstsOf(passed(mishaps, m => m.at, from, playhead), comets.current, now)]
     runLayer(comets.current)
   }, [playhead]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -950,11 +951,11 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   const onCallClickRef = useLatest(onCallClick)
   const onCallHoverRef = useLatest(onCallHover)
   const hoveredCall = React.useRef<string | null>(null)
-  const [hoveredMark, setHoveredMark] = React.useState<MarkHit | null>(null)
-  const handleHoverCall = React.useCallback((hit: CallHit | MarkHit | null) => {
+  const [hoveredBurst, setHoveredBurst] = React.useState<BurstHit | null>(null)
+  const handleHoverCall = React.useCallback((hit: CallHit | BurstHit | null) => {
     const call = hit?.call ?? null
     const key = call && callKey(call)
-    setHoveredMark(hit && 'outcome' in hit ? hit : null)
+    setHoveredBurst(hit && 'outcome' in hit ? hit : null)
     if (key === hoveredCall.current) return
     hoveredCall.current = key
     onCallHoverRef.current?.(call)
@@ -1302,8 +1303,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
             waitingCalls={waitingCalls}
             twoWayEdges={twoWay}
             busyNodes={busyNodes}
-            endMarks={endMarks}
-            allEndMarks={marks}
+            bursts={bursts}
             onHoverCall={handleHoverCall}
             onClickCall={handleClickCall}
           />
@@ -1330,9 +1330,9 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
           {focusedNode && [focusedNode.name, styleLabelOf(focusedNode), ...contextOf(focusedNode)].map((part, i) => <span key={i}>{i > 0 && ', '}{part}</span>)}
         </div>
         {nodeCount === 0 && (simRef.current?.nodes.length ?? 0) > 0 && <p className="gv-graph-empty">{s.paneEmpty}</p>}
-        {hoveredMark && (
-          <div className="gv-graph-hover-tooltip gv-graph-mark-tooltip" role="tooltip" style={{ left: hoveredMark.x, top: hoveredMark.y }}>
-            <span className="gv-tooltip-name">{s[OUTCOME_STRINGS[hoveredMark.outcome]]}</span>
+        {hoveredBurst && (
+          <div className="gv-graph-hover-tooltip gv-graph-burst-tooltip" role="tooltip" style={{ left: hoveredBurst.x, top: hoveredBurst.y }}>
+            <span className="gv-tooltip-name">{s[OUTCOME_STRINGS[hoveredBurst.outcome]]}</span>
           </div>
         )}
         {shownEdge && shownOrigin && (

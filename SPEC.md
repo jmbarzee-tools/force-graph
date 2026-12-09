@@ -435,10 +435,12 @@ nothing (Outcomes, below). An invalid span is
   runs it on until every comet crossing has landed, then holds. A comet
   crosses in 0.8 s of it and leaves its edge an afterglow that fades over
   0.6 s once it lands; a waiting comet and a busy ring pulse on it. While
-  the clock holds, every piece stays where it is, an afterglow partway
-  through its fade, and hover and click reach each. A seek, any move of the
-  playhead but play's, starting play over from the whole window or the end
-  among them, first clears every comet and afterglow.
+  the clock holds, every piece stays where it is, an afterglow or a
+  shatter partway through its fade, and hover and click reach each. A
+  seek, any move of the playhead but play's, starting play over from the
+  whole window or the end among them, first clears every comet, afterglow,
+  shatter and ripple. A move to `null`, the whole window, clears the
+  layer, scrubber or not.
 - **Two-way edges.** An edge has traffic both ways when any of its calls
   has an `endedAt`. On such an edge a forward comet and a waiting call run
   3 px to the right of the edge's direction and a reverse comet 3 px to its
@@ -451,26 +453,35 @@ nothing (Outcomes, below). An invalid span is
   its own direction. An edge with any call sends comets for its calls
   alone, never for its `series`; a graduated edge whose origin has calls
   sends neither.
-- **Outcomes.** A mark draws in its edge's stroke colour on a chip of the
-  badge tokens, each outcome its own shape: `failed` a cross, `timedOut` an
-  hourglass, `cancelled` a bar, `unreceived` a slashed circle. A call's
-  `outcome` marks its callee's rim from its end on: `endedAt`, else
-  `startedAt`, else `calledAt`. A call lands on nothing at its callee when
-  the callee is absent at `calledAt`: it draws one mark, `unreceived` at
-  the callee from `calledAt`, whatever the host gave, and never waits,
+- **Outcomes.** A call that ends badly bursts where it went wrong, then
+  fades over 2 s of the layer's clock and leaves nothing. A call's
+  `failed`, `timedOut` or `cancelled` shatters at its callee as the
+  playhead passes its end: `endedAt`, else `startedAt`, else `calledAt`. A
+  call lands on nothing at its callee when the callee is absent at `calledAt`: it
+  ripples there at `calledAt`, whatever the host gave, and never waits,
   keeps the callee busy, or sends a result back. Its result lands on
   nothing at its caller when the caller, present at `calledAt`, is absent
-  at `endedAt`: the host's `outcome`, if any, marks the callee as above,
-  and `unreceived` marks the caller from `endedAt`. A mark shows once the
-  comet carrying its call there arrives; at `null`, the whole window, every
-  mark shows. Marks at one end of one edge
-  fan out along the rim's tangent, a chip's width apart and centred on the
-  edge's line, in the order their calls end, then by attempt; hover and click
-  reach each.
-- **Pointer.** A waiting call's comet and a mark are hit before the nodes,
+  at `endedAt`: the host's `outcome`, if any, shatters at the callee as
+  above, and it ripples at the caller at `endedAt`. Each sits where its
+  edge meets the node's rim, or where the bodies meet on the line between
+  the centres, drawn over the node, and starts as the comet carrying its
+  call there lands, or at once where none does. Bursts at one end of one
+  edge that start together fan out along the rim's tangent, a burst's
+  width apart and centred on the edge's line, in the order their calls
+  end, then by attempt, so hover and click reach each. A shatter
+  draws in `--gv-diagnostic-error`: a flash, and shards ringing the
+  outcome's glyph that fly out, turning, as it fades. A ripple draws in
+  `--gv-diagnostic-warning`: a flash, and three rings spreading from the
+  glyph. The glyph tells the outcomes apart: `failed` a cross, `timedOut`
+  an hourglass, `cancelled` a bar, `unreceived` a slashed circle. Its
+  first frame is the most legible, the flash whole and the shards just
+  breaking, so one the layer holds as its comet lands reads at once. A
+  seek clears them and sends those of the last two times it passes; at
+  `null`, the whole window, none shows.
+- **Pointer.** A waiting call's comet and a shatter or ripple are hit before the nodes,
   so they stay reachable at any zoom; a crossing comet after the nodes; all
   before any edge. Hover and click hand the host the call's record, and
-  hovering a mark names its outcome in a tooltip that follows it.
+  hovering a shatter or ripple names its outcome in a tooltip that follows it.
   Hover is tested again on each drawn frame, so it ends when its comet
   lands, its call ends, or a seek or filter takes it away.
 - **Skipping.** A stretch is quiet while nothing the filter shows is in
@@ -484,7 +495,9 @@ nothing (Outcomes, below). An invalid span is
   shows a fast-forward glyph and "Skipping a quiet stretch" in a polite
   live region, and its time keeps moving.
 - **Reduced motion.** No comet crosses, so no afterglow shows; a waiting
-  call and a busy ring sit still.
+  call and a busy ring sit still. A shatter is a still flash and its
+  glyph, a ripple a still flash, ring and glyph, each fading by opacity
+  alone.
   Skipping still runs: it paces time and moves nothing.
 
 ## Linked views

@@ -4,6 +4,7 @@
 // playback's pace, so comets that leave together arrive together, and a
 // faster playback sends them more often rather than faster.
 
+import { callKey } from './calls'
 import type { Call, GraphEdge, TimeWindow } from './model'
 import { seriesOf } from './model'
 
@@ -74,6 +75,12 @@ export function inFlight(comets: readonly Comet[], sent: readonly Comet[], now: 
   })
 }
 
+/** The comets crossing at `now` that carry `call` in `direction`. */
+export function carrying(comets: readonly Comet[], call: Call, direction: Direction, now: number): Comet[] {
+  const key = callKey(call)
+  return comets.filter(c => c.call && c.direction === direction && crossing(c, now) && callKey(c.call) === key)
+}
+
 /** How far along its edge a comet is at `now`, in `[0, 1]`. */
 export function progressOf(comet: Comet, now: number): number {
   return Math.min(1, Math.max(0, (now - comet.at) / COMET_MS))
@@ -89,8 +96,8 @@ export function settledAt(comets: readonly Comet[], now: number): number {
   return Math.max(now, ...comets.map(c => c.at + COMET_MS))
 }
 
-/** One frame of the layer, from the last frame's time `from` to `now`: the comets still on it, and whether anything on it moved, a pulse among them. Nothing moves while the clock stands. */
-export function layerStep(comets: Comet[], from: number, now: number, pulsing: boolean): { comets: Comet[]; moved: boolean } {
+/** One frame of the layer, from the last frame's time `from` to `now`: the comets still on it, and whether anything on it moved, a comet or, where `animating`, a pulse or a burst. Nothing moves while the clock stands. */
+export function layerStep(comets: Comet[], from: number, now: number, animating: boolean): { comets: Comet[]; moved: boolean } {
   if (now === from) return { comets, moved: false }
-  return { comets: inFlight(comets, [], now), moved: comets.length > 0 || pulsing }
+  return { comets: inFlight(comets, [], now), moved: comets.length > 0 || animating }
 }
