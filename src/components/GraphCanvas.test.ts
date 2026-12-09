@@ -52,20 +52,22 @@ describe('edgeAt', () => {
   })
 })
 
-interface Paint { op: 'fill' | 'stroke'; x?: number; y?: number; radius?: number; color: unknown; width: number; dash: number[]; alpha: number }
+interface Paint { op: 'fill' | 'stroke'; x?: number; y?: number; radius?: number; line?: [number, number, number, number]; color: unknown; width: number; dash: number[]; alpha: number }
 
 /** A context that records each fill and stroke, with its arc (none for a path) and the state it was drawn in; every other call does nothing. */
 function recordingCtx() {
   const paints: Paint[] = []
   const texts: { text: string; color: unknown }[] = []
-  let arc: { x: number; y: number; radius: number } | undefined, dash: number[] = []
+  let arc: { x: number; y: number; radius: number } | undefined, from: [number, number] | undefined, line: [number, number, number, number] | undefined, dash: number[] = []
   const state: Record<string | symbol, unknown> = { lineWidth: 1, globalAlpha: 1 }
   const paint = (op: Paint['op']) => () => {
-    paints.push({ op, ...arc, color: state[op === 'fill' ? 'fillStyle' : 'strokeStyle'], width: state.lineWidth as number, dash, alpha: state.globalAlpha as number })
+    paints.push({ op, ...arc, ...(line && { line }), color: state[op === 'fill' ? 'fillStyle' : 'strokeStyle'], width: state.lineWidth as number, dash, alpha: state.globalAlpha as number })
   }
   const calls: Record<string, unknown> = {
     setLineDash: (d: number[]) => { dash = d },
-    beginPath: () => { arc = undefined },
+    beginPath: () => { arc = undefined; line = undefined },
+    moveTo: (x: number, y: number) => { from = [x, y] },
+    lineTo: (x: number, y: number) => { line = [...from!, x, y] },
     arc: (x: number, y: number, radius: number) => { arc = { x, y, radius } },
     fill: paint('fill'),
     stroke: paint('stroke'),
@@ -147,7 +149,7 @@ describe('GraphCanvas', () => {
       selectedNodeIds: new Set(), focusedNodeId: null, highlightedNodes: null, highlightedEdges: null, hoveredNodeId: null,
       hoveredEdgeId: null, flashNode: null, searchMatchIds: null, running: false, edgeStrokes: new Map(), edgeOffsets: new Map(), edgeLabels: new Map(),
       undirectedEdges: new Set(), activeSection: null, glows: [], markedEdges: new Set(), dimmedNodes: new Set(), dimmedEdges: new Set(), comets: { current: [] },
-      waitingCalls: [], busyNodes: new Set(), ...props,
+      waitingCalls: [], twoWayEdges: new Set(), busyNodes: new Set(), ...props,
     } as unknown as React.ComponentProps<typeof GraphCanvas>
     const el = document.body.appendChild(document.createElement('div'))
     const root = createRoot(el)
@@ -219,13 +221,36 @@ describe('GraphCanvas', () => {
     const edges = [{ id: 'e', sourceId: 'a', targetId: 'b' }]
     const call = { id: 'c', edgeId: 'e', calledAt: 0 }
     const heads = (props: Partial<React.ComponentProps<typeof GraphCanvas>>) =>
-      paintFrame({ nodes, edges, ...props }).paints.filter(p => p.op === 'fill' && p.y === 200 && p.x! > 200 && p.x! < 300)
+      paintFrame({ nodes, edges, ...props }).paints.filter(p => (p.op === 'fill' || p.radius !== undefined) && p.y === 200 && p.x! > 200 && p.x! < 300)
 
     it('crosses from the caller, and its result back from the callee', () => {
       vi.spyOn(performance, 'now').mockReturnValue(1000)
       const leaving = (direction: 'forward' | 'reverse') => heads({ comets: { current: [{ edgeId: 'e', direction, at: 1000, intensity: 1, call }] } })[0]!.x!
       expect(leaving('forward')).toBeLessThan(250)
       expect(leaving('reverse')).toBeGreaterThan(250)
+    })
+
+    it('runs a forward comet to the right of a two-way edge, a reverse one to its left with a hollow head, and one-way on the line', () => {
+      vi.spyOn(performance, 'now').mockReturnValue(1000)
+      const at = (direction: 'forward' | 'reverse', twoWay: boolean) => {
+        const { paints } = paintFrame({ nodes, edges, twoWayEdges: new Set(twoWay ? ['e'] : []), comets: { current: [{ edgeId: 'e', direction, at: 1000, intensity: 1, call }] } })
+        const head = (op: string) => paints.find(p => p.op === op && p.radius === 6 && p.x! > 200 && p.x! < 300)
+        return { y: (head('fill') ?? head('stroke'))!.y, hollow: head('stroke') !== undefined && head('fill') === undefined }
+      }
+      expect(at('forward', true)).toEqual({ y: 203, hollow: false })
+      expect(at('reverse', true)).toEqual({ y: 197, hollow: true })
+      expect(at('forward', false).y).toBe(200)
+      expect(at('reverse', false).y).toBe(200)
+    })
+
+    it('starts a reverse comet\'s tail behind its ring, so the head reads hollow', () => {
+      vi.spyOn(performance, 'now').mockReturnValue(1000)
+      const { paints } = paintFrame({ nodes, edges, twoWayEdges: new Set(['e']), comets: { current: [{ edgeId: 'e', direction: 'reverse', at: 600, intensity: 1, call }] } })
+      const ring = paints.find(p => p.op === 'stroke' && p.radius === 6 && p.x! > 200 && p.x! < 300)!
+      const tail = paints.filter(p => p.line && p.line[1] === 197)
+      expect(tail.length).toBeGreaterThan(0)
+      // Each tail stroke, with its round caps, lies behind the ring: right of its trailing edge, as the comet moves left.
+      for (const { line, width } of tail) expect(Math.min(line![0], line![2]) - width / 2).toBeGreaterThanOrEqual(ring.x! + ring.radius!)
     })
 
     it('waits against the callee\'s rim once its comet lands, still under reduced motion', () => {
@@ -255,7 +280,7 @@ describe('GraphCanvas', () => {
         selectedNodeIds: new Set(), focusedNodeId: null, highlightedNodes: null, highlightedEdges: null, hoveredNodeId: null,
         hoveredEdgeId: null, flashNode: null, searchMatchIds: null, running: false, edgeStrokes: new Map(), edgeOffsets: new Map(), edgeLabels: new Map(),
         undirectedEdges: new Set(), activeSection: null, glows: [], markedEdges: new Set(), dimmedNodes: new Set(), dimmedEdges: new Set(), comets: { current: [] },
-        waitingCalls, busyNodes: new Set(), onHoverNode: () => {}, onHoverEdge: () => {}, onHoverCall,
+        waitingCalls, twoWayEdges: new Set(), busyNodes: new Set(), onHoverNode: () => {}, onHoverEdge: () => {}, onHoverCall,
       }) as unknown as React.ComponentProps<typeof GraphCanvas>
       const el = document.body.appendChild(document.createElement('div'))
       const root = createRoot(el)

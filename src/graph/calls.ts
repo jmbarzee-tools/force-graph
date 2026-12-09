@@ -30,6 +30,11 @@ export function playableCalls(graph: Pick<Graph, 'edges' | 'calls'>): Call[] {
   return graph.calls.filter(c => edges.has(c.edgeId) && callTimesValid(c))
 }
 
+/** The edges with traffic both ways: those any of whose calls has an `endedAt`. */
+export function twoWayEdges(calls: readonly Call[]): Set<string> {
+  return new Set(calls.filter(c => c.endedAt !== undefined).map(c => c.edgeId))
+}
+
 const timeOf = (c: Crossing): number => (c.direction === 'forward' ? c.call.calledAt : c.call.endedAt!)
 
 /**

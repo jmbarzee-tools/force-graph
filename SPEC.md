@@ -388,7 +388,7 @@ axis.
   `weight`, up to double — a graduated edge keeps the type and weight of the
   edge it stands for. Dependency edges carry an
   8 px arrowhead toward the dependency, at every zoom; containment is
-  undirected. Parallel edges between one pair draw in lanes. A `markedEdges`
+  undirected. Parallel edges between one pair draw in lanes 7 px apart, 14 when any of them has traffic both ways (see Playback). A `markedEdges`
   edge gets a dashed band in the label ink behind its own stroke, so it keeps
   its type's colour and dash. A `label` draws as a chip at the edge's middle,
   from a scale of 0.6, staggered along the line on labelled parallel edges;
@@ -423,6 +423,11 @@ and never hides.
   end gives `endedAt` as the window's `until`. Equal clock values are
   simultaneous. A seek sends the comets of the last two times it passes;
   from the whole window or moving back, only those at the playhead.
+- **Two-way edges.** An edge has traffic both ways when any of its calls
+  has an `endedAt`. On such an edge a forward comet and a waiting call run
+  3 px to the right of the edge's direction and a reverse comet 3 px to its
+  left, measured from the edge's own line, parallel-edge offset included. A
+  reverse comet has a hollow head, a ring, and a tail half as long.
 - **Which edges.** A call's `edgeId` names one of the host's edges; a
   derived containment edge takes no calls. A call plays on its edge while
   the edge is drawn as given at the playhead: not where a filter, a collapse or a span hides an
