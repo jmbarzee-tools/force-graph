@@ -1,0 +1,19 @@
+/* The pane's fonts inherit, so the shell's font is the pane's. */
+#root { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+
+/* The header is scoped by `useScheme`, so it reads the pane's tokens in the pane's theme. */
+.replay-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 20px;
+  padding: 8px 14px;
+  font-size: 13px;
+  color: var(--gv-color-text);
+  background: var(--gv-color-surface);
+  border-bottom: 1px solid var(--gv-color-border);
+}
+.replay-header label { color: var(--gv-color-text-muted); }
+.replay-readout { margin-left: auto; font-variant-numeric: tabular-nums; }
+/* The bar styles a host button but has no pressed look; the chosen speed takes its hover look. */
+.replay-speed [aria-pressed="true"] { color: var(--gv-accent); border-color: var(--gv-accent); }
