@@ -406,20 +406,13 @@ axis.
 
 ## Playback
 
-A node's `span` is the stretch of the playback clock it exists over, `from`
-to `until` both included; with no `until` it never ends. At a playhead outside
-its span a node is absent: not drawn, not hit by hover, click, lasso or search
-result, not focusable, and its edges are not drawn (they do not graduate). At
-`null`, the whole window, every node is present. Absence is a drawing
-decision only: the simulation keeps the node where the filter shows it, so a
-seek never rebuilds or reheats the layout. A node already selected stays
-selected while absent, and returns drawn; keyboard focus on one moves to its
-nearest drawn container, and a hover on one ends. A focus request for an
-absent node reports `shown: false`: it neither selects nor frames, and does
-not wait for the span. Search, the colour panel and the controls read the
-nodes the filter shows, so their counts do not change on a seek. A pane empty
-only at the playhead says "Nothing exists at this time." An invalid span is `node-span-invalid`
-and never hides.
+The playhead never hides or restyles a node or an edge: the graph shows as
+the filter says, and playback draws over it. A seek never rebuilds or
+reheats the layout. A node's `span` is the stretch of the playback clock it
+exists over, `from` to `until` both included; with no `until` it never ends.
+It decides only where a call lands on nothing (Outcomes, below); a node is
+absent at a clock value outside its span. An invalid span is
+`node-span-invalid`, and the node exists at every clock value.
 
 - **Calls.** Calls play on the graph's `window`; with none, nothing plays.
   A call's comet leaves the caller as the playhead passes `calledAt`, and a
@@ -440,9 +433,8 @@ and never hides.
   reverse comet has a hollow head, a ring, and a tail half as long.
 - **Which edges.** A call's `edgeId` names one of the host's edges; a
   derived containment edge takes no calls. A call plays on its edge while
-  the edge is drawn as given at the playhead: not where a filter, a collapse or a span hides an
-  end, unless that end is absent where the call lands on nothing (below)
-  and the other is shown. It runs on containment and undirected edges too, since a call has
+  the edge is drawn as given: not where a filter or a collapse hides an
+  end. It runs on containment and undirected edges too, since a call has
   its own direction. An edge with any call sends comets for its calls
   alone, never for its `series`; a graduated edge whose origin has calls
   sends neither.
@@ -456,11 +448,9 @@ and never hides.
   keeps the callee busy, or sends a result back. Its result lands on
   nothing at its caller when the caller, present at `calledAt`, is absent
   at `endedAt`: the host's `outcome`, if any, marks the callee as above,
-  and `unreceived` marks the caller from `endedAt`. Where a call lands on
-  nothing its edge is hidden, but its comet runs the edge's path to the
-  absent end's simulated place, and the edge keeps the host's dimming and
-  marking. A mark shows once the comet carrying its call there arrives; at
-  `null`, the whole window, every mark shows. Marks at one end of one edge
+  and `unreceived` marks the caller from `endedAt`. A mark shows once the
+  comet carrying its call there arrives; at `null`, the whole window, every
+  mark shows. Marks at one end of one edge
   fan out along the rim's tangent, a chip's width apart and centred on the
   edge's line, in the order their calls end, then by attempt; hover and click
   reach each.
@@ -473,7 +463,7 @@ and never hides.
 - **Skipping.** A stretch is quiet while nothing the filter shows is in
   flight: no comet still crossing, no call waiting, no callee busy. It
   lasts until the next event: a call time, the start of a bucket any series
-  counts in, or a span's `from` or `until`; with none, the window's end.
+  counts in; with none, the window's end.
   During play only, a quiet stretch longer than a second at the clock's
   speed passes in about half a second of real time, whatever its length,
   and play is back at the clock's speed a quarter-second (at that speed)

@@ -60,8 +60,6 @@ export interface GraphViewStrings {
   counts: (nodes: number, edges: number) => string
   /** The canvas's line when the filter hides every node. */
   paneEmpty: string
-  /** The canvas's line when the filter shows nodes but none exists at the playhead. */
-  paneEmptyAtPlayhead: string
   /** A `failed` call mark's tooltip. */
   callFailed: string
   /** A `timedOut` call mark's tooltip. */
@@ -363,7 +361,6 @@ export const DEFAULT_STRINGS: GraphViewStrings = {
   paneLabel: counts => `Graph, ${counts}`,
   counts: (nodes, edges) => `${plural(nodes, 'node')}, ${plural(edges, 'edge')}`,
   paneEmpty: 'No nodes match the filter.',
-  paneEmptyAtPlayhead: 'Nothing exists at this time.',
   callFailed: 'Failed',
   callTimedOut: 'Timed out',
   callCancelled: 'Cancelled',

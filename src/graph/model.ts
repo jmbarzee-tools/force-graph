@@ -68,7 +68,7 @@ export interface GraphNode {
    */
   stack?: boolean
 
-  /** When the node exists on the clock, both ends included; absent, always. Outside it the playhead hides the node and its edges, and the layout keeps it. Changing only spans redraws. */
+  /** When the node exists on the clock, both ends included; absent, always. It decides only where a call lands on nothing (SPEC › Playback › Outcomes): the node is drawn at every playhead. Changing only spans redraws. */
   span?: NodeSpan
 }
 
@@ -80,16 +80,16 @@ export interface NodeSpan {
   until?: number
 }
 
-/** The span when it is one: finite bounds, `until` not before `from`. A span that is not is `validateGraph`'s to name, and the node shows at every playhead. */
+/** The span when it is one: finite bounds, `until` not before `from`. A span that is not is `validateGraph`'s to name, and the node exists at every playhead. */
 export function spanOf(node: Pick<GraphNode, 'span'>): NodeSpan | undefined {
   const s = node.span
   return s && Number.isFinite(s.from) && (s.until === undefined || (Number.isFinite(s.until) && s.until >= s.from)) ? s : undefined
 }
 
-/** Whether the node exists at playhead `at`; at `null`, the whole window, every node does. */
-export function presentAt(node: Pick<GraphNode, 'span'>, at: number | null): boolean {
+/** Whether the node exists at clock value `at`. */
+export function presentAt(node: Pick<GraphNode, 'span'>, at: number): boolean {
   const s = spanOf(node)
-  return at === null || !s || (at >= s.from && (s.until === undefined || at <= s.until))
+  return !s || (at >= s.from && (s.until === undefined || at <= s.until))
 }
 
 /** The key a node's copies share: its `copyKey`, or its own id. */
@@ -164,7 +164,7 @@ export interface GraphEdge {
   payload?: Readonly<Record<string, unknown>>
   /** How heavy the edge is, in `[0, 1]`: its stroke is drawn up to twice as wide. Absent, 0. The spring does not read it. */
   weight?: number
-  /** One count per bucket of the graph's `window`, which the playhead plays the stroke through. Absent, the edge draws its static stroke at every playhead. */
+  /** One count per bucket of the graph's `window`: each bucket start the playhead passes sends a comet down the edge, sized by its count. Absent, none. */
   series?: readonly number[]
   /** A short text drawn on a chip at the edge's middle, such as how many times a run crossed it; shown from a mid zoom. Absent or empty, none. Changing only labels redraws; it never rebuilds the layout. */
   label?: string
@@ -193,19 +193,6 @@ export function peakOf(edges: readonly Pick<GraphEdge, 'series'>[], window: Time
   let peak = 0
   for (const edge of edges) for (const c of seriesOf(edge, window) ?? []) peak = Math.max(peak, c)
   return peak
-}
-
-/** Where clock value `at` falls in `window`, as a fractional bucket index (each start whole), clamped to `[0, buckets − 1]`. */
-export function bucketAt(window: TimeWindow, at: number): number {
-  return Math.min(window.buckets - 1, Math.max(0, ((at - window.since) / (window.until - window.since)) * window.buckets))
-}
-
-/** The series at fractional bucket `p`, interpolated between its neighbours, over `peak`: in `[0, 1]`, and 0 at a peak of 0. */
-export function intensityAt(series: readonly number[], p: number, peak: number): number {
-  const i = Math.floor(p)
-  const lo = series[i] ?? 0
-  const hi = series[i + 1] ?? lo
-  return peak > 0 ? (lo + (hi - lo) * (p - i)) / peak : 0
 }
 
 /** The edge's relation: as declared, or `dependency`. A misspelt relation is `validateGraph`'s to name. */
@@ -285,7 +272,7 @@ export interface Graph {
   readonly nodes: readonly GraphNode[]
   /** The edges, each naming its two nodes by id. */
   readonly edges: readonly GraphEdge[]
-  /** The time window every edge's `series` is counted over. Absent, the graph draws its static strokes and shows no scrubber. */
+  /** The time window every edge's `series` is counted over. Absent, nothing plays and no scrubber shows. */
   readonly window?: TimeWindow
   /** The calls an execution made, one record per attempt, which playback shows on their edges. Changing only calls redraws; it never rebuilds the layout. */
   readonly calls?: readonly Call[]

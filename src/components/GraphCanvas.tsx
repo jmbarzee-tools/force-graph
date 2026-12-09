@@ -247,10 +247,6 @@ interface GraphCanvasProps {
   endMarks: readonly EndMark[]
   /** Every mark of the graph, shown or not, which a fan's places come from. */
   allEndMarks: readonly EndMark[]
-  /** The hidden edges a shown call still plays on, to the end it lands on nothing at. */
-  absentEdges: readonly GraphEdge[]
-  /** The ends those edges reach, absent at the playhead, at their simulated places. */
-  absentNodes: readonly SimNode[]
   /** The call whose comet or mark is under the pointer, or null. */
   onHoverCall: (hit: CallHit | MarkHit | null) => void
   /** A click on a call's comet or mark. */
@@ -322,8 +318,8 @@ export function edgeAt(
 
 /** A comet's track on screen, rim to rim in its edge's lane; null where the bodies meet. */
 function cometTrack(edge: GraphEdge, direction: Direction, d: DrawData): { x: number; y: number; ux: number; uy: number; length: number } | null {
-  const src = d.trackNodes.get(edge.sourceId)
-  const tgt = d.trackNodes.get(edge.targetId)
+  const src = d.nodeMap.get(edge.sourceId)
+  const tgt = d.nodeMap.get(edge.targetId)
   if (!src || !tgt) return null
   let [sx, sy, tx, ty] = segmentOf(edge, src, tgt, d.viewport, d.edgeOffsets)
   // On a two-way edge: forward to the right of the edge's direction, reverse to its left.
@@ -457,8 +453,6 @@ interface DrawData {
   edges: GraphEdge[]
   edgeById: Map<string, GraphEdge>
   nodeMap: Map<string, SimNode>
-  /** The nodes a comet runs between: the drawn ones and the absent ends. */
-  trackNodes: ReadonlyMap<string, SimNode>
   viewport: Viewport
   glows: Glow[]
   markedEdges: ReadonlySet<string>
@@ -511,7 +505,7 @@ export function GraphCanvas({
   hoveredNodeId, hoveredEdgeId, onHoverEdge, selectedNodeIds, focusedNodeId, flashNode, searchMatchIds,
   running, forceParams, resolved, overlay, theme, edgeStrokes, edgeComets, edgeOffsets, edgeLabels, undirectedEdges, activeSection, activePushBucket,
   activeGravityBucket, activePullEdge, nodeScale, glows, ring, markedEdges, dimmedNodes, dimmedEdges, comets,
-  waitingCalls, twoWayEdges, busyNodes, endMarks, allEndMarks, absentEdges, absentNodes, onHoverCall, onClickCall,
+  waitingCalls, twoWayEdges, busyNodes, endMarks, allEndMarks, onHoverCall, onClickCall,
 }: GraphCanvasProps) {
   const canvasRef = React.useRef<HTMLCanvasElement>(null)
   const containerRef = React.useRef<HTMLDivElement>(null)
@@ -533,11 +527,7 @@ export function GraphCanvas({
     return m
   }, [nodes])
 
-  const edgeById = React.useMemo(() => new Map([...edges, ...absentEdges].map(e => [e.id, e])), [edges, absentEdges])
-  const trackNodes = React.useMemo(
-    () => (absentNodes.length === 0 ? nodeMap : new Map([...nodeMap, ...absentNodes.map(n => [n.id, n] as const)])),
-    [nodeMap, absentNodes],
-  )
+  const edgeById = React.useMemo(() => new Map(edges.map(e => [e.id, e])), [edges])
 
   // IDs of nodes whose entity appears more than once in the visible set.
   // Computed from the visible `nodes` prop so the halo tracks the current filter.
@@ -562,14 +552,14 @@ export function GraphCanvas({
   // --- Ref-based draw data (updated every render, read by draw loop) ---
   const drawData = React.useRef<DrawData>({
     taxonomy, fill, ring,
-    nodes, edges, edgeById, nodeMap, trackNodes, viewport, glows, markedEdges, dimmedNodes, dimmedEdges, highlightedNodes, highlightedEdges,
+    nodes, edges, edgeById, nodeMap, viewport, glows, markedEdges, dimmedNodes, dimmedEdges, highlightedNodes, highlightedEdges,
     hoveredNodeId, hoveredEdgeId, selectedNodeIds, focusedNodeId, flashNode, searchMatchIds,
     forceParams, resolved, overlay, theme, edgeStrokes, edgeComets, edgeOffsets, edgeLabels, undirectedEdges, activeSection, activePushBucket, activeGravityBucket, activePullEdge, nodeScale, running,
     dupNodeIds, activeDupDefKeys, palette, comets, waitingCalls, twoWayEdges, busyNodes, endMarks, allEndMarks,
   })
   drawData.current = {
     taxonomy, fill, ring,
-    nodes, edges, edgeById, nodeMap, trackNodes, viewport, glows, markedEdges, dimmedNodes, dimmedEdges, highlightedNodes, highlightedEdges,
+    nodes, edges, edgeById, nodeMap, viewport, glows, markedEdges, dimmedNodes, dimmedEdges, highlightedNodes, highlightedEdges,
     hoveredNodeId, hoveredEdgeId, selectedNodeIds, focusedNodeId, flashNode, searchMatchIds,
     forceParams, resolved, overlay, theme, edgeStrokes, edgeComets, edgeOffsets, edgeLabels, undirectedEdges, activeSection, activePushBucket, activeGravityBucket, activePullEdge, nodeScale, running,
     dupNodeIds, activeDupDefKeys, palette, comets, waitingCalls, twoWayEdges, busyNodes, endMarks, allEndMarks,

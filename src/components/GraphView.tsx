@@ -9,7 +9,7 @@ import { edgeOffsetsOf } from './graph-view/edgeOffsets'
 import { busyAt, callKey, crossings, playableCalls, twoWayEdges, waitingAt } from '../graph/calls'
 import { endMarksOf, landingOf, marksAt } from '../graph/outcomes'
 import type { EndMark } from '../graph/outcomes'
-import { bucketAt, intensityAt, nodesById, isContainment, peakOf, presentAt, seriesOf, spanOf, unitWeight, windowOf, withContainmentEdges } from '../graph/model'
+import { nodesById, isContainment, peakOf, seriesOf, unitWeight, windowOf, withContainmentEdges } from '../graph/model'
 import { quietUntil } from '../graph/quiet'
 import type { Call, CallOutcome, Graph, GraphEdge, GraphNode } from '../graph/model'
 import type { FilterState, AxisLocks } from '../filter/types'
@@ -36,7 +36,7 @@ import type { ThemeChoice } from './graph-view/useTheme'
 import { axisOptions, labelledParams, layoutAxisOptions, styleLabelFor } from '../graph/simulation'
 import { copyGroups, copyKeyOf } from '../graph/model'
 import type { NodeScaleParams } from '../graph/node-scale'
-import { CONTAINMENT_STROKE, NEUTRAL_STROKE, defaultComets, played, weighted } from '../graph/shapes'
+import { CONTAINMENT_STROKE, NEUTRAL_STROKE, defaultComets, weighted } from '../graph/shapes'
 import { defaultTuningFor, tuningsEqual, makeTuning, openTuning } from '../graph/tuning-internal'
 import type { Tuning } from '../graph/tuning'
 import { TUNING_PRESETS, ignoredDiagnostics } from '../graph/presets'
@@ -675,34 +675,23 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
 
   // Visible subgraph derived from the live sim (filter + edge graduation +
   // summaries), recomputed on filter / sim-rebuild.
-  const { visibleNodes: filteredNodes, visibleEdges: filteredEdges, visibleIds: filteredIds, edgeTypes, undirected, origins, nodeSummaries } =
+  const { visibleNodes, visibleEdges, visibleIds, edgeTypes, undirected, origins, nodeSummaries } =
     useVisibleGraph(simRef, simVersion, filter, filterAxes, taxonomy)
-  // What the playhead shows of it: a node outside its span, and every edge
-  // at it, is neither drawn nor hit. The simulation keeps reading the
-  // filtered set, so a seek moves nothing. The id and edge sets are the filtered
-  // ones while the playhead hides nothing, so a reload that changes no span moves no reader.
-  const { visibleNodes, visibleEdges, visibleIds } = React.useMemo(() => {
-    const nodes = filteredNodes.filter(n => presentAt(hostIndex.get(n.id) ?? n, playhead))
-    const absent = nodes.length !== filteredNodes.length
-    const ids = absent ? new Set(nodes.map(n => n.id)) : filteredIds
-    return { visibleNodes: nodes, visibleIds: ids, visibleEdges: absent ? filteredEdges.filter(e => ids.has(e.sourceId) && ids.has(e.targetId)) : filteredEdges }
-  }, [filteredNodes, filteredEdges, filteredIds, hostIndex, playhead])
   visibleNodesRef.current = visibleNodes
   const visibleEdgesRef = useLatest(visibleEdges)
 
-  // Every filtered edge's stroke, a call's to an absent end included, from
-  // the type the derivation resolved on the edge's ORIGINAL endpoints, once,
-  // not per frame. An edge no type claims draws in its relation's default
+  // Every visible edge's stroke, from the type the derivation resolved on
+  // the edge's ORIGINAL endpoints, once, not per frame. An edge no type claims draws in its relation's default
   // stroke; the diagnostics have named it.
   const typeStrokes = React.useMemo(() => {
     const strokes = new Map<GraphEdge, EdgeStroke>()
-    for (const edge of filteredEdges) {
+    for (const edge of visibleEdges) {
       const type = edgeTypes.get(edge.id)
       strokes.set(edge, type !== undefined ? engineOf(taxonomy).edgeStrokeFor(type) : isContainment(edge) ? CONTAINMENT_STROKE : NEUTRAL_STROKE)
     }
     return strokes
-  }, [filteredEdges, edgeTypes, taxonomy])
-  // Every filtered edge's comet styles, once.
+  }, [visibleEdges, edgeTypes, taxonomy])
+  // Every visible edge's comet styles, once.
   const edgeComets = React.useMemo(() => {
     const byType = new Map(taxonomy.edgeTypes().map(t => [t.id, t.comets] as const))
     const comets = new Map<GraphEdge, EdgeComets>()
@@ -714,39 +703,22 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   }, [typeStrokes, edgeTypes, taxonomy])
   const scrubbing = show.scrubber ? timeWindow : undefined
   const hasControls = React.Children.count(playbackControls) > 0
-  // At a playhead, an edge with a series strokes its count there over the
-  // peak of the whole graph, not of what the filter shows; else its weight.
+  // A comet's size and light read its bucket's count over the peak of the
+  // whole graph, not of what the filter shows.
   const peak = React.useMemo(() => peakOf(graph.edges, timeWindow), [graph, timeWindow])
-  const bucket = timeWindow && playhead !== null ? bucketAt(timeWindow, playhead) : null
-  const edgeStrokes = React.useMemo(() => {
-    const strokes = new Map<GraphEdge, EdgeStroke>()
-    for (const [edge, base] of typeStrokes) {
-      const series = seriesOf(edge, timeWindow)
-      strokes.set(edge, bucket !== null && series ? played(base, intensityAt(series, bucket, peak)) : weighted(base, unitWeight(edge)))
-    }
-    return strokes
-  }, [typeStrokes, bucket, timeWindow, peak])
+  const edgeStrokes = React.useMemo(() => new Map([...typeStrokes].map(([edge, base]) => [edge, weighted(base, unitWeight(edge))])), [typeStrokes])
 
-  // Calls play only on filtered edges drawn as given, both ends shown, or
-  // one shown and the other the end the call lands on nothing at: there its
-  // edge is hidden, and its comet runs to the absent end's simulated place.
+  // Calls play only on visible edges drawn as given.
   const calls = React.useMemo(() => playableCalls(hostGraph), [hostGraph])
   const calledEdges = React.useMemo(() => new Set(calls.map(c => c.edgeId)), [calls])
   const landings = React.useMemo(() => new Map(calls.map(c => {
     const edge = edgeIndex.get(c.edgeId)
     return [c, edge ? landingOf(c, hostIndex.get(edge.sourceId)!, hostIndex.get(edge.targetId)!) : null]
   })), [calls, edgeIndex, hostIndex])
-  const { shownCalls, absentEdges, absentNodes } = React.useMemo(() => {
-    const drawn = new Map(filteredEdges.filter(e => origins.get(e.id) === e.id).map(e => [e.id, e]))
-    const shownCalls = calls.filter(c => {
-      const edge = drawn.get(c.edgeId)
-      const landing = landings.get(c)
-      return edge && (visibleIds.has(edge.sourceId) || landing === 'caller') && (visibleIds.has(edge.targetId) || landing === 'callee')
-    })
-    const absentEdges = [...new Set(shownCalls.map(c => drawn.get(c.edgeId)!))].filter(e => !visibleIds.has(e.sourceId) || !visibleIds.has(e.targetId))
-    const absent = new Set(absentEdges.flatMap(e => [e.sourceId, e.targetId]).filter(id => !visibleIds.has(id)))
-    return { shownCalls, absentEdges, absentNodes: filteredNodes.filter(n => absent.has(n.id)) }
-  }, [calls, landings, filteredEdges, filteredNodes, origins, visibleIds])
+  const shownCalls = React.useMemo(() => {
+    const drawn = new Set(visibleEdges.filter(e => origins.get(e.id) === e.id).map(e => e.id))
+    return calls.filter(c => drawn.has(c.edgeId))
+  }, [calls, visibleEdges, origins])
   const received = React.useMemo(() => shownCalls.filter(c => landings.get(c) !== 'callee'), [shownCalls, landings])
   const twoWay = React.useMemo(() => twoWayEdges(received), [received])
   const waitingCalls = React.useMemo(() => (playhead === null ? NO_CALLS : waitingAt(received, playhead)), [received, playhead])
@@ -754,10 +726,9 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   const marks = React.useMemo(() => shownCalls.flatMap(c => endMarksOf(c, landings.get(c)!)), [shownCalls, landings])
   const endMarks = React.useMemo(() => (timeWindow ? marksAt(marks, playhead) : NO_MARKS), [marks, timeWindow, playhead])
 
-  // The edges the host marks or dims, each through its original: the visible ones, and those a call plays on to an absent end.
-  const playedEdges = React.useMemo(() => (absentEdges.length === 0 ? visibleEdges : [...visibleEdges, ...absentEdges]), [visibleEdges, absentEdges])
-  const visibleMarked = React.useMemo(() => visibleEdgesIn(markedEdges, playedEdges, origins), [markedEdges, playedEdges, origins])
-  const visibleDimmed = React.useMemo(() => visibleEdgesIn(dimmedEdges, playedEdges, origins), [dimmedEdges, playedEdges, origins])
+  // The edges the host marks or dims, each through its original.
+  const visibleMarked = React.useMemo(() => visibleEdgesIn(markedEdges, visibleEdges, origins), [markedEdges, visibleEdges, origins])
+  const visibleDimmed = React.useMemo(() => visibleEdgesIn(dimmedEdges, visibleEdges, origins), [dimmedEdges, visibleEdges, origins])
 
   // Each bucket start the playhead passes sends a comet down every directed
   // dependency edge active in that bucket and carrying no call; each call
@@ -778,11 +749,10 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     if (sent.length > 0) comets.current = inFlight(comets.current, sent, now)
   }, [playhead]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const series = React.useMemo(() => filteredEdges.map(e => seriesOf(e, timeWindow)).filter(s => s !== undefined), [filteredEdges, timeWindow])
-  const spans = React.useMemo(() => filteredNodes.map(n => spanOf(hostIndex.get(n.id) ?? n)).filter(s => s !== undefined), [filteredNodes, hostIndex])
+  const series = React.useMemo(() => visibleEdges.map(e => seriesOf(e, timeWindow)).filter(s => s !== undefined), [visibleEdges, timeWindow])
   const quiet = (at: number) => {
     const now = performance.now()
-    return !timeWindow || comets.current.some(c => now - c.at < COMET_MS) ? null : quietUntil(timeWindow, series, shownCalls, spans, at, received)
+    return !timeWindow || comets.current.some(c => now - c.at < COMET_MS) ? null : quietUntil(timeWindow, series, shownCalls, at, received)
   }
 
   // Parallel dependency edges — two or more between one pair of visible nodes,
@@ -798,13 +768,13 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   // The pull half is read over the edges the simulation springs: the ones
   // the canvas draws, each classified as the host edge it stands for.
   const sprungOrigins = React.useMemo(
-    () => sprungOriginsOf(filteredEdges, origins, id => edgeIndex.get(id)),
-    [filteredEdges, origins, edgeIndex],
+    () => sprungOriginsOf(visibleEdges, origins, id => edgeIndex.get(id)),
+    [visibleEdges, origins, edgeIndex],
   )
   // Glow cohesion: settled when the glow, the visible set or the multiplier
   // change, never per tick; a new glow tier or multiplier warms the layout it
   // retunes, a tier only while the multiplier is not 1.
-  const cohesion = React.useMemo(() => cohesionOf(glow, filteredEdges, glowCohesion), [glow, filteredEdges, glowCohesion])
+  const cohesion = React.useMemo(() => cohesionOf(glow, visibleEdges, glowCohesion), [glow, visibleEdges, glowCohesion])
   React.useEffect(() => simRef.current?.setCohesion(cohesion), [cohesion, simVersion, simRef])
   const cohesionWarmed = React.useRef({ glowTier, glowCohesion })
   React.useEffect(() => {
@@ -813,8 +783,8 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     if (was.glowCohesion !== glowCohesion || (was.glowTier !== glowTier && glowCohesion !== 1)) handleForceAdjust()
   }, [glowTier, glowCohesion, handleForceAdjust])
   const present = React.useMemo<PresentSets>(
-    () => presentSetsOf(filteredNodes, sprungOrigins, resolved, getSimNode),
-    [filteredNodes, sprungOrigins, resolved, taxonomy, getSimNode],
+    () => presentSetsOf(visibleNodes, sprungOrigins, resolved, getSimNode),
+    [visibleNodes, sprungOrigins, resolved, taxonomy, getSimNode],
   )
 
   const controlledSelection = selectedIds !== undefined
@@ -883,7 +853,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   // The glow as drawn: each source restricted to the visible set, the one the
   // colour panel emphasises glowing stronger.
   const [emphasizedGlow, setEmphasizedGlow] = React.useState<string | null>(null)
-  const activeGlows = React.useMemo(() => activeGlowsOf(glow, filteredIds, theme, emphasizedGlow), [glow, filteredIds, theme, emphasizedGlow])
+  const activeGlows = React.useMemo(() => activeGlowsOf(glow, visibleIds, theme, emphasizedGlow), [glow, visibleIds, theme, emphasizedGlow])
 
   // What the colour panel, the view's or the host's, is handed: each tier's
   // value tree while one is shown; a fill absent or on an undeclared axis
@@ -892,14 +862,14 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   const showsPanel = legend !== undefined || show.coloring
   const panel = React.useMemo<ColorPanelProps | undefined>(() => {
     if (!showsPanel) return undefined
-    const tree = (name: keyof Coloring, tier: TierColoring | undefined) => tierTree(name, tier, graph, taxonomy, labels, filteredIds, theme)
+    const tree = (name: keyof Coloring, tier: TierColoring | undefined) => tierTree(name, tier, graph, taxonomy, labels, visibleIds, theme)
     return {
       coloring,
       onColoringChange: coloringWritable ? setColoring : undefined,
       trees: { fill: tree('fill', fillTier) ?? tree('fill', styleTier(taxonomy))!, ring: tree('ring', ringTier), glow: tree('glow', glowTier) },
       emphasize: setEmphasizedGlow,
     }
-  }, [showsPanel, coloring, coloringWritable, setColoring, fillTier, ringTier, glowTier, graph, taxonomy, labels, filteredIds, theme])
+  }, [showsPanel, coloring, coloringWritable, setColoring, fillTier, ringTier, glowTier, graph, taxonomy, labels, visibleIds, theme])
 
   // Canvas glow set: the active glows with the one under the hovered/selected
   // node strengthened, so one surfaces from many faint ones as the pointer
@@ -922,9 +892,9 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     const sim = simRef.current
     if (!sim) return { visibleMatchIds: new Set<string>(), hiddenMatches: undefined }
     // The host's hook is handed the host's own node, never the simulation's copy.
-    const split = hiddenMatchesOf({ nodes: sim.nodes, filter, taxonomy, axes, visibleIds: filteredIds, matches: node => taxonomy.searchText(hostIndex.get(node.id) ?? node).toLowerCase().includes(lq) })
+    const split = hiddenMatchesOf({ nodes: sim.nodes, filter, taxonomy, axes, visibleIds, matches: node => taxonomy.searchText(hostIndex.get(node.id) ?? node).toLowerCase().includes(lq) })
     return { visibleMatchIds: split.visible, hiddenMatches: split }
-  }, [searchQuery, filteredIds, filter, axes, taxonomy, hostIndex])
+  }, [searchQuery, visibleIds, filter, axes, taxonomy, hostIndex])
 
   // Every node's position, by id: what `getPositions` answers and `onSettled` hears.
   const positions = () => new Map((simRef.current?.nodes ?? []).map(n => [n.id, { x: n.x, y: n.y }]))
@@ -932,7 +902,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   const { fps } = useSimulationLoop({
     simRef, running, setRunning,
     onSettled: () => onSettledRef.current?.(positions()),
-    visibleIds: filteredIds, visibleEdges: filteredEdges, origins,
+    visibleIds, visibleEdges, origins,
     filter, axes: filterAxes,
     hoveredNodeId,
     requestFrame, tickFrame, settleFrame,
@@ -944,13 +914,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   const [hoveredEdge, setHoveredEdge] = React.useState<EdgeHover | null>(null)
   const keepEdgeAnchor = React.useCallback((next: EdgeHover | null) => setHoveredEdge(prev => (next && prev?.id === next.id ? prev : next)), [])
   const { hover: handleHoverEdge, hold: holdEdgeHover } = useHoverGrace(keepEdgeAnchor)
-  const shownEdgeIds = React.useMemo(() => new Set(visibleEdges.map(e => e.id)), [visibleEdges])
-  const shownEdge = hoveredNodeId === null && hoveredEdge && shownEdgeIds.has(hoveredEdge.id) ? hoveredEdge : null
-  // A node or edge the playhead takes away is no longer hovered.
-  React.useEffect(() => {
-    if (hoveredNodeId !== null && !visibleIds.has(hoveredNodeId)) setHoveredNodeId(null)
-    if (hoveredEdge && !shownEdgeIds.has(hoveredEdge.id)) setHoveredEdge(null)
-  }, [hoveredNodeId, hoveredEdge, visibleIds, shownEdgeIds, setHoveredNodeId])
+  const shownEdge = hoveredNodeId === null && hoveredEdge && origins.has(hoveredEdge.id) ? hoveredEdge : null
   const shownOrigin = shownEdge && (edgeIndex.get(origins.get(shownEdge.id)!) ?? null)
 
   // What the host hears: the hover, a double-click, the resolved theme and
@@ -1034,13 +998,12 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
       setRunning(true)
     }
   }, [onFocusResultRef, running, setRunning, simRef, requestFrame, selectOnly, visibleEdgesRef])
-  const playheadRef = useLatest(playhead)
   const waitRef = React.useRef<{ id: string; request?: FocusRequest; from: FilterState } | null>(null)
   const focusNodeById = React.useCallback((id: string, request?: FocusRequest): boolean => {
     const waiting = waitRef.current
     waitRef.current = null
     const node = graphIndex.get(id)
-    if (!node || !presentAt(node, playheadRef.current)) { settle(id, request, false); return false }
+    if (!node) { settle(id, request, false); return false }
     // A waiting widening is not the host's filter until the host passes it back.
     const base = waiting?.from ?? filterRef.current
     const result = reconcileFilter({ destination: base, source: base, locks, transition: { kind: 'focus', target: { values: node.values } }, taxonomy, axes })
@@ -1319,8 +1282,6 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
             busyNodes={busyNodes}
             endMarks={endMarks}
             allEndMarks={marks}
-            absentEdges={absentEdges}
-            absentNodes={absentNodes}
             onHoverCall={handleHoverCall}
             onClickCall={handleClickCall}
           />
@@ -1346,7 +1307,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
         <div className="gv-graph-announce" role="status">
           {focusedNode && [focusedNode.name, styleLabelOf(focusedNode), ...contextOf(focusedNode)].map((part, i) => <span key={i}>{i > 0 && ', '}{part}</span>)}
         </div>
-        {nodeCount === 0 && (simRef.current?.nodes.length ?? 0) > 0 && <p className="gv-graph-empty">{filteredNodes.length > 0 ? s.paneEmptyAtPlayhead : s.paneEmpty}</p>}
+        {nodeCount === 0 && (simRef.current?.nodes.length ?? 0) > 0 && <p className="gv-graph-empty">{s.paneEmpty}</p>}
         {hoveredMark && (
           <div className="gv-graph-hover-tooltip gv-graph-mark-tooltip" role="tooltip" style={{ left: hoveredMark.x, top: hoveredMark.y }}>
             <span className="gv-tooltip-name">{s[OUTCOME_STRINGS[hoveredMark.outcome]]}</span>
