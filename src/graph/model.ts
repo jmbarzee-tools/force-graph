@@ -26,7 +26,8 @@ export interface GraphNode {
    *
    * Deliberately opaque: it is per-domain display detail — the things a tooltip
    * shows — and the moment the library reads a key out of it by name, that key
-   * is part of the library's vocabulary again.
+   * is part of the library's vocabulary again. A payload is replaced, never
+   * edited in place: the view compares it by identity.
    */
   payload?: Readonly<Record<string, unknown>>
   /**
@@ -281,6 +282,44 @@ const sameValues = (a: AxisValues | undefined, b: AxisValues | undefined): boole
 const sameList = <T>(a: readonly T[] | undefined, b: readonly T[] | undefined): boolean =>
   a === b || (a !== undefined && b !== undefined && a.length === b.length && a.every((v, i) => v === b[i]))
 
+/** How one field of a graph, node or edge is compared, and what a change to it costs: a `layout` change rebuilds the simulation, a `redraw` one only draws again. */
+interface Field<V> {
+  readonly on: 'layout' | 'redraw'
+  /** Whether two values are one; `all` is false when the redraw fields are not being asked about. */
+  readonly same: (a: V, b: V, all: boolean) => boolean
+}
+type Fields<T> = { readonly [K in keyof T]-?: Field<T[K]> }
+
+const identical: Field<unknown>['same'] = (a, b) => a === b
+const layout: Field<unknown> = { on: 'layout', same: identical }
+const redraw: Field<unknown> = { on: 'redraw', same: identical }
+
+/** Every field of a node, edge and graph says what its change costs; a field the interface gains must be added here. */
+const NODE = {
+  id: layout, name: layout, parentId: layout, copyKey: layout, ring: layout, stack: layout,
+  payload: layout,
+  values: { on: 'layout', same: sameValues }, badges: { on: 'layout', same: sameList },
+} satisfies Fields<GraphNode>
+const EDGE = {
+  id: layout, sourceId: layout, targetId: layout, relation: layout, payload: layout, weight: layout,
+  values: { on: 'layout', same: sameValues }, series: { on: 'layout', same: sameList },
+  label: redraw,
+} satisfies Fields<GraphEdge>
+const GRAPH = {
+  nodes: { on: 'layout', same: (a, b, all) => sameItems(a, b, NODE, all) },
+  edges: { on: 'layout', same: (a, b, all) => sameItems(a, b, EDGE, all) },
+  window: { on: 'layout', same: (a, b) => a === b || (a?.since === b?.since && a?.until === b?.until && a?.buckets === b?.buckets) },
+} satisfies Fields<Graph>
+
+const sameField = <T extends object>(fields: Fields<T>, a: T, b: T, all: boolean): boolean =>
+  (Object.keys(fields) as (keyof T)[]).every(k => {
+    const field = fields[k] as Field<unknown>
+    return (!all && field.on === 'redraw') || field.same(a[k], b[k], all)
+  })
+
+const sameItems = <T extends object>(a: readonly T[], b: readonly T[], fields: Fields<T>, all: boolean): boolean =>
+  a.length === b.length && a.every((x, i) => x === b[i] || sameField(fields, x, b[i]!, all))
+
 /**
  * Whether two graphs say the same thing: the same nodes in the same order
  * with the same fields, the same edges and the same window — values,
@@ -289,25 +328,10 @@ const sameList = <T>(a: readonly T[] | undefined, b: readonly T[] | undefined): 
  * view says so once.
  */
 export function graphEquals(a: Graph, b: Graph): boolean {
-  return layoutEquals(a, b) && a.edges.every((x, i) => x.label === b.edges[i].label)
+  return a === b || sameField(GRAPH, a, b, true)
 }
 
-/** Whether two graphs differ at most in edge labels, which only redraw: what the simulation builds from is the same. */
+/** Whether two graphs differ at most in the fields that only redraw, such as an edge's label: what the simulation builds from is the same. */
 export function layoutEquals(a: Graph, b: Graph): boolean {
-  if (a === b) return true
-  if (a.window !== b.window && (a.window?.since !== b.window?.since || a.window?.until !== b.window?.until || a.window?.buckets !== b.window?.buckets)) return false
-  if (a.nodes.length !== b.nodes.length || a.edges.length !== b.edges.length) return false
-  for (let i = 0; i < a.nodes.length; i++) {
-    const x = a.nodes[i], y = b.nodes[i]
-    if (x === y) continue
-    if (x.id !== y.id || x.name !== y.name || x.parentId !== y.parentId || x.copyKey !== y.copyKey || x.ring !== y.ring || x.stack !== y.stack || x.payload !== y.payload) return false
-    if (!sameValues(x.values, y.values) || !sameList(x.badges, y.badges)) return false
-  }
-  for (let i = 0; i < a.edges.length; i++) {
-    const x = a.edges[i], y = b.edges[i]
-    if (x === y) continue
-    if (x.id !== y.id || x.sourceId !== y.sourceId || x.targetId !== y.targetId || x.relation !== y.relation || x.payload !== y.payload) return false
-    if (x.weight !== y.weight || !sameValues(x.values, y.values) || !sameList(x.series, y.series)) return false
-  }
-  return true
+  return a === b || sameField(GRAPH, a, b, false)
 }

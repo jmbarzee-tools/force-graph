@@ -25,6 +25,7 @@ const drawn = vi.hoisted(() => ({
   hover: (_id: string | null) => {}, hoverEdge: (_hover: { id: string; x: number; y: number } | null) => {}, hoveredEdgeId: null as string | null,
   select: (_id: string | null, _additive: boolean) => {}, lasso: (_ids: string[]) => {}, selected: new Set<string>() as ReadonlySet<string>,
   ring: null as ResolvedColoring | null, glows: [] as readonly Glow[], fill: undefined as Fill | undefined,
+  comets: { current: [] as { edgeId: string }[] },
 }))
 vi.mock('./GraphCanvas', async () => {
   const { useContext } = await import('react')
@@ -32,10 +33,10 @@ vi.mock('./GraphCanvas', async () => {
   return { GraphCanvas: (props: {
     edgeStrokes: typeof drawn.strokes; onHoverNode: typeof drawn.hover; onHoverEdge: typeof drawn.hoverEdge; hoveredEdgeId: string | null
     onSelectNode: typeof drawn.select; onLassoSelect: typeof drawn.lasso; selectedNodeIds: ReadonlySet<string>; ring: ResolvedColoring | null
-    glows: readonly Glow[]
+    glows: readonly Glow[]; comets: typeof drawn.comets
   }) => {
     drawn.strokes = props.edgeStrokes; drawn.hover = props.onHoverNode; drawn.hoverEdge = props.onHoverEdge; drawn.hoveredEdgeId = props.hoveredEdgeId
-    drawn.select = props.onSelectNode; drawn.lasso = props.onLassoSelect; drawn.selected = props.selectedNodeIds; drawn.ring = props.ring; drawn.glows = props.glows; drawn.fill = useContext(FillContext)!
+    drawn.select = props.onSelectNode; drawn.lasso = props.onLassoSelect; drawn.selected = props.selectedNodeIds; drawn.ring = props.ring; drawn.glows = props.glows; drawn.comets = props.comets; drawn.fill = useContext(FillContext)!
     return null
   } }
 })
@@ -204,7 +205,7 @@ it('strokes an edge at the playhead by its series over the peak, and leaves the 
   expect(strokeOf('a').alpha).toBeCloseTo(0.7)
   await render(0.5)
   expect(strokeOf('a').width).toBeCloseTo(1.2 * 1.5)
-  expect(strokeOf('a').alpha).toBeCloseTo(0.7 * 0.5)
+  expect(strokeOf('a').alpha).toBeCloseTo(0.7 * (0.2 + 0.8 * 0.5))
   expect(strokeOf('b').width).toBeCloseTo(1.2 * 1.5)
   await render(7)
   expect(strokeOf('a').alpha).toBeCloseTo(0.7)
@@ -212,10 +213,48 @@ it('strokes an edge at the playhead by its series over the peak, and leaves the 
   expect(onPlayheadChange).not.toHaveBeenCalled()
 })
 
+describe('comets', () => {
+  // Three edges busy in bucket 1: a directed dependency, an undirected one, and a containment.
+  const peers = createTaxonomy({
+    styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind' }],
+    edgeTypes: [{ id: 'peer', relation: 'dependency', direction: 'undirected' }],
+    classifyEdge: edge => (edge.id === 'u' ? 'peer' : null),
+  })
+  const busy = [0, 4, 0]
+  const graph: Graph = {
+    nodes: [first.nodes[0]!, { ...first.nodes[1]!, parentId: 'n0' }],
+    window: { since: 0, until: 3 * 86_400_000, buckets: 3 },
+    edges: [
+      { id: 'd', sourceId: 'n0', targetId: 'n1', series: busy },
+      { id: 'u', sourceId: 'n0', targetId: 'n1', series: busy },
+      { id: 'c', sourceId: 'n1', targetId: 'n0', relation: 'containment', series: busy },
+    ],
+  }
+  const play = async () => {
+    const root = newRoot(document.createElement('div'))
+    const render = (playhead: number) => act(async () => {
+      root.render(React.createElement(GraphView, { graph, taxonomy: peers, playhead }))
+    })
+    await render(0.5)
+    drawn.comets.current = []
+    await render(1.5)
+    return drawn.comets.current.map(c => c.edgeId)
+  }
+
+  it('leave down directed dependency edges as the playhead passes a bucket start, not containment or undirected ones', async () => {
+    expect(await play()).toEqual(['d'])
+  })
+
+  it('are not sent under reduced motion', async () => {
+    window.matchMedia = () => ({ matches: true }) as MediaQueryList
+    expect(await play()).toEqual([])
+  })
+})
+
 it('keeps its own playhead from defaultPlayhead, moved by the scrubber', async () => {
   const onPlayheadChange = vi.fn()
   const view = await mount({ defaultPlayhead: 0, onPlayheadChange }, played)
-  expect(strokeOf('a').alpha).toBe(0)
+  expect(strokeOf('a').alpha).toBeCloseTo(0.7 * 0.2)
   await act(async () => view.el.querySelector<HTMLButtonElement>('[aria-label="Whole window"]')!.click())
   expect(onPlayheadChange).toHaveBeenLastCalledWith(null)
   expect(strokeOf('a').alpha).toBeCloseTo(0.7)

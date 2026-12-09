@@ -2,7 +2,7 @@
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { drawGhosts, drawRing, edgeAt, FOCUS_DASH, GraphCanvas, SELECTION_WIDTH } from './GraphCanvas'
+import { drawGhosts, drawRing, edgeAt, FOCUS_DASH, GraphCanvas, labelStops, SELECTION_WIDTH } from './GraphCanvas'
 import { TaxonomyContext } from './graph-view/useTaxonomy'
 import { createTaxonomy } from '../graph/taxonomy'
 import type { GraphEdge } from '../graph/model'
@@ -144,7 +144,7 @@ describe('GraphCanvas', () => {
       edges: [], viewport: { x: 200, y: 200, scale: 1 }, nodeScale: DEFAULT_NODE_SCALE, theme: 'light',
       selectedNodeIds: new Set(), focusedNodeId: null, highlightedNodes: null, highlightedEdges: null, hoveredNodeId: null,
       hoveredEdgeId: null, flashNode: null, searchMatchIds: null, running: false, edgeStrokes: new Map(), edgeOffsets: new Map(), edgeLabels: new Map(),
-      undirectedEdges: new Set(), activeSection: null, glows: [], markedEdges: new Set(), ...props,
+      undirectedEdges: new Set(), activeSection: null, glows: [], markedEdges: new Set(), comets: { current: [] }, ...props,
     } as unknown as React.ComponentProps<typeof GraphCanvas>
     const el = document.body.appendChild(document.createElement('div'))
     const root = createRoot(el)
@@ -183,6 +183,13 @@ describe('GraphCanvas', () => {
     const label = (scale: number) => paintFrame({ nodes, edges, edgeLabels, viewport: { x: 200, y: 200, scale } }).texts.find(t => t.text === '7')
     expect(label(1)).toBeDefined()
     expect(label(0.5)).toBeUndefined()
+  })
+
+  it('staggers the labels of parallel edges along their line, whichever way each runs', () => {
+    const edge = (id: string, sourceId: string, targetId: string) => ({ id, sourceId, targetId })
+    const edges = [edge('x', 'a', 'b'), edge('y', 'b', 'a'), edge('z', 'a', 'c')]
+    const stops = labelStops(edges, new Map([['x', '1'], ['y', '2'], ['z', '3']]))
+    expect([stops.get('x'), stops.get('y'), stops.get('z')]).toEqual([0.425, 0.575, 0.5])
   })
 
   it('starts a flash outside the node\'s rings', () => {

@@ -3,6 +3,8 @@
 
 import React from 'react'
 import './GraphView.css'
+import { bucketsPassed, departures, inFlight } from '../graph/comets'
+import type { Comet } from '../graph/comets'
 import { intensityAt, nodesById, isContainment, peakOf, seriesOf, unitWeight, windowOf, withContainmentEdges } from '../graph/model'
 import type { Graph, GraphEdge, GraphNode } from '../graph/model'
 import type { FilterState, AxisLocks } from '../filter/types'
@@ -681,6 +683,22 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     return strokes
   }, [typeStrokes, playhead, timeWindow, peak])
 
+  // Each bucket start the playhead passes sends a comet down every directed
+  // dependency edge active in that bucket. A comet crosses in real time, so
+  // the playhead's earlier position is all this needs; the canvas reads the
+  // flight each frame. Reduced motion sends none: the stroke alone plays.
+  const comets = React.useRef<Comet[]>([])
+  const lastPlayhead = React.useRef<number | null>(null)
+  React.useEffect(() => {
+    const from = lastPlayhead.current
+    lastPlayhead.current = playhead
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    const crossing = visibleEdges.filter(e => !isContainment(e) && !undirected.has(e.id))
+    const now = performance.now()
+    const sent = bucketsPassed(from, playhead).flatMap(b => departures(crossing, timeWindow, peak, b, now))
+    if (sent.length > 0) comets.current = inFlight(comets.current, sent, now)
+  }, [playhead]) // eslint-disable-line react-hooks/exhaustive-deps
+
   // Parallel dependency edges — two or more between one pair of visible nodes,
   // kept apart — take lanes a few pixels either side of the line so
   // both read. One pass per visible set.
@@ -1195,6 +1213,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
             glows={glows}
             ring={ring}
             markedEdges={visibleMarked}
+            comets={comets}
           />
         </CanvasErrorBoundary>
         <GraphHoverTooltip
