@@ -147,7 +147,7 @@ describe('GraphCanvas', () => {
       selectedNodeIds: new Set(), focusedNodeId: null, highlightedNodes: null, highlightedEdges: null, hoveredNodeId: null,
       hoveredEdgeId: null, flashNode: null, searchMatchIds: null, running: false, edgeStrokes: new Map(), edgeOffsets: new Map(), edgeLabels: new Map(),
       undirectedEdges: new Set(), activeSection: null, glows: [], markedEdges: new Set(), dimmedNodes: new Set(), dimmedEdges: new Set(), comets: { current: [] },
-      waitingCalls: [], busyNodes: new Set(), ...props,
+      waitingCalls: [], twoWayEdges: new Set(), busyNodes: new Set(), ...props,
     } as unknown as React.ComponentProps<typeof GraphCanvas>
     const el = document.body.appendChild(document.createElement('div'))
     const root = createRoot(el)
@@ -219,13 +219,26 @@ describe('GraphCanvas', () => {
     const edges = [{ id: 'e', sourceId: 'a', targetId: 'b' }]
     const call = { id: 'c', edgeId: 'e', calledAt: 0 }
     const heads = (props: Partial<React.ComponentProps<typeof GraphCanvas>>) =>
-      paintFrame({ nodes, edges, ...props }).paints.filter(p => p.op === 'fill' && p.y === 200 && p.x! > 200 && p.x! < 300)
+      paintFrame({ nodes, edges, ...props }).paints.filter(p => (p.op === 'fill' || p.radius !== undefined) && p.y === 200 && p.x! > 200 && p.x! < 300)
 
     it('crosses from the caller, and its result back from the callee', () => {
       vi.spyOn(performance, 'now').mockReturnValue(1000)
       const leaving = (direction: 'forward' | 'reverse') => heads({ comets: { current: [{ edgeId: 'e', direction, at: 1000, intensity: 1, call }] } })[0]!.x!
       expect(leaving('forward')).toBeLessThan(250)
       expect(leaving('reverse')).toBeGreaterThan(250)
+    })
+
+    it('runs a forward comet to the right of a two-way edge, a reverse one to its left with a hollow head, and one-way on the line', () => {
+      vi.spyOn(performance, 'now').mockReturnValue(1000)
+      const at = (direction: 'forward' | 'reverse', twoWay: boolean) => {
+        const { paints } = paintFrame({ nodes, edges, twoWayEdges: new Set(twoWay ? ['e'] : []), comets: { current: [{ edgeId: 'e', direction, at: 1000, intensity: 1, call }] } })
+        const head = (op: string) => paints.find(p => p.op === op && p.radius === 6 && p.x! > 200 && p.x! < 300)
+        return { y: (head('fill') ?? head('stroke'))!.y, hollow: head('stroke') !== undefined && head('fill') === undefined }
+      }
+      expect(at('forward', true)).toEqual({ y: 203, hollow: false })
+      expect(at('reverse', true)).toEqual({ y: 197, hollow: true })
+      expect(at('forward', false).y).toBe(200)
+      expect(at('reverse', false).y).toBe(200)
     })
 
     it('waits against the callee\'s rim once its comet lands, still under reduced motion', () => {
@@ -255,7 +268,7 @@ describe('GraphCanvas', () => {
         selectedNodeIds: new Set(), focusedNodeId: null, highlightedNodes: null, highlightedEdges: null, hoveredNodeId: null,
         hoveredEdgeId: null, flashNode: null, searchMatchIds: null, running: false, edgeStrokes: new Map(), edgeOffsets: new Map(), edgeLabels: new Map(),
         undirectedEdges: new Set(), activeSection: null, glows: [], markedEdges: new Set(), dimmedNodes: new Set(), dimmedEdges: new Set(), comets: { current: [] },
-        waitingCalls, busyNodes: new Set(), onHoverNode: () => {}, onHoverEdge: () => {}, onHoverCall,
+        waitingCalls, twoWayEdges: new Set(), busyNodes: new Set(), onHoverNode: () => {}, onHoverEdge: () => {}, onHoverCall,
       }) as unknown as React.ComponentProps<typeof GraphCanvas>
       const el = document.body.appendChild(document.createElement('div'))
       const root = createRoot(el)

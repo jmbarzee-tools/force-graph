@@ -266,7 +266,7 @@ one.
   give `calls`, one `Call` per attempt: `{ id, edgeId, calledAt,
   startedAt?, endedAt?, attempt?, outcome? }`, its times on the clock, each
   played as a comet out, a wait at the callee, a busy callee and the result
-  back ([SPEC § Playback](SPEC.md#playback) has the rules). A comet of a
+  back ([SPEC § Playback](SPEC.md#playback) has the rules); on an edge with results, calls run to the right of it and results back on its left, hollow-headed. A comet of a
   call, crossing or waiting, hands its record to `onCallHover` and
   `onCallClick`. Changing only `calls` keeps the layout running. Under `prefers-reduced-motion` no
   comet is sent, a waiting call sits still, and the stroke alone plays.

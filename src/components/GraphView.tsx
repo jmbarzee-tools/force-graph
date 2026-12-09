@@ -5,7 +5,7 @@ import React from 'react'
 import './GraphView.css'
 import { bucketsPassed, departures, inFlight } from '../graph/comets'
 import type { Comet } from '../graph/comets'
-import { busyAt, callKey, crossings, playableCalls, waitingAt } from '../graph/calls'
+import { busyAt, callKey, crossings, playableCalls, twoWayEdges, waitingAt } from '../graph/calls'
 import { bucketAt, intensityAt, nodesById, isContainment, peakOf, presentAt, seriesOf, unitWeight, windowOf, withContainmentEdges } from '../graph/model'
 import type { Call, Graph, GraphEdge, GraphNode } from '../graph/model'
 import type { FilterState, AxisLocks } from '../filter/types'
@@ -721,6 +721,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     const drawn = new Set(visibleEdges.filter(e => origins.get(e.id) === e.id).map(e => e.id))
     return calls.filter(c => drawn.has(c.edgeId))
   }, [calls, visibleEdges, origins])
+  const twoWay = React.useMemo(() => twoWayEdges(shownCalls), [shownCalls])
   const waitingCalls = React.useMemo(() => (playhead === null ? NO_CALLS : waitingAt(shownCalls, playhead)), [shownCalls, playhead])
   const busyNodes = React.useMemo(() => new Set(playhead === null ? [] : busyAt(shownCalls, playhead).map(c => edgeIndex.get(c.edgeId)!.targetId)), [shownCalls, playhead, edgeIndex])
 
@@ -1281,6 +1282,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
             dimmedEdges={visibleDimmed}
             comets={comets}
             waitingCalls={waitingCalls}
+            twoWayEdges={twoWay}
             busyNodes={busyNodes}
             onHoverCall={handleHoverCall}
             onClickCall={handleClickCall}

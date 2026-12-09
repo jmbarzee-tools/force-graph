@@ -423,6 +423,13 @@ and never hides.
   end gives `endedAt` as the window's `until`. Equal clock values are
   simultaneous. A seek sends the comets of the last two times it passes;
   from the whole window or moving back, only those at the playhead.
+- **Lanes.** An edge has traffic both ways when any of its calls has an
+  `endedAt`. On such an edge a forward comet and a waiting call run 3 px to
+  the right of the edge's direction and a reverse comet 3 px to its left,
+  measured from the edge's own line, parallel-edge offset included; edge
+  labels stay centred on the line between them. A reverse comet has a hollow
+  head, a ring, and a tail half as long. On any other edge comets stay on
+  the line. A comet's hit follows its lane.
 - **Which edges.** A call's `edgeId` names one of the host's edges; a
   derived containment edge takes no calls. A call plays on its edge while
   the edge is drawn as given at the playhead: not where a filter, a collapse or a span hides an
