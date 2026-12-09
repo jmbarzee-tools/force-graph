@@ -143,7 +143,7 @@ describe('GraphCanvas', () => {
     const all = {
       edges: [], viewport: { x: 200, y: 200, scale: 1 }, nodeScale: DEFAULT_NODE_SCALE, theme: 'light',
       selectedNodeIds: new Set(), focusedNodeId: null, highlightedNodes: null, highlightedEdges: null, hoveredNodeId: null,
-      hoveredEdgeId: null, flashNode: null, searchMatchIds: null, running: false, edgeStrokes: new Map(), edgeOffsets: new Map(),
+      hoveredEdgeId: null, flashNode: null, searchMatchIds: null, running: false, edgeStrokes: new Map(), edgeOffsets: new Map(), edgeLabels: new Map(),
       undirectedEdges: new Set(), activeSection: null, glows: [], markedEdges: new Set(), dimmedNodes: new Set(), dimmedEdges: new Set(), comets: { current: [] }, ...props,
     } as unknown as React.ComponentProps<typeof GraphCanvas>
     const el = document.body.appendChild(document.createElement('div'))
@@ -208,6 +208,15 @@ describe('GraphCanvas', () => {
     const comets = paths({ comets: { current: [{ edgeId: 'e', at: 1000, intensity: 1 }] } })
     expect(comets.length).toBeGreaterThan(1)
     expect(Math.max(...comets)).toBe(0.2)
+  })
+
+  it('draws an edge label from a mid zoom', () => {
+    const nodes = [simNode('a', 0), simNode('b', 100)]
+    const edges = [{ id: 'e', sourceId: 'a', targetId: 'b' }]
+    const edgeLabels = new Map([['e', { text: '7', stop: 0.5 }]])
+    const label = (scale: number) => paintFrame({ nodes, edges, edgeLabels, viewport: { x: 200, y: 200, scale } }).texts.find(t => t.text === '7')
+    expect(label(1)).toBeDefined()
+    expect(label(0.5)).toBeUndefined()
   })
 
   it('starts a flash outside the node\'s rings', () => {

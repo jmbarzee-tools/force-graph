@@ -20,6 +20,8 @@ const programmeOf = (catalog: Catalog, codes: readonly string[]): Record<string,
 /** A twelve-week term, a bucket a day. */
 const DAYS = 84
 const TERM: TimeWindow = { since: Date.UTC(2026, 0, 5), until: Date.UTC(2026, 2, 30), buckets: DAYS }
+/** A requirement at least this heavy, against the heaviest, carries its lookup total as a label. */
+const HEAVY = 0.75
 /** A small, stable hash of a string, so each requirement keeps its own days on every load. */
 const hashOf = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)
 /**
@@ -60,13 +62,17 @@ export function buildGraph(catalog: Catalog): Graph {
     const to = byCode.get(req.code)
     if (!to) return // reported as a finding by the host shell
     const weighs = credits.get(req.code)!
+    const id = `${req.kind}:${from}->${to}`
+    const weight = weighs / heaviest
+    const series = lookups(id, levelOf(req.code), weighs)
     edges.push({
-      id: `${req.kind}:${from}->${to}`,
+      id,
       sourceId: from,
       targetId: to,
       values: { [LINK]: req.kind },
-      weight: weighs / heaviest,
-      series: lookups(`${req.kind}:${from}->${to}`, levelOf(req.code), weighs),
+      weight,
+      series,
+      label: weight >= HEAVY ? String(series.reduce((a, b) => a + b, 0)) : undefined,
     })
   }
 
