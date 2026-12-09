@@ -25,7 +25,7 @@ export interface Comet {
  * The buckets whose start the playhead passed moving from `from` to `to`, both
  * clock values in `window`: each start in `(from, to]`, the last
  * `BUCKETS_PER_MOVE` of them. From the whole window or moving back, only the
- * bucket landed on the start of; to the whole window, none.
+ * bucket that starts at `to`; to the whole window, none.
  */
 export function bucketsPassed(window: TimeWindow, from: number | null, to: number | null): number[] {
   if (to === null) return []

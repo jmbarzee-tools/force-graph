@@ -29,7 +29,6 @@ const labels = { [CAMPUS]: CAMPUS_LABEL }
 /** What is not offered in the Autumn term, which the toggle dims as context, and the edges that touch it. */
 const OFF_TERM = new Set(graph.nodes.filter(n => n.values[TERM] && n.values[TERM] !== 'Autumn').map(n => n.id))
 const OFF_TERM_EDGES = new Set(graph.edges.filter(e => OFF_TERM.has(e.sourceId) || OFF_TERM.has(e.targetId)).map(e => e.id))
-/** The term's clock is epoch milliseconds: the scrubber shows each as a date. */
 const DATE = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
 /** Opens selected: ringed by term, dashed (no department owns IDST) and a copy of PHIL 300. */
 const OPENING = [nodeByCode.get('IDST 300')!]

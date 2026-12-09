@@ -343,10 +343,10 @@ function unheldBy(selection: ReadonlySet<string>, hostIndex: ReadonlyMap<string,
   return new Set([...selection].filter(id => !hostIndex.has(id)))
 }
 
-const isSpeed = (speed: number | undefined): speed is number => speed !== undefined && Number.isFinite(speed) && speed > 0
+const isSpeed = (n: number) => Number.isFinite(n) && n > 0
 
 function speedInvalid(speed: number): GraphDiagnostic {
-  return { severity: 'warning', code: 'playback-speed-invalid', message: `the playback speed ${speed} is not one: it needs a finite number of clock units per second above 0; play crosses the window in 10 s` }
+  return { severity: 'warning', code: 'playback-speed-invalid', message: `the playback speed ${speed} is not one: it needs a finite number of clock units per second above 0; play uses the default` }
 }
 
 function selectedMissing(id: string): GraphDiagnostic {
@@ -693,8 +693,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   }, [typeStrokes, bucket, timeWindow, peak])
 
   // Each bucket start the playhead passes sends a comet down every directed
-  // dependency edge active in that bucket. Reduced motion sends none: the
-  // stroke alone plays.
+  // dependency edge active in that bucket.
   const comets = React.useRef<Comet[]>([])
   const lastPlayhead = React.useRef<number | null>(null)
   React.useEffect(() => {
@@ -766,12 +765,13 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     (a, b) => listEqual(a.map(d => d.message), b.map(d => d.message)))
   // The filter's entries, not its choices: a toggle does not recompute the list.
   const entries = useStable(axesOf(filter), listEqual)
+  const speed = playbackSpeed !== undefined && isSpeed(playbackSpeed) ? playbackSpeed : undefined
   const diagnostics = React.useMemo(() => {
     const tiers = coloringDiagnostics({ fill: fillTier, ring: ringTier, glow: glowTier }, taxonomy)
-    const speed = playbackSpeed === undefined || isSpeed(playbackSpeed) ? [] : [speedInvalid(playbackSpeed)]
-    const added = [...tiers, ...filterDiagnostics(taxonomy, entries), ...frame.diagnostics, ...[...unheld].map(selectedMissing), ...ignored, ...speed]
+    const refused = playbackSpeed !== undefined && speed === undefined ? [speedInvalid(playbackSpeed)] : []
+    const added = [...tiers, ...filterDiagnostics(taxonomy, entries), ...frame.diagnostics, ...[...unheld].map(selectedMissing), ...ignored, ...refused]
     return added.length ? [...graphDiagnostics, ...added] : graphDiagnostics
-  }, [graphDiagnostics, fillTier, ringTier, glowTier, taxonomy, entries, frame, unheld, ignored, playbackSpeed])
+  }, [graphDiagnostics, fillTier, ringTier, glowTier, taxonomy, entries, frame, unheld, ignored, playbackSpeed, speed])
   const selectedRef = useLatest(selected)
   const onSelectionChangeRef = useLatest(onSelectionChange)
   // Read through refs so the callback never goes stale: the physics loop
@@ -1345,7 +1345,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
         </>}
       </div>}
 
-      {show.scrubber && timeWindow && <Scrubber window={timeWindow} playhead={playhead} onPlayheadChange={setPlayhead} label={playheadLabel} speed={isSpeed(playbackSpeed) ? playbackSpeed : undefined} />}
+      {show.scrubber && timeWindow && <Scrubber window={timeWindow} playhead={playhead} onPlayheadChange={setPlayhead} label={playheadLabel} speed={speed} />}
 
       {/* Control panel */}
       {show.controls && <GraphControlPanel

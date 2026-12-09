@@ -238,12 +238,9 @@ one.
   own units (a day, a step, a sequence row, a millisecond), where equal
   values are simultaneous. A graph may declare a `window`, a `TimeWindow` of
   `{ since, until, buckets }` on that clock, and an edge a `series`, one
-  count per bucket. **Breaking:** `window` is no longer read as epoch
-  milliseconds, and `playhead`, `defaultPlayhead` and `onPlayheadChange`
-  carry a clock value, no longer a bucket index: a bucket index left over
-  is clamped into `[since, until]` without a warning. A host that wants
-  dates on the bar writes them with `playheadLabel`. At the
-  view's `playhead`, a clock value in `[since, until]`, an edge with a series
+  count per bucket. `playhead`, `defaultPlayhead` and `onPlayheadChange`
+  carry a clock value in `[since, until]`, clamped; a host wanting dates
+  writes them with `playheadLabel`. At the view's `playhead`, an edge with a series
   strokes its count there over the heaviest bucket in
   the whole graph, widened by it as by a weight and faded with it, to a
   fifth of its alpha at a count of 0; at `null`, the whole window, every
