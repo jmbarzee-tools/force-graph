@@ -144,7 +144,7 @@ describe('GraphCanvas', () => {
       edges: [], viewport: { x: 200, y: 200, scale: 1 }, nodeScale: DEFAULT_NODE_SCALE, theme: 'light',
       selectedNodeIds: new Set(), focusedNodeId: null, highlightedNodes: null, highlightedEdges: null, hoveredNodeId: null,
       hoveredEdgeId: null, flashNode: null, searchMatchIds: null, running: false, edgeStrokes: new Map(), edgeOffsets: new Map(),
-      undirectedEdges: new Set(), activeSection: null, glows: [], markedEdges: new Set(), ...props,
+      undirectedEdges: new Set(), activeSection: null, glows: [], markedEdges: new Set(), comets: { current: [] }, ...props,
     } as unknown as React.ComponentProps<typeof GraphCanvas>
     const el = document.body.appendChild(document.createElement('div'))
     const root = createRoot(el)

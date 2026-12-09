@@ -217,9 +217,12 @@ export function weighted(stroke: EdgeStroke, w: number): EdgeStroke {
   return w ? { ...stroke, width: stroke.width * (1 + w) } : stroke
 }
 
-/** The stroke at an intensity in `[0, 1]`: widened by it, as `weighted`, and its alpha scaled by it. */
+/** The share of its alpha a played edge keeps at an intensity of 0: a quiet edge stays a faint line, not a gap. */
+export const PLAYED_FLOOR = 0.2
+
+/** The stroke at an intensity in `[0, 1]`: widened by it, as `weighted`, and its alpha faded with it down to `PLAYED_FLOOR`. */
 export function played(stroke: EdgeStroke, u: number): EdgeStroke {
-  return { ...weighted(stroke, u), alpha: stroke.alpha * u }
+  return { ...weighted(stroke, u), alpha: stroke.alpha * (PLAYED_FLOOR + (1 - PLAYED_FLOOR) * u) }
 }
 
 /** The values at one end of an edge type, as a list: `every` declared value where the end is left out. */

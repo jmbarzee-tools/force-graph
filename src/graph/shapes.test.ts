@@ -15,9 +15,10 @@ describe('weighted', () => {
 })
 
 describe('played', () => {
-  it('widens by the intensity and scales the alpha by it', () => {
+  it('widens by the intensity and fades the alpha with it, to a floor', () => {
     const at = played(NEUTRAL_STROKE, 0.5)
     expect(at.width).toBeCloseTo(1.8)
-    expect(at.alpha).toBeCloseTo(0.35)
+    expect(at.alpha).toBeCloseTo(0.42)
+    expect(played(NEUTRAL_STROKE, 0).alpha).toBeCloseTo(0.14)
   })
 })

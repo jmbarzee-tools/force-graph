@@ -204,7 +204,7 @@ it('strokes an edge at the playhead by its series over the peak, and leaves the 
   expect(strokeOf('a').alpha).toBeCloseTo(0.7)
   await render(0.5)
   expect(strokeOf('a').width).toBeCloseTo(1.2 * 1.5)
-  expect(strokeOf('a').alpha).toBeCloseTo(0.7 * 0.5)
+  expect(strokeOf('a').alpha).toBeCloseTo(0.7 * (0.2 + 0.8 * 0.5))
   expect(strokeOf('b').width).toBeCloseTo(1.2 * 1.5)
   await render(7)
   expect(strokeOf('a').alpha).toBeCloseTo(0.7)
@@ -215,7 +215,7 @@ it('strokes an edge at the playhead by its series over the peak, and leaves the 
 it('keeps its own playhead from defaultPlayhead, moved by the scrubber', async () => {
   const onPlayheadChange = vi.fn()
   const view = await mount({ defaultPlayhead: 0, onPlayheadChange }, played)
-  expect(strokeOf('a').alpha).toBe(0)
+  expect(strokeOf('a').alpha).toBeCloseTo(0.7 * 0.2)
   await act(async () => view.el.querySelector<HTMLButtonElement>('[aria-label="Whole window"]')!.click())
   expect(onPlayheadChange).toHaveBeenLastCalledWith(null)
   expect(strokeOf('a').alpha).toBeCloseTo(0.7)
