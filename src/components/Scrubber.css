@@ -2,6 +2,7 @@
 @layer gv {
 .gv-scrubber {
   flex: 1 1 auto;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -29,8 +30,8 @@
 }
 
 .gv-scrubber-seek {
-  flex: 1;
-  min-width: 160px;
+  flex: 1 1 160px;
+  min-width: 0;
   accent-color: var(--gv-accent);
 }
 

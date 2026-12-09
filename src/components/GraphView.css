@@ -515,9 +515,7 @@
   pointer-events: auto;
 }
 
-/* With host controls the bar sizes to its content, no narrower than the bare
-   bar, so the seek track keeps its floor; in a narrow pane the controls wrap
-   below the scrubber instead of squeezing the track. */
+/* Grows to fit host controls; in a narrow pane they wrap below the scrubber. */
 .gv-playbar.with-controls {
   width: max-content;
   min-width: min(520px, calc(100% - 24px));

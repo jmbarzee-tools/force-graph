@@ -150,9 +150,10 @@ Above the bottom centre sits the playback bar: the scrubber, then the host's
 `playbackControls` in the bar's own type and spacing. The bar shows for a
 valid `window` or for `playbackControls`; `chrome.scrubber: false` drops the
 scrubber and keeps the bar, hugging the controls, while the host has content
-in it. The bar is 520 px wide (less in a narrow pane); with `playbackControls`
-beside the scrubber it grows to fit them, and in a narrow pane they wrap below
-the scrubber, so the seek track keeps at least 160 px. With neither, no bar shows. A host's buttons in the bar take its button
+in it. The bar grows to fit `playbackControls` beside the scrubber, and in a
+narrow pane they wrap below it, so the seek track keeps a usable width (160 px
+where the pane has room, less only when even a bare scrubber cannot fit). With
+neither, no bar shows. A host's buttons in the bar take its button
 look, which the host's own styles override.
 
 `chrome` turns each part off. Every word the pane and its bar render is one
