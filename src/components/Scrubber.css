@@ -42,4 +42,14 @@
   color: var(--gv-color-text-muted);
   white-space: nowrap;
 }
+
+.gv-scrubber-skip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--gv-color-text-muted);
+  white-space: nowrap;
+}
 }

@@ -3,10 +3,11 @@
 
 import React from 'react'
 import './GraphView.css'
-import { bucketsPassed, departures, inFlight } from '../graph/comets'
+import { bucketsPassed, COMET_MS, departures, inFlight } from '../graph/comets'
 import type { Comet } from '../graph/comets'
 import { busyAt, callKey, crossings, playableCalls, waitingAt } from '../graph/calls'
-import { bucketAt, intensityAt, nodesById, isContainment, peakOf, presentAt, seriesOf, unitWeight, windowOf, withContainmentEdges } from '../graph/model'
+import { bucketAt, intensityAt, nodesById, isContainment, peakOf, presentAt, seriesOf, spanOf, unitWeight, windowOf, withContainmentEdges } from '../graph/model'
+import { quietUntil } from '../graph/quiet'
 import type { Call, Graph, GraphEdge, GraphNode } from '../graph/model'
 import type { FilterState, AxisLocks } from '../filter/types'
 import { axesOf, changedAxes, filterAxesOf, initialFilter, filterStatesEqual, hiddenMatchesOf, listEqual, locksEqual, passesAxes, reseedFilter, setsEqual } from '../filter/types'
@@ -742,6 +743,15 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     if (sent.length > 0) comets.current = inFlight(comets.current, sent, now)
   }, [playhead]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Play skips what is quiet among what the filter shows: no comet still
+  // crossing, no call waiting or busy, until the next event.
+  const series = React.useMemo(() => filteredEdges.map(e => seriesOf(e, timeWindow)).filter(s => s !== undefined), [filteredEdges, timeWindow])
+  const spans = React.useMemo(() => filteredNodes.map(n => spanOf(hostIndex.get(n.id) ?? n)).filter(s => s !== undefined), [filteredNodes, hostIndex])
+  const quiet = (at: number) => {
+    const now = performance.now()
+    return !timeWindow || comets.current.some(c => now - c.at < COMET_MS) ? null : quietUntil(timeWindow, series, shownCalls, spans, at)
+  }
+
   // Parallel dependency edges — two or more between one pair of visible nodes,
   // kept apart — take lanes a few pixels either side of the line so
   // both read. One pass per visible set.
@@ -1402,7 +1412,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
       </div>}
 
       {(scrubbing || hasControls) && <div className={`gv-playbar${scrubbing ? '' : ' controls-only'}`}>
-        {scrubbing && <Scrubber window={scrubbing}playhead={playhead} onPlayheadChange={setPlayhead} label={playheadLabel} speed={speed} />}
+        {scrubbing && <Scrubber window={scrubbing} playhead={playhead} onPlayheadChange={setPlayhead} label={playheadLabel} speed={speed} quietUntil={quiet} />}
         {hasControls && <div className="gv-playbar-controls">{playbackControls}</div>}
       </div>}
 

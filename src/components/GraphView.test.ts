@@ -480,10 +480,15 @@ describe('the scrubber', () => {
     vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => frames.push(f))
     vi.stubGlobal('cancelAnimationFrame', () => {})
   })
-  afterEach(() => { vi.unstubAllGlobals() })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+  // A call busy over the whole window: never quiet, so play keeps its speed.
+  const busy: Graph = { ...played, calls: [{ id: 'c', edgeId: 'b', calledAt: 0, startedAt: 0, endedAt: 2 }] }
   const playAt = async (props: Partial<GraphViewProps>) => {
     const onPlayheadChange = vi.fn()
-    const view = await mount({ defaultPlayhead: 0, onPlayheadChange, ...props }, played)
+    const view = await mount({ defaultPlayhead: 0, onPlayheadChange, ...props }, busy)
     await act(async () => view.el.querySelector<HTMLButtonElement>('[aria-label="Play the timeline"]')!.click())
     await frame(1000)
     await frame(2000)
@@ -512,7 +517,7 @@ describe('the scrubber', () => {
     const el = document.createElement('div')
     const root = newRoot(el)
     const render = (playbackSpeed: number) => act(async () => {
-      root.render(React.createElement(GraphView, { graph: played, taxonomy, defaultPlayhead: 0, onPlayheadChange, playbackSpeed }))
+      root.render(React.createElement(GraphView, { graph: busy, taxonomy, defaultPlayhead: 0, onPlayheadChange, playbackSpeed }))
     })
     await render(0.5)
     await act(async () => el.querySelector<HTMLButtonElement>('[aria-label="Play the timeline"]')!.click())
@@ -528,6 +533,73 @@ describe('the scrubber', () => {
     const { at, el } = await playAt({ playbackSpeed: 5 })
     expect(at).toBe(2)
     expect(el.querySelector('[aria-label="Play the timeline"]')).not.toBeNull()
+  })
+
+  describe('over a quiet stretch', () => {
+    // Ten buckets of one unit, and `a` counting only in bucket 8: quiet from 0 to 8.
+    const gap: Graph = { ...played, window: { since: 0, until: 10, buckets: 10 }, edges: [{ id: 'a', sourceId: 'n0', targetId: 'n1', series: [0, 0, 0, 0, 0, 0, 0, 0, 3, 0] }] }
+    const note = (el: HTMLElement) => el.querySelector('.gv-scrubber-skip')!.textContent
+    const open = async (defaultPlayhead: number, graph = gap) => {
+      const onPlayheadChange = vi.fn()
+      const view = await mount({ defaultPlayhead, onPlayheadChange, playbackSpeed: 1 }, graph)
+      const play = () => act(async () => view.el.querySelector<HTMLButtonElement>('[aria-label="Play the timeline"]')!.click())
+      return { el: view.el, play, at: () => onPlayheadChange.mock.lastCall![0] as number }
+    }
+
+    it('passes in half a second, back at the speed a quarter-second before the next event, saying so meanwhile', async () => {
+      const view = await open(0)
+      expect(view.el.querySelector('.gv-scrubber-skip')!.getAttribute('role')).toBe('status')
+      expect(note(view.el)).toBe('')
+      await view.play()
+      await frame(1000)
+      expect(note(view.el)).toBe('Skipping a quiet stretch')
+      expect(view.el.querySelector('.gv-scrubber-skip svg')).not.toBeNull()
+      await frame(1250)
+      expect(view.at()).toBeCloseTo(3.875)
+      await frame(1500)
+      expect(view.at()).toBeCloseTo(7.75)
+      expect(note(view.el)).toBe('')
+      await frame(1600)
+      expect(view.at()).toBeCloseTo(7.85)
+    })
+
+    it('waits for the last comet sent to land', async () => {
+      vi.stubGlobal('matchMedia', () => ({ matches: false }))
+      const now = vi.spyOn(performance, 'now').mockReturnValue(1000)
+      // A call out and back at 8, a tenth after play starts: its comets leave as play passes it.
+      const view = await open(7.9, { ...gap, calls: [{ id: 'c', edgeId: 'a', calledAt: 8, endedAt: 8 }] })
+      await view.play()
+      await frame(1000)
+      await frame(1200)
+      await frame(1500)
+      expect(view.at()).toBeCloseTo(8.4)
+      expect(note(view.el)).toBe('')
+      now.mockReturnValue(1800)
+      await frame(1600)
+      expect(note(view.el)).toBe('Skipping a quiet stretch')
+    })
+
+    it('stops on a seek, and a seek never skips', async () => {
+      const view = await open(0)
+      await view.play()
+      await frame(1000)
+      const seek = view.el.querySelector<HTMLInputElement>('.gv-scrubber-seek')!
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(seek, '2')
+        seek.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      expect(view.at()).toBe(2)
+      expect(note(view.el)).toBe('')
+    })
+
+    it('skips under reduced motion too', async () => {
+      vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce') }))
+      const view = await open(0)
+      await view.play()
+      await frame(1000)
+      await frame(1500)
+      expect(view.at()).toBeCloseTo(7.75)
+    })
   })
 })
 
