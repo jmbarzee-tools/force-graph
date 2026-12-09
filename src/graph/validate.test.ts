@@ -105,3 +105,11 @@ describe('a time window', () => {
     expect(named(undefined)).toEqual(everySeries)
   })
 })
+
+describe('a node span', () => {
+  it('is a warning when a bound is not finite or until comes before from', () => {
+    const spans = [{ from: 0 }, { from: 0, until: 0 }, { from: 2, until: 1 }, { from: NaN }, { from: 0, until: Infinity }]
+    const graph: Graph = { nodes: spans.map((span, i) => ({ ...node(`n${i}`), span })), edges: [] }
+    expect(validateGraph(graph, taxonomy).filter(d => d.code === 'node-span-invalid').map(d => [d.severity, d.nodeId])).toEqual([['warning', 'n2'], ['warning', 'n3'], ['warning', 'n4']])
+  })
+})

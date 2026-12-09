@@ -67,6 +67,29 @@ export interface GraphNode {
    * copies of its body behind it. A mark, never a count. Absent, one body.
    */
   stack?: boolean
+
+  /** When the node exists on the clock, both ends included; absent, always. Outside it the playhead hides the node and its edges, and the layout keeps it. Changing only spans redraws. */
+  span?: NodeSpan
+}
+
+/** A stretch of the host's clock. */
+export interface NodeSpan {
+  /** Where it begins. */
+  from: number
+  /** Where it ends, not before `from`. Absent, it does not end. */
+  until?: number
+}
+
+/** The span when it is one: finite bounds, `until` not before `from`. A span that is not is `validateGraph`'s to name, and the node shows at every playhead. */
+export function spanOf(node: Pick<GraphNode, 'span'>): NodeSpan | undefined {
+  const s = node.span
+  return s && Number.isFinite(s.from) && (s.until === undefined || (Number.isFinite(s.until) && s.until >= s.from)) ? s : undefined
+}
+
+/** Whether the node exists at playhead `at`; at `null`, the whole window, every node does. */
+export function presentAt(node: Pick<GraphNode, 'span'>, at: number | null): boolean {
+  const s = spanOf(node)
+  return at === null || !s || (at >= s.from && (s.until === undefined || at <= s.until))
 }
 
 /** The key a node's copies share: its `copyKey`, or its own id. */
@@ -307,7 +330,7 @@ const redraw: Field<unknown> = { on: 'redraw', same: identical }
 /** What each field of a node, edge and graph costs when it changes. */
 const NODE = {
   id: layout, name: layout, parentId: layout, copyKey: layout, ring: layout, stack: layout,
-  payload: layout,
+  payload: layout, span: { on: 'redraw', same: (a, b) => a?.from === b?.from && a?.until === b?.until },
   values: { on: 'layout', same: sameValues }, badges: { on: 'layout', same: sameList },
 } satisfies Fields<GraphNode>
 const EDGE = {
