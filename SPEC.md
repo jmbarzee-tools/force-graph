@@ -307,6 +307,8 @@ everything else dims to 20% (50% while anything glows). `highlight` may widen or
 replace the walk — a catalog department highlights the courses and labs it
 contains and what they require.
 
+A host's `dimmedNodes`/`dimmedEdges` dim to the same alpha, and neither the highlight nor the search lifts them, and a dimmed node stays hoverable and selectable.
+
 The hover box, beside the node, holds:
 
 1. the value's icon and the name;

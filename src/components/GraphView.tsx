@@ -184,7 +184,7 @@ export interface GraphViewProps {
   defaultColoring?: Coloring
   /** Edges to mark, by id, with a dashed band behind their stroke; a graduated edge is marked when the edge it stands for is. */
   markedEdges?: ReadonlySet<string>
-  /** Nodes to draw at the dim alpha, by id, as the highlight and the search dim the rest; they keep their place, their edges, and their hover, selection and search. */
+  /** Nodes to draw at the dim alpha, by id. */
   dimmedNodes?: ReadonlySet<string>
   /** Edges to draw at the dim alpha, by id; a graduated edge is dimmed when the edge it stands for is. */
   dimmedEdges?: ReadonlySet<string>
@@ -679,12 +679,13 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     useVisibleGraph(simRef, simVersion, filter, filterAxes, taxonomy)
   // What the playhead shows of it: a node outside its span, and every edge
   // at it, is neither drawn nor hit. The simulation keeps reading the
-  // filtered set, so a seek moves nothing. The id set is the filtered one while
-  // the playhead hides nothing, so a reload that changes no span moves no reader.
+  // filtered set, so a seek moves nothing. The id and edge sets are the filtered
+  // ones while the playhead hides nothing, so a reload that changes no span moves no reader.
   const { visibleNodes, visibleEdges, visibleIds } = React.useMemo(() => {
     const nodes = filteredNodes.filter(n => presentAt(hostIndex.get(n.id) ?? n, playhead))
-    const ids = nodes.length === filteredNodes.length ? filteredIds : new Set(nodes.map(n => n.id))
-    return { visibleNodes: nodes, visibleIds: ids, visibleEdges: filteredEdges.filter(e => ids.has(e.sourceId) && ids.has(e.targetId)) }
+    const absent = nodes.length !== filteredNodes.length
+    const ids = absent ? new Set(nodes.map(n => n.id)) : filteredIds
+    return { visibleNodes: nodes, visibleIds: ids, visibleEdges: absent ? filteredEdges.filter(e => ids.has(e.sourceId) && ids.has(e.targetId)) : filteredEdges }
   }, [filteredNodes, filteredEdges, filteredIds, hostIndex, playhead])
   visibleNodesRef.current = visibleNodes
   const visibleEdgesRef = useLatest(visibleEdges)
@@ -711,11 +712,10 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     }
     return comets
   }, [typeStrokes, edgeTypes, taxonomy])
-  // At a playhead, an edge with a series strokes its count there over the
-  // peak of the whole graph, not of what the filter shows; else its weight.
-  // The playback bar: the scrubber over a valid window, and the host's controls.
   const scrubbing = show.scrubber ? timeWindow : undefined
   const hasControls = React.Children.count(playbackControls) > 0
+  // At a playhead, an edge with a series strokes its count there over the
+  // peak of the whole graph, not of what the filter shows; else its weight.
   const peak = React.useMemo(() => peakOf(graph.edges, timeWindow), [graph, timeWindow])
   const bucket = timeWindow && playhead !== null ? bucketAt(timeWindow, playhead) : null
   const edgeStrokes = React.useMemo(() => {
@@ -939,10 +939,6 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   })
 
   const { hover: handleHoverNode, hold: holdNodeHover } = useHoverGrace(setHoveredNodeId)
-  // A node the playhead takes away is no longer hovered.
-  React.useEffect(() => {
-    if (hoveredNodeId !== null && !visibleIds.has(hoveredNodeId)) setHoveredNodeId(null)
-  }, [hoveredNodeId, visibleIds, setHoveredNodeId])
   // The edge under the pointer, anchored where the pointer met it; shown only
   // while no node is hovered and only while the edge is drawn.
   const [hoveredEdge, setHoveredEdge] = React.useState<EdgeHover | null>(null)
@@ -950,6 +946,11 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   const { hover: handleHoverEdge, hold: holdEdgeHover } = useHoverGrace(keepEdgeAnchor)
   const shownEdgeIds = React.useMemo(() => new Set(visibleEdges.map(e => e.id)), [visibleEdges])
   const shownEdge = hoveredNodeId === null && hoveredEdge && shownEdgeIds.has(hoveredEdge.id) ? hoveredEdge : null
+  // A node or edge the playhead takes away is no longer hovered.
+  React.useEffect(() => {
+    if (hoveredNodeId !== null && !visibleIds.has(hoveredNodeId)) setHoveredNodeId(null)
+    if (hoveredEdge && !shownEdgeIds.has(hoveredEdge.id)) setHoveredEdge(null)
+  }, [hoveredNodeId, hoveredEdge, visibleIds, shownEdgeIds, setHoveredNodeId])
   const shownOrigin = shownEdge && (edgeIndex.get(origins.get(shownEdge.id)!) ?? null)
 
   // What the host hears: the hover, a double-click, the resolved theme and
@@ -1443,6 +1444,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
         </>}
       </div>}
 
+      {/* The playback bar: the scrubber over a valid window, and the host's controls. */}
       {(scrubbing || hasControls) && <div className={`gv-playbar${scrubbing ? '' : ' controls-only'}`}>
         {scrubbing && <Scrubber window={scrubbing} playhead={playhead} onPlayheadChange={setPlayhead} label={playheadLabel} speed={speed} quietUntil={quiet} />}
         {hasControls && <div className="gv-playbar-controls">{playbackControls}</div>}
