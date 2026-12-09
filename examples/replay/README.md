@@ -16,11 +16,12 @@ are in [`graph.ts`](graph.ts), one per line, grouped by the moment in the story.
 | Call and result in two lanes | `charge-card`: attempt 1's result and attempt 2's call cross | T+26 |
 | Comets per edge type | start, signal, activity, child and Nexus edges, each call brighter than its edge and each result darker | any time, in both themes |
 | A quiet stretch skipped | the durable timer; the bar says "Skipping a quiet stretch" | play from T+58 |
-| Dimming | "Dim what this run didn't touch" dims `refund`, `restock` and their edges | any time |
+| Dimming | "Dim what this run didn't touch", off at first, dims `refund`, `restock` and their edges | any time |
 | Edge labels | how many calls each edge carried, `×3` on `charge-card` | any time |
-| End marks | failed and timed out on `charge-card`; cancelled on `book-courier`; timed out on `send-receipt`; the courier's late result and the client's signal never received by `shipping` | T+24, T+34, T+392, T+450, T+460, T+530, or "Whole window" for all |
+| A call ends badly and shatters | failed and timed out on `charge-card`; cancelled on `book-courier`; timed out on `send-receipt` | T+24, T+34, T+392, T+530 |
+| A message lands on nothing and ripples | the client's signal to `shipping` before it starts; the courier's result after `shipping` ends | T+14, T+450 |
 | Controls in the bar | "Next call" seeks to the next call; 1×, 4× and 16× pick the speed | any time |
-| Hover | a comet or mark fills the readout beside the caption, through `onCallHover` | any time |
+| Hover | a comet, shatter or ripple fills the readout beside the caption, through `onCallHover` | any time |
 
 ## Run
 

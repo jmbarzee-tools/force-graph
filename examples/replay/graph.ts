@@ -85,6 +85,8 @@ const calls: Call[] = [
   { id: 'reserve-stock', edgeId: 'order->reserve-stock', calledAt: 2, startedAt: 5, endedAt: 9 },
   // Another namespace checks for fraud, through Nexus.
   { id: 'fraud-check', edgeId: 'order->fraud-check', calledAt: 11, startedAt: 11, endedAt: 18 },
+  // The client signals a new address to shipping, which has not started yet.
+  { id: 'change-address', edgeId: 'client->shipping', calledAt: 14 },
   // The card is charged on the third attempt.
   { id: 'charge-card', edgeId: 'order->charge-card', calledAt: 20, startedAt: 20, endedAt: 24, attempt: 1, outcome: 'failed' },
   { id: 'charge-card', edgeId: 'order->charge-card', calledAt: 26, startedAt: 26, endedAt: 34, attempt: 2, outcome: 'timedOut' },
@@ -96,8 +98,6 @@ const calls: Call[] = [
   { id: 'shipping', edgeId: 'order->shipping', calledAt: 380, startedAt: 380, endedAt: 430 },
   { id: 'book-courier-1', edgeId: 'shipping->book-courier', calledAt: 384, startedAt: 384, endedAt: 392, outcome: 'cancelled' },
   { id: 'book-courier-2', edgeId: 'shipping->book-courier', calledAt: 396, startedAt: 400, endedAt: 450 },
-  // The client signals shipping, which has already ended.
-  { id: 'change-address', edgeId: 'client->shipping', calledAt: 460 },
   // The receipt is scheduled, but no worker ever starts it.
   { id: 'send-receipt', edgeId: 'order->send-receipt', calledAt: 470, endedAt: 530, outcome: 'timedOut' },
 ]

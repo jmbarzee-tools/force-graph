@@ -17,7 +17,7 @@ const OUTCOME: Record<CallOutcome, string> = {
   timedOut: DEFAULT_STRINGS.callTimedOut,
   cancelled: DEFAULT_STRINGS.callCancelled,
 }
-/** The call as its record has it; a mark's tooltip names an outcome the library inferred. */
+/** The call as its record has it; a shatter's or ripple's tooltip names an outcome the library inferred. */
 const describe = (call: Call) => [
   call.id,
   call.attempt && `attempt ${call.attempt}`,
@@ -28,7 +28,7 @@ function App() {
   const [theme, setTheme] = React.useState<ThemeChoice>('system')
   const [playhead, setPlayhead] = React.useState<number | null>(0)
   const [speed, setSpeed] = React.useState(1)
-  const [dim, setDim] = React.useState(true)
+  const [dim, setDim] = React.useState(false)
   const [hovered, setHovered] = React.useState<Call | null>(null)
   const { scopeProps } = useScheme(taxonomy, { choice: theme })
   const next = CALL_TIMES.find(t => playhead === null || t > playhead)
