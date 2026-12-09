@@ -2,10 +2,11 @@
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { drawGhosts, drawRing, edgeAt, FOCUS_DASH, GraphCanvas, SELECTION_WIDTH } from './GraphCanvas'
+import { drawGhosts, drawRing, edgeAt, FOCUS_DASH, GraphCanvas, SELECTION_WIDTH, traceOutcome } from './GraphCanvas'
 import { TaxonomyContext } from './graph-view/useTaxonomy'
 import { createTaxonomy, engineOf } from '../graph/taxonomy'
 import type { Call, GraphEdge } from '../graph/model'
+import type { EndMark } from '../graph/outcomes'
 import type { EdgeStroke } from '../graph/scheme'
 import { NEUTRAL_STROKE } from '../graph/shapes'
 import { DEFAULT_NODE_SCALE, nodeSizeMul } from '../graph/node-scale'
@@ -115,7 +116,7 @@ describe('GraphCanvas', () => {
     const onHoverNode = vi.fn()
     const onHoverEdge = vi.fn()
     const onHoverCall = vi.fn()
-    const props = { nodes: [], edges: [], onHoverNode, onHoverEdge, onHoverCall } as unknown as React.ComponentProps<typeof GraphCanvas>
+    const props = { nodes: [], edges: [], absentEdges: [], absentNodes: [], onHoverNode, onHoverEdge, onHoverCall } as unknown as React.ComponentProps<typeof GraphCanvas>
     const el = document.body.appendChild(document.createElement('div'))
     const root = createRoot(el)
     act(() => root.render(React.createElement(TaxonomyContext.Provider, { value: createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind' }] }) },
@@ -149,7 +150,7 @@ describe('GraphCanvas', () => {
       selectedNodeIds: new Set(), focusedNodeId: null, highlightedNodes: null, highlightedEdges: null, hoveredNodeId: null,
       hoveredEdgeId: null, flashNode: null, searchMatchIds: null, running: false, edgeStrokes: new Map(), edgeComets: new Map(), edgeOffsets: new Map(), edgeLabels: new Map(),
       undirectedEdges: new Set(), activeSection: null, glows: [], markedEdges: new Set(), dimmedNodes: new Set(), dimmedEdges: new Set(), comets: { current: [] },
-      waitingCalls: [], twoWayEdges: new Set(), busyNodes: new Set(), ...props,
+      waitingCalls: [], twoWayEdges: new Set(), busyNodes: new Set(), endMarks: [], absentEdges: [], absentNodes: [], ...props,
     } as unknown as React.ComponentProps<typeof GraphCanvas>
     const el = document.body.appendChild(document.createElement('div'))
     const root = createRoot(el)
@@ -309,7 +310,7 @@ describe('GraphCanvas', () => {
         selectedNodeIds: new Set(), focusedNodeId: null, highlightedNodes: null, highlightedEdges: null, hoveredNodeId: null,
         hoveredEdgeId: null, flashNode: null, searchMatchIds: null, running: false, edgeStrokes: new Map(), edgeComets: new Map(), edgeOffsets: new Map(), edgeLabels: new Map(),
         undirectedEdges: new Set(), activeSection: null, glows: [], markedEdges: new Set(), dimmedNodes: new Set(), dimmedEdges: new Set(), comets: { current: [] },
-        waitingCalls, twoWayEdges: new Set(), busyNodes: new Set(), onHoverNode: () => {}, onHoverEdge: () => {}, onHoverCall,
+        waitingCalls, twoWayEdges: new Set(), busyNodes: new Set(), endMarks: [], absentEdges: [], absentNodes: [], onHoverNode: () => {}, onHoverEdge: () => {}, onHoverCall,
       }) as unknown as React.ComponentProps<typeof GraphCanvas>
       const el = document.body.appendChild(document.createElement('div'))
       const root = createRoot(el)
@@ -317,7 +318,7 @@ describe('GraphCanvas', () => {
       render([call])
       const rim = 300 - engineOf(taxonomy).nodeStyleOf(nodes[1]!).size.r * nodeSizeMul(1, DEFAULT_NODE_SCALE) - 2 - 6
       act(() => { el.querySelector('canvas')!.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: rim, clientY: 200 })) })
-      expect(onHoverCall).toHaveBeenLastCalledWith(call)
+      expect(onHoverCall).toHaveBeenLastCalledWith(expect.objectContaining({ call }))
       render([])
       act(() => frame!(0))
       expect(onHoverCall).toHaveBeenLastCalledWith(null)
@@ -327,6 +328,43 @@ describe('GraphCanvas', () => {
     it('marks its callee busy with one more ring', () => {
       const rings = (busyNodes: Set<string>) => paintFrame({ nodes, edges, busyNodes }).paints.filter(p => p.op === 'stroke' && p.x === 300).length
       expect(rings(new Set(['b']))).toBe(rings(new Set()) + 1)
+    })
+
+    describe('that ended badly', () => {
+      const chips = (props: Partial<React.ComponentProps<typeof GraphCanvas>>) =>
+        paintFrame({ nodes, edges, ...props }).paints.filter(p => p.op === 'fill' && p.radius === 7).map(p => p.x!)
+      const failed: EndMark = { call, outcome: 'failed', end: 'callee', from: 0 }
+
+      it('marks the callee\'s rim on a chip once its comet lands', () => {
+        vi.spyOn(performance, 'now').mockReturnValue(1000)
+        const r = engineOf(createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind' }] })).nodeStyleOf(nodes[1]!).size.r * nodeSizeMul(1, DEFAULT_NODE_SCALE)
+        expect(chips({ endMarks: [failed] })).toEqual([300 - r - 2 - 7])
+        expect(chips({ endMarks: [failed], comets: { current: [{ edgeId: 'e', direction: 'forward', at: 1000, intensity: 1, call }] } })).toEqual([])
+      })
+
+      it('marks a result landing on nothing at the caller\'s rim', () => {
+        const [x] = chips({ endMarks: [{ call, outcome: 'unreceived', end: 'caller', from: 0 }] })
+        expect(x).toBeLessThan(250)
+      })
+
+      it('runs a comet to an absent callee\'s simulated place, its edge undrawn', () => {
+        vi.spyOn(performance, 'now').mockReturnValue(1000)
+        const comets = { current: [{ edgeId: 'e', direction: 'forward' as const, at: 600, intensity: 1, call }] }
+        const heads = (props: Partial<React.ComponentProps<typeof GraphCanvas>>) =>
+          paintFrame({ nodes: [nodes[0]!], edges: [], comets, ...props }).paints.filter(p => p.op === 'fill' && p.y === 200 && p.x! > 200 && p.x! < 300)
+        expect(heads({})).toEqual([])
+        expect(heads({ absentEdges: edges, absentNodes: [nodes[1]!] })).toHaveLength(1)
+      })
+
+      it('draws each outcome in its own shape', () => {
+        const shapes = (['failed', 'timedOut', 'cancelled', 'unreceived'] as const).map(outcome => {
+          const ops: string[] = []
+          const ctx = new Proxy({}, { get: (_t, k) => (...args: number[]) => { ops.push(`${String(k)}${args.length}`) } })
+          traceOutcome(ctx as CanvasRenderingContext2D, outcome, 0, 0, 7)
+          return ops.join(' ')
+        })
+        expect(new Set(shapes).size).toBe(4)
+      })
     })
   })
 

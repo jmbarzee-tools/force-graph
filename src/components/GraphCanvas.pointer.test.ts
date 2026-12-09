@@ -24,7 +24,7 @@ const render = (extra: Record<string, unknown> = {}) => act(async () => root.ren
     focusedNodeId: null, flashNode: null, searchMatchIds: null, running: false, edgeStrokes: new Map(), edgeComets: new Map(), edgeOffsets: new Map(), edgeLabels: new Map(),
     undirectedEdges: new Set(), activeSection: null, activePushBucket: null, activeGravityBucket: null, activePullEdge: null,
     glows: [], markedEdges: new Set(), dimmedNodes: new Set(), dimmedEdges: new Set(),
-    comets: { current: [] }, waitingCalls: [], twoWayEdges: new Set(), busyNodes: new Set(),
+    comets: { current: [] }, waitingCalls: [], twoWayEdges: new Set(), busyNodes: new Set(), endMarks: [], absentEdges: [], absentNodes: [],
     // No forceParams, resolved, overlay or theme: only the draw loop reads
     // them, and a canvas with no context never runs it.
     ...extra,
@@ -94,7 +94,7 @@ it('hovers and clicks a waiting call\'s comet before the edge it sits on', async
   const r = engineOf(taxonomy).nodeStyleOf(b).size.r * nodeSizeMul(1, DEFAULT_NODE_SCALE)
   const rim = 300 - r - 2 - 6
   await fire('pointermove', rim, 100)
-  expect(props.onHoverCall).toHaveBeenLastCalledWith(call)
+  expect(props.onHoverCall).toHaveBeenLastCalledWith(expect.objectContaining({ call }))
   expect(props.onHoverEdge).toHaveBeenLastCalledWith(null)
   await fire('pointermove', 200, 100)
   expect(props.onHoverCall).toHaveBeenLastCalledWith(null)
@@ -103,6 +103,34 @@ it('hovers and clicks a waiting call\'s comet before the edge it sits on', async
   await fire('pointerup', rim, 100)
   expect(props.onClickCall).toHaveBeenCalledWith(call)
   expect(props.onSelectNode).not.toHaveBeenCalled()
+})
+
+it('hovers and clicks a call\'s mark, naming its outcome', async () => {
+  const b: SimNode = { ...node, id: 'b', x: 200 }
+  const call = { id: 'c', edgeId: 'e', calledAt: 0 }
+  await render({ nodes: [node, b], edges: [{ id: 'e', sourceId: 'a', targetId: 'b' }], endMarks: [{ call, outcome: 'timedOut', end: 'callee', from: 0 }] })
+  const rim = 300 - engineOf(taxonomy).nodeStyleOf(b).size.r * nodeSizeMul(1, DEFAULT_NODE_SCALE) - 2 - 7
+  await fire('pointermove', rim, 100)
+  expect(props.onHoverCall).toHaveBeenLastCalledWith({ call, outcome: 'timedOut', x: rim, y: 100 })
+  await fire('pointerdown', rim, 100)
+  await fire('pointerup', rim, 100)
+  expect(props.onClickCall).toHaveBeenCalledWith(call)
+})
+
+it('hovers and clicks a mark before the node it overlaps', async () => {
+  // b sits so close that the mark rests on a's rim, overlapping a.
+  const r = engineOf(taxonomy).nodeStyleOf(node).size.r * nodeSizeMul(1, DEFAULT_NODE_SCALE)
+  const b: SimNode = { ...node, id: 'b', x: 2 * r + 5 }
+  const call = { id: 'c', edgeId: 'e', calledAt: 0 }
+  await render({ nodes: [node, b], edges: [{ id: 'e', sourceId: 'a', targetId: 'b' }], endMarks: [{ call, outcome: 'failed', end: 'callee', from: 0 }] })
+  await fire('pointermove', 100 + r - 2, 100)
+  expect(props.onHoverCall).toHaveBeenLastCalledWith(expect.objectContaining({ call, outcome: 'failed' }))
+  expect(props.onHoverNode).toHaveBeenLastCalledWith(null)
+  await fire('pointerdown', 100 + r - 2, 100)
+  await fire('pointerup', 100 + r - 2, 100)
+  expect(props.onClickCall).toHaveBeenCalledWith(call)
+  expect(props.onSelectNode).not.toHaveBeenCalled()
+  expect(props.onNodeDragStart).not.toHaveBeenCalled()
 })
 
 it('hovers and clicks a node over a comet crossing from it', async () => {

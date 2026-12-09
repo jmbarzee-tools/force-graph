@@ -243,6 +243,11 @@
   box-shadow: var(--gv-tooltip-shadow);
 }
 
+.gv-graph-mark-tooltip {
+  min-width: 0;
+  pointer-events: none;
+}
+
 /* The host's cross-view button inside the hover tooltip. */
 .gv-tooltip-cross-view {
   margin-top: 8px;

@@ -41,15 +41,15 @@ const timeOf = (c: Crossing): number => (c.direction === 'forward' ? c.call.call
  * The crossings the playhead passed moving from `from` to `to`: each at a
  * time in `(from, to]`, at the last `BUCKETS_PER_MOVE` of those times. From
  * the whole window or moving back, only those at `to`; to the whole window,
- * none.
+ * none. A call `returns` refuses sends nothing back.
  */
-export function crossings(calls: readonly Call[], from: number | null, to: number | null): Crossing[] {
+export function crossings(calls: readonly Call[], from: number | null, to: number | null, returns = (_call: Call) => true): Crossing[] {
   if (to === null) return []
   const passed = from === null || from > to ? (t: number) => t === to : (t: number) => from < t && t <= to
   const out: Crossing[] = []
   for (const call of calls) {
     if (passed(call.calledAt)) out.push({ call, direction: 'forward' })
-    if (call.endedAt !== undefined && passed(call.endedAt)) out.push({ call, direction: 'reverse' })
+    if (call.endedAt !== undefined && returns(call) && passed(call.endedAt)) out.push({ call, direction: 'reverse' })
   }
   const last = [...new Set(out.map(timeOf))].sort((a, b) => a - b).slice(-BUCKETS_PER_MOVE)
   return out.filter(c => last.includes(timeOf(c)))

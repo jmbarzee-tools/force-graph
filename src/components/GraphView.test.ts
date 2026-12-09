@@ -14,6 +14,8 @@ import { createTuning, tuningFromJSON, tuningToJSON } from '../graph/tuning'
 import type { Tuning } from '../graph/tuning'
 import type { Call, Graph, GraphNode } from '../graph/model'
 import type { Comet } from '../graph/comets'
+import type { EndMark } from '../graph/outcomes'
+import type { CallHit, MarkHit } from './GraphCanvas'
 import type { GraphDiagnostic } from '../graph/validate'
 import type { FilterState } from '../filter/types'
 import { chosenOn, withChosen } from '../filter/types'
@@ -30,7 +32,8 @@ const drawn = vi.hoisted(() => ({
   dimmedNodes: new Set<string>() as ReadonlySet<string>, dimmedEdges: new Set<string>() as ReadonlySet<string>,
   comets: { current: [] as Comet[] }, nodes: [] as { id: string }[], edges: [] as { id: string }[],
   waitingCalls: [] as readonly Call[], busyNodes: new Set<string>() as ReadonlySet<string>,
-  hoverCall: (_call: Call | null) => {}, clickCall: (_call: Call) => {},
+  twoWayEdges: new Set<string>() as ReadonlySet<string>, endMarks: [] as readonly EndMark[], absentEdges: [] as readonly { id: string }[], absentNodes: [] as readonly { id: string }[],
+  hoverCall: (_hit: CallHit | MarkHit | null) => {}, clickCall: (_call: Call) => {},
 }))
 vi.mock('./GraphCanvas', async () => {
   const { useContext } = await import('react')
@@ -41,12 +44,14 @@ vi.mock('./GraphCanvas', async () => {
     nodes: typeof drawn.nodes; edges: typeof drawn.edges
     glows: readonly Glow[]; comets: typeof drawn.comets; dimmedNodes: ReadonlySet<string>; dimmedEdges: ReadonlySet<string>
     waitingCalls: readonly Call[]; busyNodes: ReadonlySet<string>; onHoverCall: typeof drawn.hoverCall; onClickCall: typeof drawn.clickCall
+    twoWayEdges: ReadonlySet<string>; endMarks: typeof drawn.endMarks; absentEdges: typeof drawn.absentEdges; absentNodes: typeof drawn.absentNodes
   }) => {
     drawn.strokes = props.edgeStrokes; drawn.hover = props.onHoverNode; drawn.hoverEdge = props.onHoverEdge; drawn.hoveredEdgeId = props.hoveredEdgeId
     drawn.select = props.onSelectNode; drawn.lasso = props.onLassoSelect; drawn.selected = props.selectedNodeIds; drawn.ring = props.ring; drawn.glows = props.glows; drawn.comets = props.comets; drawn.fill = useContext(FillContext)!
     drawn.nodes = props.nodes; drawn.edges = props.edges
     drawn.dimmedNodes = props.dimmedNodes; drawn.dimmedEdges = props.dimmedEdges
     drawn.waitingCalls = props.waitingCalls; drawn.busyNodes = props.busyNodes; drawn.hoverCall = props.onHoverCall; drawn.clickCall = props.onClickCall
+    drawn.twoWayEdges = props.twoWayEdges; drawn.endMarks = props.endMarks; drawn.absentEdges = props.absentEdges; drawn.absentNodes = props.absentNodes
     return null
   } }
 })
@@ -410,15 +415,63 @@ describe('calls', () => {
     expect(sent()).toEqual([])
   })
 
-  it('plays nothing toward a callee whose span has not begun', async () => {
-    const later = graph()
-    const spanned: Graph = { ...later, nodes: later.nodes.map(n => (n.id === 'n1' ? { ...n, span: { from: 2.8 } } : n)) }
-    const render = await view()
-    await render(0.5, spanned)
+  const spanned = (id: string, span: { from: number; until?: number }): Graph => {
+    const g = graph()
+    return { ...g, nodes: g.nodes.map(n => (n.id === id ? { ...n, span } : n)) }
+  }
+  const marked = () => drawn.endMarks.map(m => [m.call.attempt, m.outcome, m.end])
+
+  it('sends a call toward a callee whose span has not begun to its hidden place, never waits, and marks it unreceived there', async () => {
+    const g = spanned('n1', { from: 2.8 })
+    const render = await view({ dimmedEdges: new Set(['d']) })
+    await render(0.5, g)
     drawn.comets.current = []
-    await render(1.7, spanned)
+    await render(1.7, g)
+    // The seek passed 1, 1.4 and 1.5; nothing returns from the callee at 1.4, so 1 and 1.5 send.
+    expect(sent()).toEqual([['e', 'forward', undefined], ['d', 'forward', 1], ['d', 'forward', 2]])
     expect(drawn.waitingCalls).toEqual([])
-    expect(sent()).toEqual([['e', 'forward', undefined]])
+    expect(drawn.busyNodes).toEqual(new Set())
+    expect(drawn.twoWayEdges).toEqual(new Set())
+    expect(marked()).toEqual([[1, 'unreceived', 'callee'], [2, 'unreceived', 'callee']])
+    expect(drawn.absentEdges.map(e => e.id)).toEqual(['d'])
+    expect(drawn.absentNodes.map(n => n.id)).toEqual(['n1'])
+    // The host's dimming reaches the hidden edge the call plays on.
+    expect(drawn.dimmedEdges).toEqual(new Set(['d']))
+  })
+
+  it('marks a result returning to a caller whose span has ended unreceived at the caller', async () => {
+    const render = await view()
+    await render(2.6, spanned('n0', { from: 0, until: 2.2 }))
+    // The first attempt, which returned while its caller lived, plays nowhere once the caller is gone.
+    expect(marked()).toEqual([[2, 'unreceived', 'caller']])
+    expect(drawn.absentNodes.map(n => n.id)).toEqual(['n0'])
+    expect(drawn.edges).toEqual([])
+  })
+
+  it('shows a mark from the call\'s end on, and every mark over the whole window', async () => {
+    const render = await view()
+    await render(1.3)
+    expect(marked()).toEqual([])
+    await render(1.4)
+    expect(marked()).toEqual([[1, 'failed', 'callee']])
+    await render(null as unknown as number)
+    expect(marked()).toEqual([[1, 'failed', 'callee']])
+  })
+
+  it('names a hovered mark\'s outcome in a tooltip, and hands the host its call', async () => {
+    const onCallHover = vi.fn()
+    const el = document.body.appendChild(document.createElement('div'))
+    const root = newRoot(el)
+    await act(async () => root.render(React.createElement(GraphView, { graph: graph(), taxonomy, playhead: 2, onCallHover })))
+    const tooltip = () => el.querySelector('[role="tooltip"]')?.textContent
+    await act(async () => drawn.hoverCall({ call: tries[0]!, x: 10, y: 20, outcome: 'failed' }))
+    expect(tooltip()).toBe('Failed')
+    // It follows the mark as the layout moves it.
+    await act(async () => drawn.hoverCall({ call: tries[0]!, x: 30, y: 40, outcome: 'failed' }))
+    expect(el.querySelector<HTMLElement>('[role="tooltip"]')!.style.left).toBe('30px')
+    expect(onCallHover.mock.calls).toEqual([[tries[0]]])
+    await act(async () => drawn.hoverCall(null))
+    expect(tooltip()).toBeUndefined()
   })
 
   it('plays no call on a derived containment edge, which names no host edge', async () => {
@@ -443,7 +496,7 @@ describe('calls', () => {
     const render = await view({ onCallHover, onCallClick })
     await render(1.7)
     // A host that rebuilds its calls each step hands fresh records for one call.
-    await act(async () => { drawn.hoverCall(tries[1]!); drawn.hoverCall({ ...tries[1]! }) })
+    await act(async () => { drawn.hoverCall({ call: tries[1]!, x: 0, y: 0 }); drawn.hoverCall({ call: { ...tries[1]! }, x: 0, y: 0 }) })
     await act(async () => drawn.hoverCall(null))
     expect(onCallHover.mock.calls).toEqual([[tries[1]], [null]])
     await act(async () => drawn.clickCall(tries[1]!))

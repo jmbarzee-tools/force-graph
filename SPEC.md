@@ -436,12 +436,30 @@ and never hides.
 - **Which edges.** A call's `edgeId` names one of the host's edges; a
   derived containment edge takes no calls. A call plays on its edge while
   the edge is drawn as given at the playhead: not where a filter, a collapse or a span hides an
-  end. It runs on containment and undirected edges too, since a call has
+  end, unless that end is absent where the call lands on nothing (below)
+  and the other is shown. It runs on containment and undirected edges too, since a call has
   its own direction. An edge with any call sends comets for its calls
   alone, never for its `series`; a graduated edge whose origin has calls
   sends neither.
-- **Pointer.** A call's comet, crossing or waiting, is hit after the nodes
-  and before any edge; hover and click hand the host the call's record.
+- **Outcomes.** A mark draws in its edge's stroke colour on a chip of the
+  badge tokens, each outcome its own shape: `failed` a cross, `timedOut` an
+  hourglass, `cancelled` a bar, `unreceived` a slashed circle. A call's
+  `outcome` marks its callee's rim from its end on: `endedAt`, else
+  `startedAt`, else `calledAt`. A call lands on nothing at its callee when
+  the callee is absent at `calledAt`: it draws one mark, `unreceived` at
+  the callee from `calledAt`, whatever the host gave, and never waits,
+  keeps the callee busy, or sends a result back. Its result lands on
+  nothing at its caller when the caller, present at `calledAt`, is absent
+  at `endedAt`: the host's `outcome`, if any, marks the callee as above,
+  and `unreceived` marks the caller from `endedAt`. Where a call lands on
+  nothing its edge is hidden, but its comet runs the edge's path to the
+  absent end's simulated place, and the edge keeps the host's dimming and
+  marking. A mark shows once the comet carrying its call there arrives; at
+  `null`, the whole window, every mark shows.
+- **Pointer.** A waiting call's comet and a mark are hit before the nodes,
+  so they stay reachable at any zoom; a crossing comet after the nodes; all
+  before any edge. Hover and click hand the host the call's record, and
+  hovering a mark names its outcome in a tooltip that follows it.
   Hover is tested again on each drawn frame, so it ends when its comet
   lands, its call ends, or a seek or filter takes it away.
 - **Skipping.** A stretch is quiet while nothing the filter shows is in

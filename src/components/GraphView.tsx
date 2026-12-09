@@ -7,9 +7,11 @@ import { bucketsPassed, COMET_MS, departures, inFlight } from '../graph/comets'
 import type { Comet } from '../graph/comets'
 import { edgeOffsetsOf } from './graph-view/edgeOffsets'
 import { busyAt, callKey, crossings, playableCalls, twoWayEdges, waitingAt } from '../graph/calls'
+import { endMarksOf, landingOf, marksAt } from '../graph/outcomes'
+import type { EndMark } from '../graph/outcomes'
 import { bucketAt, intensityAt, nodesById, isContainment, peakOf, presentAt, seriesOf, spanOf, unitWeight, windowOf, withContainmentEdges } from '../graph/model'
 import { quietUntil } from '../graph/quiet'
-import type { Call, Graph, GraphEdge, GraphNode } from '../graph/model'
+import type { Call, CallOutcome, Graph, GraphEdge, GraphNode } from '../graph/model'
 import type { FilterState, AxisLocks } from '../filter/types'
 import { axesOf, changedAxes, filterAxesOf, initialFilter, filterStatesEqual, hiddenMatchesOf, listEqual, locksEqual, passesAxes, reseedFilter, setsEqual } from '../filter/types'
 import { reconcileFilter } from '../filter/reconcile'
@@ -48,7 +50,7 @@ import { worldToScreen } from '../graph/viewport'
 import type { Viewport } from '../graph/viewport'
 import { zoomAt } from '../graph/viewport'
 import { GraphCanvas } from './GraphCanvas'
-import type { EdgeHover } from './GraphCanvas'
+import type { CallHit, EdgeHover, MarkHit } from './GraphCanvas'
 import { CanvasErrorBoundary } from './CanvasErrorBoundary'
 import { StringsContext, stringsOf, useStrings } from './graph-view/strings'
 import type { GraphViewStrings } from './graph-view/strings'
@@ -331,9 +333,9 @@ export interface GraphViewProps {
   onHover?: (node: GraphNode | null) => void
   /** The edge under the pointer while no node is, or null: the host's edge, the one a graduated edge stands for, or a derived containment edge. */
   onEdgeHover?: (edge: GraphEdge | null) => void
-  /** The call whose comet, crossing or waiting, is under the pointer while no node is, or null: the host's record. Null fires at once, without the grace node and edge hover have. */
+  /** The call whose comet, crossing or waiting, or mark is under the pointer while no node is, or null: the host's record. Null fires at once, without the grace node and edge hover have. */
   onCallHover?: (call: Call | null) => void
-  /** A click on a call's comet, crossing or waiting: the host's record. */
+  /** A click on a call's comet, crossing or waiting, or mark: the host's record. */
   onCallClick?: (call: Call) => void
   /** The theme the pane resolved to draw in — the choice, or the host's for `system`. */
   onThemeResolved?: (theme: Theme) => void
@@ -343,6 +345,8 @@ export interface GraphViewProps {
 
 const NO_IDS: ReadonlySet<string> = new Set()
 const NO_CALLS: readonly Call[] = []
+const NO_MARKS: readonly EndMark[] = []
+const OUTCOME_STRINGS = { failed: 'callFailed', timedOut: 'callTimedOut', cancelled: 'callCancelled', unreceived: 'callUnreceived' } as const satisfies Record<CallOutcome, keyof GraphViewStrings>
 
 /** The ids of `selection` the graph holds, in order: `selection` itself when it holds them all. */
 function heldBy(selection: ReadonlySet<string>, hostIndex: ReadonlyMap<string, GraphNode>): ReadonlySet<string> {
@@ -685,22 +689,19 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   visibleNodesRef.current = visibleNodes
   const visibleEdgesRef = useLatest(visibleEdges)
 
-  // The visible edges the host marks or dims, each through its original.
-  const visibleMarked = React.useMemo(() => visibleEdgesIn(markedEdges, visibleEdges, origins), [markedEdges, visibleEdges, origins])
-  const visibleDimmed = React.useMemo(() => visibleEdgesIn(dimmedEdges, visibleEdges, origins), [dimmedEdges, visibleEdges, origins])
-
-  // Every visible edge's stroke, from the type the derivation resolved on the
-  // edge's ORIGINAL endpoints, once, not per frame. An edge no type claims
-  // draws in its relation's default stroke; the diagnostics have named it.
+  // Every filtered edge's stroke, a call's to an absent end included, from
+  // the type the derivation resolved on the edge's ORIGINAL endpoints, once,
+  // not per frame. An edge no type claims draws in its relation's default
+  // stroke; the diagnostics have named it.
   const typeStrokes = React.useMemo(() => {
     const strokes = new Map<GraphEdge, EdgeStroke>()
-    for (const edge of visibleEdges) {
+    for (const edge of filteredEdges) {
       const type = edgeTypes.get(edge.id)
       strokes.set(edge, type !== undefined ? engineOf(taxonomy).edgeStrokeFor(type) : isContainment(edge) ? CONTAINMENT_STROKE : NEUTRAL_STROKE)
     }
     return strokes
-  }, [visibleEdges, edgeTypes, taxonomy])
-  // Every visible edge's comet styles, once.
+  }, [filteredEdges, edgeTypes, taxonomy])
+  // Every filtered edge's comet styles, once.
   const edgeComets = React.useMemo(() => {
     const byType = new Map(taxonomy.edgeTypes().map(t => [t.id, t.comets] as const))
     const comets = new Map<GraphEdge, EdgeComets>()
@@ -726,16 +727,37 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     return strokes
   }, [typeStrokes, bucket, timeWindow, peak])
 
-  // Calls play only on visible edges drawn as given.
+  // Calls play only on filtered edges drawn as given, both ends shown, or
+  // one shown and the other the end the call lands on nothing at: there its
+  // edge is hidden, and its comet runs to the absent end's simulated place.
   const calls = React.useMemo(() => playableCalls(hostGraph), [hostGraph])
   const calledEdges = React.useMemo(() => new Set(calls.map(c => c.edgeId)), [calls])
-  const shownCalls = React.useMemo(() => {
-    const drawn = new Set(visibleEdges.filter(e => origins.get(e.id) === e.id).map(e => e.id))
-    return calls.filter(c => drawn.has(c.edgeId))
-  }, [calls, visibleEdges, origins])
-  const twoWay = React.useMemo(() => twoWayEdges(shownCalls), [shownCalls])
-  const waitingCalls = React.useMemo(() => (playhead === null ? NO_CALLS : waitingAt(shownCalls, playhead)), [shownCalls, playhead])
-  const busyNodes = React.useMemo(() => new Set(playhead === null ? [] : busyAt(shownCalls, playhead).map(c => edgeIndex.get(c.edgeId)!.targetId)), [shownCalls, playhead, edgeIndex])
+  const landings = React.useMemo(() => new Map(calls.map(c => {
+    const edge = edgeIndex.get(c.edgeId)
+    return [c, edge ? landingOf(c, hostIndex.get(edge.sourceId)!, hostIndex.get(edge.targetId)!) : null]
+  })), [calls, edgeIndex, hostIndex])
+  const { shownCalls, absentEdges, absentNodes } = React.useMemo(() => {
+    const drawn = new Map(filteredEdges.filter(e => origins.get(e.id) === e.id).map(e => [e.id, e]))
+    const shownCalls = calls.filter(c => {
+      const edge = drawn.get(c.edgeId)
+      const landing = landings.get(c)
+      return edge && (visibleIds.has(edge.sourceId) || landing === 'caller') && (visibleIds.has(edge.targetId) || landing === 'callee')
+    })
+    const absentEdges = [...new Set(shownCalls.map(c => drawn.get(c.edgeId)!))].filter(e => !visibleIds.has(e.sourceId) || !visibleIds.has(e.targetId))
+    const absent = new Set(absentEdges.flatMap(e => [e.sourceId, e.targetId]).filter(id => !visibleIds.has(id)))
+    return { shownCalls, absentEdges, absentNodes: filteredNodes.filter(n => absent.has(n.id)) }
+  }, [calls, landings, filteredEdges, filteredNodes, origins, visibleIds])
+  const received = React.useMemo(() => shownCalls.filter(c => landings.get(c) !== 'callee'), [shownCalls, landings])
+  const twoWay = React.useMemo(() => twoWayEdges(received), [received])
+  const waitingCalls = React.useMemo(() => (playhead === null ? NO_CALLS : waitingAt(received, playhead)), [received, playhead])
+  const busyNodes = React.useMemo(() => new Set(playhead === null ? [] : busyAt(received, playhead).map(c => edgeIndex.get(c.edgeId)!.targetId)), [received, playhead, edgeIndex])
+  const marks = React.useMemo(() => shownCalls.flatMap(c => endMarksOf(c, landings.get(c)!)), [shownCalls, landings])
+  const endMarks = React.useMemo(() => (timeWindow ? marksAt(marks, playhead) : NO_MARKS), [marks, timeWindow, playhead])
+
+  // The edges the host marks or dims, each through its original: the visible ones, and those a call plays on to an absent end.
+  const playedEdges = React.useMemo(() => (absentEdges.length === 0 ? visibleEdges : [...visibleEdges, ...absentEdges]), [visibleEdges, absentEdges])
+  const visibleMarked = React.useMemo(() => visibleEdgesIn(markedEdges, playedEdges, origins), [markedEdges, playedEdges, origins])
+  const visibleDimmed = React.useMemo(() => visibleEdgesIn(dimmedEdges, playedEdges, origins), [dimmedEdges, playedEdges, origins])
 
   // Each bucket start the playhead passes sends a comet down every directed
   // dependency edge active in that bucket and carrying no call; each call
@@ -750,7 +772,8 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     const now = performance.now()
     const sent = [
       ...bucketsPassed(timeWindow, from, playhead).flatMap(b => departures(crossing, timeWindow, peak, b, now)),
-      ...crossings(shownCalls, from, playhead).map(({ call, direction }) => ({ edgeId: call.edgeId, direction, at: now, intensity: 1, call })),
+      ...crossings(shownCalls, from, playhead, call => landings.get(call) !== 'callee')
+        .map(({ call, direction }) => ({ edgeId: call.edgeId, direction, at: now, intensity: 1, call })),
     ]
     if (sent.length > 0) comets.current = inFlight(comets.current, sent, now)
   }, [playhead]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -941,8 +964,11 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   const onCallClickRef = useLatest(onCallClick)
   const onCallHoverRef = useLatest(onCallHover)
   const hoveredCall = React.useRef<string | null>(null)
-  const handleHoverCall = React.useCallback((call: Call | null) => {
+  const [hoveredMark, setHoveredMark] = React.useState<MarkHit | null>(null)
+  const handleHoverCall = React.useCallback((hit: CallHit | MarkHit | null) => {
+    const call = hit?.call ?? null
     const key = call && callKey(call)
+    setHoveredMark(hit && 'outcome' in hit ? hit : null)
     if (key === hoveredCall.current) return
     hoveredCall.current = key
     onCallHoverRef.current?.(call)
@@ -1290,6 +1316,9 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
             waitingCalls={waitingCalls}
             twoWayEdges={twoWay}
             busyNodes={busyNodes}
+            endMarks={endMarks}
+            absentEdges={absentEdges}
+            absentNodes={absentNodes}
             onHoverCall={handleHoverCall}
             onClickCall={handleClickCall}
           />
@@ -1316,6 +1345,11 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
           {focusedNode && [focusedNode.name, styleLabelOf(focusedNode), ...contextOf(focusedNode)].map((part, i) => <span key={i}>{i > 0 && ', '}{part}</span>)}
         </div>
         {nodeCount === 0 && (simRef.current?.nodes.length ?? 0) > 0 && <p className="gv-graph-empty">{filteredNodes.length > 0 ? s.paneEmptyAtPlayhead : s.paneEmpty}</p>}
+        {hoveredMark && (
+          <div className="gv-graph-hover-tooltip gv-graph-mark-tooltip" role="tooltip" style={{ left: hoveredMark.x, top: hoveredMark.y }}>
+            <span className="gv-tooltip-name">{s[OUTCOME_STRINGS[hoveredMark.outcome]]}</span>
+          </div>
+        )}
         {shownEdge && shownOrigin && (
           <EdgeHoverTooltip
             hover={shownEdge}

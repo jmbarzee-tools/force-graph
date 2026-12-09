@@ -62,6 +62,14 @@ export interface GraphViewStrings {
   paneEmpty: string
   /** The canvas's line when the filter shows nodes but none exists at the playhead. */
   paneEmptyAtPlayhead: string
+  /** A `failed` call mark's tooltip. */
+  callFailed: string
+  /** A `timedOut` call mark's tooltip. */
+  callTimedOut: string
+  /** A `cancelled` call mark's tooltip. */
+  callCancelled: string
+  /** An `unreceived` call mark's tooltip: a call, or its result, that landed on nothing. */
+  callUnreceived: string
   /** The pane's fallback when it throws. */
   paneFailed: string
   /** The canvas's fallback when it throws. */
@@ -356,6 +364,10 @@ export const DEFAULT_STRINGS: GraphViewStrings = {
   counts: (nodes, edges) => `${plural(nodes, 'node')}, ${plural(edges, 'edge')}`,
   paneEmpty: 'No nodes match the filter.',
   paneEmptyAtPlayhead: 'Nothing exists at this time.',
+  callFailed: 'Failed',
+  callTimedOut: 'Timed out',
+  callCancelled: 'Cancelled',
+  callUnreceived: 'Never received',
   paneFailed: 'The graph view failed to render.',
   canvasFailed: 'The graph canvas failed to render.',
   fit: 'Fit',
