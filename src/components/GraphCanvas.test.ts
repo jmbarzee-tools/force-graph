@@ -2,7 +2,7 @@
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { drawGhosts, drawRing, edgeAt, FOCUS_DASH, GraphCanvas, SELECTION_WIDTH, traceOutcome } from './GraphCanvas'
+import { drawGhosts, drawRing, edgeAt, FOCUS_DASH, GraphCanvas, SELECTION_WIDTH } from './GraphCanvas'
 import { TaxonomyContext } from './graph-view/useTaxonomy'
 import { createTaxonomy, engineOf } from '../graph/taxonomy'
 import type { Call, GraphEdge } from '../graph/model'
@@ -363,10 +363,11 @@ describe('GraphCanvas', () => {
         const drawn = paintFrame({ nodes, edges, clock: { now: () => now } }).paints.length
         const ours = paintFrame({ nodes, edges, clock: { now: () => now }, bursts: { current: [{ mishap, at: 0 }] } }).paints.slice(drawn)
         expect(ours.every(p => p.x === undefined || (p.x === x && p.y === 200))).toBe(true)
-        return {
-          x, flash: ours.find(p => p.op === 'fill' && p.radius !== undefined), rings: ours.filter(p => p.op === 'stroke' && p.radius! >= 10),
-          shards: ours.filter(p => p.op === 'fill' && p.radius === undefined), glyph: ours.filter(p => p.op === 'stroke' && p.radius === undefined),
-        }
+        const flash = ours.find(p => p.op === 'fill' && p.radius !== undefined)
+        const rings = ours.filter(p => p.op === 'stroke' && p.radius! >= 10)
+        const shards = ours.filter(p => p.op === 'fill' && p.radius === undefined)
+        expect(ours.length).toBe((flash ? 1 : 0) + rings.length + shards.length)
+        return { x, flash, rings, shards }
       }
 
       it('shatters at the callee\'s rim from its first frame, the shards just breaking, and is gone after its fade', () => {
@@ -375,7 +376,7 @@ describe('GraphCanvas', () => {
         const later = burst(failed, BURST_MS / 2)
         expect(later.shards.length).toBe(8)
         expect(Math.max(...later.shards.map(s => Math.hypot(s.line![0] - later.x, s.line![1] - 200)))).toBeGreaterThan(Math.max(...start.shards.map(s => Math.hypot(s.line![0] - start.x, s.line![1] - 200))))
-        expect(burst(failed, BURST_MS)).toEqual({ x: start.x, flash: undefined, rings: [], shards: [], glyph: [] })
+        expect(burst(failed, BURST_MS)).toEqual({ x: start.x, flash: undefined, rings: [], shards: [] })
       })
 
       it('ripples at the rim of the node a missed message failed to reach, its rings spreading', () => {
@@ -398,11 +399,6 @@ describe('GraphCanvas', () => {
         expect(burst(lost, BURST_MS / 2).flash!.radius).toBe(start.flash!.radius)
       })
 
-      it('shatters each failure in its own glyph', () => {
-        const glyphs = (['failed', 'timedOut', 'cancelled'] as const).map(outcome => JSON.stringify(burst({ ...failed, outcome }, 0).glyph.map(p => p.line)))
-        expect(new Set(glyphs).size).toBe(3)
-      })
-
       it('sits on the callee\'s rim on the line between the centres where the bodies meet', () => {
         const near = [simNode('a', 0), simNode('b', 5)]
         const { paints } = paintFrame({ nodes: near, edges, clock: { now: () => 0 }, bursts: { current: [{ mishap: failed, at: 0 }] } })
@@ -415,16 +411,6 @@ describe('GraphCanvas', () => {
         const { paints } = paintFrame({ nodes, edges, clock: { now: () => 0 }, bursts: { current: [{ mishap: second, at: 0 }, { mishap: failed, at: 0 }] } })
         const flash = paints.filter(p => p.op === 'fill' && p.radius === 10)
         expect(flash.map(p => [p.x, p.y])).toEqual([[300 - r - 2, 190], [300 - r - 2, 210]])
-      })
-
-      it('draws each outcome in its own shape', () => {
-        const shapes = (['failed', 'timedOut', 'cancelled', 'unreceived'] as const).map(outcome => {
-          const ops: string[] = []
-          const ctx = new Proxy({}, { get: (_t, k) => (...args: number[]) => { ops.push(`${String(k)}${args.length}`) } })
-          traceOutcome(ctx as CanvasRenderingContext2D, outcome, 0, 0, 7)
-          return ops.join(' ')
-        })
-        expect(new Set(shapes).size).toBe(4)
       })
     })
   })
