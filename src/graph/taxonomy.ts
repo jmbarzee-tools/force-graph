@@ -24,7 +24,7 @@ import type { GraphEdge, GraphNode } from './model'
 import type { EdgeType, EdgeTypeId, ValueSpec, ResolvedEdgeType, ResolvedValueSpec } from './shapes'
 import { NEUTRAL_STROKE, edgePairs, endpointValues, resolveEdgeType as resolveEdgeTypeDefaults, resolveValueSpec as resolveValueSpecDefaults } from './shapes'
 import type { ResolvedScalar, Scalar } from './scalar'
-import type { EdgeStroke } from './scheme'
+import type { EdgeStroke, ThemedHue } from './scheme'
 import { cssSuffix, isSchemeColor } from './scheme'
 import { BUILT_IN_SCALARS, resolveScalar } from './scalar'
 
@@ -248,6 +248,10 @@ export function createTaxonomy(spec: TaxonomySpec): Taxonomy {
   // Every colour must be a form every reader parses without a browser (hex,
   // rgb() or hsl()); the canvas would otherwise ignore it silently.
   const colour = (where: string, c: string) => { if (!isSchemeColor(c)) problems.push(`${where} is ${JSON.stringify(c)}, not a hex, rgb() or hsl() colour`) }
+  const hue = (where: string, c: Partial<ThemedHue> | undefined) => {
+    if (c?.light !== undefined) colour(`${where}.light`, c.light)
+    if (c?.dark !== undefined) colour(`${where}.dark`, c.dark)
+  }
   const band = (where: string, b: { min: number; max: number } | undefined) => {
     if (b && !(b.min <= b.max)) problems.push(`${where} runs from ${b.min} to ${b.max}; a band's min must not exceed its max`)
   }
@@ -336,8 +340,16 @@ export function createTaxonomy(spec: TaxonomySpec): Taxonomy {
   for (const e of declaredEdgeTypes) {
     if (edgeIds.has(e.id)) problems.push(`edge type ${JSON.stringify(e.id)} is declared twice`)
     edgeIds.add(e.id)
-    if (e.stroke?.color?.light !== undefined) colour(`edgeTypes.${e.id}.stroke.color.light`, e.stroke.color.light)
-    if (e.stroke?.color?.dark !== undefined) colour(`edgeTypes.${e.id}.stroke.color.dark`, e.stroke.color.dark)
+    hue(`edgeTypes.${e.id}.stroke.color`, e.stroke?.color)
+    for (const way of ['forward', 'reverse'] as const) {
+      const style = e.comets?.[way]
+      const at = `edgeTypes.${e.id}.comets.${way}`
+      hue(`${at}.color`, style?.color)
+      for (const key of ['size', 'tail'] as const) {
+        const n = style?.[key]
+        if (n !== undefined && !(Number.isFinite(n) && n > 0)) problems.push(`${at}.${key} is ${n}; a comet's ${key} must be finite and positive`)
+      }
+    }
     for (const end of ['sources', 'targets'] as const) {
       if (e[end] === undefined) continue
       const declared = endpointValues(e[end], values)

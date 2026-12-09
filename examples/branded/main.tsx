@@ -19,11 +19,15 @@ const taxonomy = createTaxonomy({
   }],
   edgeTypes: [
     { id: 'in', sources: 'berth', targets: 'harbour', relation: 'containment' },
-    { id: 'ferry', sources: 'berth', targets: 'berth', relation: 'dependency' },
+    { id: 'ferry', sources: 'berth', targets: 'berth', relation: 'dependency',
+      stroke: { color: { light: '#9C3415', dark: '#F08A6C' } },
+      comets: { forward: { color: { light: '#E4572E', dark: '#F08A6C' }, size: 4, tail: 80 } } },
   ],
 })
 
 const graph: Graph = {
+  // Ferry crossings per hour, hours 6 to 12: the scrubber plays them as comets.
+  window: { since: 6, until: 12, buckets: 6 },
   nodes: [
     { id: 'north', name: 'North Harbour', values: { kind: 'harbour' } },
     { id: 'n1', name: 'Berth 1', values: { kind: 'berth' }, parentId: 'north' },
@@ -31,7 +35,7 @@ const graph: Graph = {
     { id: 'south', name: 'South Harbour', values: { kind: 'harbour' } },
     { id: 's1', name: 'Berth 3', values: { kind: 'berth' }, parentId: 'south' },
   ],
-  edges: [{ id: 'n2→s1', sourceId: 'n2', targetId: 's1' }],
+  edges: [{ id: 'n2→s1', sourceId: 'n2', targetId: 's1', series: [1, 3, 2, 0, 4, 2] }],
 }
 
 // `?theme=dark` (or `light`) starts the pane in that theme.
