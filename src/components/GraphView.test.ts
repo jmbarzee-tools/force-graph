@@ -602,7 +602,10 @@ describe('the scrubber', () => {
   describe('over a quiet stretch', () => {
     // Ten buckets of one unit, and `a` counting only in bucket 8: quiet from 0 to 8.
     const gap: Graph = { ...played, window: { since: 0, until: 10, buckets: 10 }, edges: [{ id: 'a', sourceId: 'n0', targetId: 'n1', series: [0, 0, 0, 0, 0, 0, 0, 0, 3, 0] }] }
-    const note = (el: HTMLElement) => el.querySelector('.gv-scrubber-skip')!.textContent
+    const note = (el: HTMLElement) => {
+      const skip = el.querySelector('.gv-scrubber-skip')!
+      return skip.classList.contains('idle') ? '' : skip.textContent
+    }
     const open = async (defaultPlayhead: number, graph = gap) => {
       const onPlayheadChange = vi.fn()
       const view = await mount({ defaultPlayhead, onPlayheadChange, playbackSpeed: 1 }, graph)
@@ -621,9 +624,17 @@ describe('the scrubber', () => {
       const view = await open(0)
       expect(view.el.querySelector('.gv-scrubber-skip')!.getAttribute('role')).toBe('status')
       expect(note(view.el)).toBe('')
+      const seek = view.el.querySelector('.gv-scrubber-seek')!
+      const skip = view.el.querySelector('.gv-scrubber-skip')!
+      const shape = () => [...seek.parentElement!.querySelectorAll('*')].map(e => `${e.tagName}.${[...e.classList].filter(c => c !== 'idle').join('.')}`).join()
+      const idle = shape()
       await view.play()
       await frame(1000)
       expect(note(view.el)).toBe('Skipping a quiet stretch')
+      // The notice is the same element, hidden and shown, so the track never changes.
+      expect(view.el.querySelector('.gv-scrubber-skip')).toBe(skip)
+      expect(shape()).toBe(idle)
+      expect(skip.textContent).toBe('Skipping a quiet stretch')
       expect(view.el.querySelector('.gv-scrubber-skip svg')).not.toBeNull()
       await frame(1250)
       expect(view.at()).toBeCloseTo(3.875)

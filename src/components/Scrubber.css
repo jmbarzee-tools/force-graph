@@ -52,4 +52,9 @@
   align-items: center;
   gap: 4px;
 }
+
+/* Hidden, not removed: it keeps its width, so the seek track never moves. */
+.gv-scrubber-skip.idle {
+  visibility: hidden;
+}
 }

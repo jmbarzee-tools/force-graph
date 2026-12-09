@@ -109,14 +109,13 @@ export function Scrubber({ window: span, playhead, onPlayheadChange, label = NUM
       <output className="gv-scrubber-time">
         {text}
       </output>
-      {/* Always there, so its polite announcement is heard when a skip starts. */}
-      <span className="gv-scrubber-skip" role="status">
-        {skipping && <>
-          <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
-            <path d="M1 2l5 4-5 4zM6 2l5 4-5 4z" />
-          </svg>
-          {s.scrubberSkipping}
-        </>}
+      {/* Always there and always taking its width, so the track never changes
+          size and its polite announcement is heard when a skip starts. */}
+      <span className={`gv-scrubber-skip${skipping ? '' : ' idle'}`} role="status">
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
+          <path d="M1 2l5 4-5 4zM6 2l5 4-5 4z" />
+        </svg>
+        {s.scrubberSkipping}
       </span>
     </div>
   )

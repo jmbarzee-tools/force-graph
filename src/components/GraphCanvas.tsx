@@ -356,28 +356,43 @@ export interface MarkHit extends CallHit {
 }
 
 /** Where a call rests `r` short of the rim `direction` reaches, once no comet of it crosses that way; null where it has no track. */
-function restingAt(call: Call, direction: Direction, r: number, d: DrawData): Point | null {
+function restingAt(call: Call, direction: Direction, r: number, d: DrawData): (Point & { ux: number; uy: number }) | null {
   const key = callKey(call)
   const edge = d.edgeById.get(call.edgeId)
   const track = edge && !d.comets.current.some(c => c.direction === direction && c.call && callKey(c.call) === key) && cometTrack(edge, direction, d)
   if (!track) return null
   const at = Math.max(0, track.length - r)
-  return { x: track.x + track.ux * at, y: track.y + track.uy * at }
+  return { x: track.x + track.ux * at, y: track.y + track.uy * at, ux: track.ux, uy: track.uy }
 }
 
 /** Where each waiting call's comet sits: against its callee's rim, once the comet carrying it there has landed. */
 function waitingMarks(d: DrawData): CallHit[] {
   return d.waitingCalls.flatMap(call => {
     const at = restingAt(call, 'forward', WAIT_R, d)
-    return at ? [{ call, ...at }] : []
+    return at ? [{ call, x: at.x, y: at.y }] : []
   })
 }
 
-/** Where each end mark sits: against its end's rim, once the comet carrying its call there has landed. */
+/**
+ * Where each end mark sits: against its end's rim, once the comet carrying its
+ * call there has landed. Marks at one end of one edge fan out along the rim's
+ * tangent, a chip's width apart and centred on the edge's line, in the order
+ * their calls end, then by attempt.
+ */
 function endMarkHits(d: DrawData): MarkHit[] {
-  return d.endMarks.flatMap(({ call, outcome, end }) => {
-    const at = restingAt(call, end === 'callee' ? 'forward' : 'reverse', MARK_R, d)
-    return at ? [{ call, outcome, ...at }] : []
+  const ends = new Map<string, { mark: EndMark; at: NonNullable<ReturnType<typeof restingAt>> }[]>()
+  for (const mark of d.endMarks) {
+    const at = restingAt(mark.call, mark.end === 'callee' ? 'forward' : 'reverse', MARK_R, d)
+    if (!at) continue
+    const key = `${mark.call.edgeId}\0${mark.end}`
+    ends.set(key, [...(ends.get(key) ?? []), { mark, at }])
+  }
+  return [...ends.values()].flatMap(group => {
+    group.sort((a, b) => a.mark.from - b.mark.from || (a.mark.call.attempt ?? 0) - (b.mark.call.attempt ?? 0))
+    return group.map(({ mark: { call, outcome }, at }, i) => {
+      const side = (i - (group.length - 1) / 2) * 2 * MARK_R
+      return { call, outcome, x: at.x - at.uy * side, y: at.y + at.ux * side }
+    })
   })
 }
 

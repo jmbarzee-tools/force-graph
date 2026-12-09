@@ -457,7 +457,10 @@ and never hides.
   nothing its edge is hidden, but its comet runs the edge's path to the
   absent end's simulated place, and the edge keeps the host's dimming and
   marking. A mark shows once the comet carrying its call there arrives; at
-  `null`, the whole window, every mark shows.
+  `null`, the whole window, every mark shows. Marks at one end of one edge
+  fan out along the rim's tangent, a chip's width apart and centred on the
+  edge's line, in the order their calls end, then by attempt; hover and click
+  reach each.
 - **Pointer.** A waiting call's comet and a mark are hit before the nodes,
   so they stay reachable at any zoom; a crossing comet after the nodes; all
   before any edge. Hover and click hand the host the call's record, and
