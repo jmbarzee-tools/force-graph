@@ -543,7 +543,14 @@ describe('the scrubber', () => {
       const onPlayheadChange = vi.fn()
       const view = await mount({ defaultPlayhead, onPlayheadChange, playbackSpeed: 1 }, graph)
       const play = () => act(async () => view.el.querySelector<HTMLButtonElement>('[aria-label="Play the timeline"]')!.click())
-      return { el: view.el, play, at: () => onPlayheadChange.mock.lastCall![0] as number }
+      return { ...view, play, at: () => onPlayheadChange.mock.lastCall![0] as number }
+    }
+    const landsAt = async (defaultPlayhead: number, graph: Graph) => {
+      const view = await open(defaultPlayhead, graph)
+      await view.play()
+      await frame(1000)
+      await frame(1500)
+      return view.at()
     }
 
     it('passes in half a second, back at the speed a quarter-second before the next event, saying so meanwhile', async () => {
@@ -563,8 +570,62 @@ describe('the scrubber', () => {
       expect(view.at()).toBeCloseTo(7.85)
     })
 
+    it('does not skip a stretch of a second or less', async () => {
+      const view = await open(7)
+      await view.play()
+      await frame(1000)
+      await frame(1500)
+      expect(view.at()).toBeCloseTo(7.5)
+      expect(note(view.el)).toBe('')
+    })
+
+    it('lands a quarter-second before a call time or a span bound', async () => {
+      expect(await landsAt(0, { ...gap, calls: [{ id: 'c', edgeId: 'a', calledAt: 5, endedAt: 5 }] })).toBeCloseTo(4.75)
+      expect(await landsAt(0, { ...gap, nodes: [{ ...gap.nodes[0]!, span: { from: 6 } }, gap.nodes[1]!] })).toBeCloseTo(5.75)
+    })
+
+    it('lands sooner when a call added mid-skip comes first', async () => {
+      const view = await open(0)
+      await view.play()
+      await frame(1000)
+      await frame(1100)
+      await view.render({ ...gap, calls: [{ id: 'c', edgeId: 'a', calledAt: 5, endedAt: 5 }] })
+      await frame(1300)
+      await frame(1400)
+      expect(view.at()).toBeCloseTo(4.75)
+      expect(note(view.el)).toBe('')
+    })
+
+    it('lands sooner when a filter changed mid-skip shows an event first', async () => {
+      // `e`, from the node the filter hides, counts in bucket 4.
+      const view = await open(0, { ...gap, edges: [...gap.edges, { id: 'e', sourceId: 'n1', targetId: 'n0', series: [0, 0, 0, 0, 2, 0, 0, 0, 0, 0] }] })
+      await act(async () => view.ref.current!.updateFilter(f => withChosen(f, 'team', new Set(['a']))))
+      await view.play()
+      await frame(1000)
+      await frame(1100)
+      expect(note(view.el)).toBe('Skipping a quiet stretch')
+      await act(async () => view.ref.current!.updateFilter(f => withChosen(f, 'team', new Set(['a', 'b']))))
+      await frame(1150)
+      await frame(1250)
+      expect(view.at()).toBeCloseTo(3.75)
+      expect(note(view.el)).toBe('')
+    })
+
+    it('starts no skip on the frame after one that passed an event', async () => {
+      // Under reduced motion no comet is sent, so only this rule holds play at speed.
+      vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce') }))
+      const view = await open(1.9, { ...gap, calls: [{ id: 'c', edgeId: 'a', calledAt: 2, startedAt: 2 }] })
+      await view.play()
+      await frame(1000)
+      await frame(1200)
+      await frame(1300)
+      expect(view.at()).toBeCloseTo(2.2)
+      expect(note(view.el)).toBe('')
+      await frame(1400)
+      expect(note(view.el)).toBe('Skipping a quiet stretch')
+    })
+
     it('waits for the last comet sent to land', async () => {
-      vi.stubGlobal('matchMedia', () => ({ matches: false }))
       const now = vi.spyOn(performance, 'now').mockReturnValue(1000)
       // A call out and back at 8, a tenth after play starts: its comets leave as play passes it.
       const view = await open(7.9, { ...gap, calls: [{ id: 'c', edgeId: 'a', calledAt: 8, endedAt: 8 }] })

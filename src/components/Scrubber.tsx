@@ -24,7 +24,7 @@ interface ScrubberProps {
   /** Clock units per real second. */
   speed?: number
   /** Where the quiet stretch at `at` ends, or null when something is in flight there. */
-  quietUntil?: (at: number) => number | null
+  quietUntil: (at: number) => number | null
 }
 
 export function Scrubber({ window: span, playhead, onPlayheadChange, label = NUMBER.format, speed = (span.until - span.since) / PLAY_S, quietUntil }: ScrubberProps) {
@@ -34,29 +34,29 @@ export function Scrubber({ window: span, playhead, onPlayheadChange, label = NUM
   const latest = useLatest({ playhead, onPlayheadChange, quietUntil })
 
   // Play runs from the playhead (the start, from the whole window or the
-  // end) to the end at `speed`, then pauses. A quiet stretch longer than a
-  // second at `speed` passes in SKIP_S, landing LEAD_S before its end.
+  // end) to the end at `speed`, then pauses.
   React.useEffect(() => {
     if (!playing) return
     const from = latest.current.playhead
     let at = from === null || from >= span.until ? span.since : from
     let last: number | undefined
     let skip: { land: number; perMs: number } | undefined
+    let passed = false
     let id = requestAnimationFrame(function step(t) {
       const ms = t - (last ?? t)
       last = t
-      const end = skip ? null : latest.current.quietUntil?.(at) ?? null
-      if (end !== null && end - at > speed) {
-        const land = end - speed * LEAD_S
-        skip = { land, perMs: (land - at) / (SKIP_S * 1000) }
-        setSkipping(true)
-      }
+      const end = latest.current.quietUntil(at)
+      const land = end === null ? at : end - speed * LEAD_S
+      if (skip) skip.land = Math.min(skip.land, land)
+      else if (end !== null && !passed && end - at > speed) skip = { land, perMs: (land - at) / (SKIP_S * 1000) }
+      if (skip && skip.land <= at) skip = undefined
       at = Math.min(span.until, at + (skip?.perMs ?? speed / 1000) * ms)
       if (skip && at >= skip.land) {
         at = skip.land
         skip = undefined
-        setSkipping(false)
       }
+      passed = end !== null && at >= end
+      setSkipping(skip !== undefined)
       latest.current.onPlayheadChange(at)
       if (at < span.until) id = requestAnimationFrame(step)
       else setPlaying(false)

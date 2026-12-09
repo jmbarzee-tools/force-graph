@@ -745,8 +745,6 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     if (sent.length > 0) comets.current = inFlight(comets.current, sent, now)
   }, [playhead]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Play skips what is quiet among what the filter shows: no comet still
-  // crossing, no call waiting or busy, until the next event.
   const series = React.useMemo(() => filteredEdges.map(e => seriesOf(e, timeWindow)).filter(s => s !== undefined), [filteredEdges, timeWindow])
   const spans = React.useMemo(() => filteredNodes.map(n => spanOf(hostIndex.get(n.id) ?? n)).filter(s => s !== undefined), [filteredNodes, hostIndex])
   const quiet = (at: number) => {

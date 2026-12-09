@@ -448,7 +448,7 @@ and never hides.
   and play is back at the clock's speed a quarter-second (at that speed)
   before the event. A seek never skips. While play skips, the scrubber
   shows a fast-forward glyph and "Skipping a quiet stretch" in a polite
-  live region, and its time keeps moving. The pace is not a host setting.
+  live region, and its time keeps moving.
 - **Reduced motion.** No comet crosses, and a waiting call sits still.
   Skipping still runs: it paces time and moves nothing.
 
