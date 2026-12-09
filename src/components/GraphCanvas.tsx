@@ -25,7 +25,8 @@ import type { Palette } from './graph-view/usePalette'
 import { listenWheelZoom } from './graph-view/wheelZoom'
 import { lassoed, type Point } from './graph-view/lasso'
 import type { EdgeStroke, Theme } from '../graph/scheme'
-import { NEUTRAL_STROKE } from '../graph/shapes'
+import { COMET_SIZE, NEUTRAL_STROKE, defaultComets } from '../graph/shapes'
+import type { EdgeComets } from '../graph/shapes'
 import { inFlight, progressOf } from '../graph/comets'
 import { callKey } from '../graph/calls'
 import type { Comet, Direction } from '../graph/comets'
@@ -127,7 +128,6 @@ const EDGE_HIT_PX = 4
 const CULL_MARGIN = 100
 const FLASH_MS = 600
 const COMET_TAIL = 0.25
-const COMET_TAIL_MAX = 60
 const COMET_STEPS = 10
 const WAIT_R = 6
 /** How far, in pixels, a comet on a two-way edge runs from the edge's line. */
@@ -222,6 +222,8 @@ interface GraphCanvasProps {
   /** The theme the pane draws in, and every visible edge's stroke, resolved once by the view. */
   theme: Theme
   edgeStrokes: ReadonlyMap<GraphEdge, EdgeStroke>
+  /** Every visible edge's comet styles, resolved once by the view. */
+  edgeComets: ReadonlyMap<GraphEdge, EdgeComets>
   /** Lane offsets in screen pixels for edges that share a pair of endpoints, by edge id; absent means on the line. */
   edgeOffsets: ReadonlyMap<string, number>
   edgeLabels: ReadonlyMap<string, EdgeLabel>
@@ -400,6 +402,7 @@ interface DrawData {
   overlay: BandOverlay
   theme: Theme
   edgeStrokes: ReadonlyMap<GraphEdge, EdgeStroke>
+  edgeComets: ReadonlyMap<GraphEdge, EdgeComets>
   edgeOffsets: ReadonlyMap<string, number>
   edgeLabels: ReadonlyMap<string, EdgeLabel>
   undirectedEdges: ReadonlySet<string>
@@ -429,7 +432,7 @@ export function GraphCanvas({
   onDoubleClickNode, onFitView, onHoverNode, onSelectNode, onLassoSelect,
   highlightedNodes, highlightedEdges,
   hoveredNodeId, hoveredEdgeId, onHoverEdge, selectedNodeIds, focusedNodeId, flashNode, searchMatchIds,
-  running, forceParams, resolved, overlay, theme, edgeStrokes, edgeOffsets, edgeLabels, undirectedEdges, activeSection, activePushBucket,
+  running, forceParams, resolved, overlay, theme, edgeStrokes, edgeComets, edgeOffsets, edgeLabels, undirectedEdges, activeSection, activePushBucket,
   activeGravityBucket, activePullEdge, nodeScale, glows, ring, markedEdges, dimmedNodes, dimmedEdges, comets,
   waitingCalls, twoWayEdges, busyNodes, onHoverCall, onClickCall,
 }: GraphCanvasProps) {
@@ -480,14 +483,14 @@ export function GraphCanvas({
     taxonomy, fill, ring,
     nodes, edges, edgeById, nodeMap, viewport, glows, markedEdges, dimmedNodes, dimmedEdges, highlightedNodes, highlightedEdges,
     hoveredNodeId, hoveredEdgeId, selectedNodeIds, focusedNodeId, flashNode, searchMatchIds,
-    forceParams, resolved, overlay, theme, edgeStrokes, edgeOffsets, edgeLabels, undirectedEdges, activeSection, activePushBucket, activeGravityBucket, activePullEdge, nodeScale, running,
+    forceParams, resolved, overlay, theme, edgeStrokes, edgeComets, edgeOffsets, edgeLabels, undirectedEdges, activeSection, activePushBucket, activeGravityBucket, activePullEdge, nodeScale, running,
     dupNodeIds, activeDupDefKeys, palette, comets, waitingCalls, twoWayEdges, busyNodes,
   })
   drawData.current = {
     taxonomy, fill, ring,
     nodes, edges, edgeById, nodeMap, viewport, glows, markedEdges, dimmedNodes, dimmedEdges, highlightedNodes, highlightedEdges,
     hoveredNodeId, hoveredEdgeId, selectedNodeIds, focusedNodeId, flashNode, searchMatchIds,
-    forceParams, resolved, overlay, theme, edgeStrokes, edgeOffsets, edgeLabels, undirectedEdges, activeSection, activePushBucket, activeGravityBucket, activePullEdge, nodeScale, running,
+    forceParams, resolved, overlay, theme, edgeStrokes, edgeComets, edgeOffsets, edgeLabels, undirectedEdges, activeSection, activePushBucket, activeGravityBucket, activePullEdge, nodeScale, running,
     dupNodeIds, activeDupDefKeys, palette, comets, waitingCalls, twoWayEdges, busyNodes,
   }
 
@@ -866,8 +869,8 @@ export function GraphCanvas({
       // they reach; then each waiting call's head at its callee's rim.
       if (d.comets.current.length > 0 || d.waitingCalls.length > 0) {
         const now = performance.now()
-        const paint = (edge: GraphEdge) => {
-          const color = (d.edgeStrokes.get(edge) ?? NEUTRAL_STROKE).color[d.theme]
+        const cometsOf = (edge: GraphEdge) => d.edgeComets.get(edge) ?? defaultComets(d.edgeStrokes.get(edge) ?? NEUTRAL_STROKE)
+        const paint = (edge: GraphEdge, color: string) => {
           ctx.strokeStyle = color
           ctx.fillStyle = color
           return edgeDimmedOf(edge) ? dimAlpha : 1
@@ -880,17 +883,19 @@ export function GraphCanvas({
           const head = length * progressOf(comet, now)
           const reverse = comet.direction === 'reverse'
           const u = comet.intensity
-          const ring = 3 + 3 * u
+          const style = cometsOf(edge)[comet.direction]
+          const ring = style.size * (1 + u)
+          const scale = style.size / COMET_SIZE
           // A reverse comet's tail starts behind its ring, a cap's reach clear of it, so the head reads hollow.
-          const start = reverse ? Math.max(0, head - ring - 1.25 - 2 * u) : head
-          const tail = Math.min(start, COMET_TAIL_MAX, length * COMET_TAIL * (reverse ? 0.5 : 1))
-          const dim = paint(edge)
+          const start = reverse ? Math.max(0, head - ring - (1.25 + 2 * u) * scale) : head
+          const tail = Math.min(start, style.tail, length * COMET_TAIL * (reverse ? 0.5 : 1))
+          const dim = paint(edge, style.color[d.theme])
           ctx.lineCap = 'round'
           for (let i = 0; i < COMET_STEPS; i++) {
             const a = start - (tail * i) / COMET_STEPS, b = start - (tail * (i + 1)) / COMET_STEPS
             const fade = 1 - i / COMET_STEPS
             ctx.globalAlpha = dim * (0.55 + 0.45 * u) * fade
-            ctx.lineWidth = (2.5 + 4 * u) * fade
+            ctx.lineWidth = (2.5 + 4 * u) * scale * fade
             ctx.beginPath()
             ctx.moveTo(x + ux * a, y + uy * a)
             ctx.lineTo(x + ux * b, y + uy * b)
@@ -903,7 +908,8 @@ export function GraphCanvas({
         }
         const pulse = reducedMotion() ? 1 : 0.5 + 0.5 * Math.cos((2 * Math.PI * now) / WAIT_PULSE_MS)
         for (const { call, x, y } of waitingMarks(d)) {
-          ctx.globalAlpha = paint(d.edgeById.get(call.edgeId)!) * (0.5 + 0.5 * pulse)
+          const edge = d.edgeById.get(call.edgeId)!
+          ctx.globalAlpha = paint(edge, cometsOf(edge).forward.color[d.theme]) * (0.5 + 0.5 * pulse)
           ctx.beginPath()
           ctx.arc(x, y, WAIT_R * (2 + pulse) / 3, 0, Math.PI * 2)
           ctx.fill()

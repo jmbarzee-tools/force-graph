@@ -147,7 +147,7 @@ describe('GraphCanvas', () => {
     const all = {
       edges: [], viewport: { x: 200, y: 200, scale: 1 }, nodeScale: DEFAULT_NODE_SCALE, theme: 'light',
       selectedNodeIds: new Set(), focusedNodeId: null, highlightedNodes: null, highlightedEdges: null, hoveredNodeId: null,
-      hoveredEdgeId: null, flashNode: null, searchMatchIds: null, running: false, edgeStrokes: new Map(), edgeOffsets: new Map(), edgeLabels: new Map(),
+      hoveredEdgeId: null, flashNode: null, searchMatchIds: null, running: false, edgeStrokes: new Map(), edgeComets: new Map(), edgeOffsets: new Map(), edgeLabels: new Map(),
       undirectedEdges: new Set(), activeSection: null, glows: [], markedEdges: new Set(), dimmedNodes: new Set(), dimmedEdges: new Set(), comets: { current: [] },
       waitingCalls: [], twoWayEdges: new Set(), busyNodes: new Set(), ...props,
     } as unknown as React.ComponentProps<typeof GraphCanvas>
@@ -243,14 +243,43 @@ describe('GraphCanvas', () => {
       expect(at('reverse', false).y).toBe(200)
     })
 
-    it('starts a reverse comet\'s tail behind its ring, so the head reads hollow', () => {
+    it.each([3, 6])('starts a size-%i reverse comet\'s tail behind its ring, so the head reads hollow', size => {
       vi.spyOn(performance, 'now').mockReturnValue(1000)
-      const { paints } = paintFrame({ nodes, edges, twoWayEdges: new Set(['e']), comets: { current: [{ edgeId: 'e', direction: 'reverse', at: 600, intensity: 1, call }] } })
-      const ring = paints.find(p => p.op === 'stroke' && p.radius === 6 && p.x! > 200 && p.x! < 300)!
+      const stroke = { color: { light: '#000000', dark: '#000000' }, size, tail: 60 }
+      const edgeComets = new Map([[edges[0]!, { forward: stroke, reverse: stroke }]])
+      const { paints } = paintFrame({ nodes, edges, edgeComets, twoWayEdges: new Set(['e']), comets: { current: [{ edgeId: 'e', direction: 'reverse', at: 600, intensity: 1, call }] } })
+      const ring = paints.find(p => p.op === 'stroke' && p.radius === 2 * size && p.x! > 200 && p.x! < 300)!
       const tail = paints.filter(p => p.line && p.line[1] === 197)
       expect(tail.length).toBeGreaterThan(0)
       // Each tail stroke, with its round caps, lies behind the ring: right of its trailing edge, as the comet moves left.
       for (const { line, width } of tail) expect(Math.min(line![0], line![2]) - width / 2).toBeGreaterThanOrEqual(ring.x! + ring.radius!)
+    })
+
+    it('caps a reverse comet\'s tail at 60 px, or at an eighth of a short edge', () => {
+      vi.spyOn(performance, 'now').mockReturnValue(1000)
+      const span = (far: number) => {
+        const { paints } = paintFrame({
+          nodes: [simNode('a', 0), simNode('b', far)], edges, twoWayEdges: new Set(['e']),
+          comets: { current: [{ edgeId: 'e', direction: 'reverse', at: 600, intensity: 1, call }] },
+        })
+        const xs = paints.filter(p => p.line && p.line[1] === 197).flatMap(p => [p.line![0], p.line![2]])
+        return Math.max(...xs) - Math.min(...xs)
+      }
+      expect(span(1000)).toBeCloseTo(60)
+      expect(span(100)).toBeLessThan(100 / 8)
+    })
+
+    it('draws a styled forward and reverse comet at their own size and colour', () => {
+      vi.spyOn(performance, 'now').mockReturnValue(1000)
+      const style = (color: string, size: number) => ({ color: { light: color, dark: color }, size, tail: 20 })
+      const edgeComets = new Map([[edges[0]!, { forward: style('#ff0000', 5), reverse: style('#0000ff', 4) }]])
+      const draw = (direction: 'forward' | 'reverse') => {
+        const { paints } = paintFrame({ nodes, edges, edgeComets, comets: { current: [{ edgeId: 'e', direction, at: 1000, intensity: 1, call }] } })
+        const head = paints.find(p => p.radius !== undefined && p.x! > 200 && p.x! < 300)!
+        return { op: head.op, radius: head.radius, color: head.color }
+      }
+      expect(draw('forward')).toEqual({ op: 'fill', radius: 10, color: '#ff0000' })
+      expect(draw('reverse')).toEqual({ op: 'stroke', radius: 8, color: '#0000ff' })
     })
 
     it('waits against the callee\'s rim once its comet lands, still under reduced motion', () => {
@@ -278,7 +307,7 @@ describe('GraphCanvas', () => {
       const props = (waitingCalls: Call[]) => ({
         nodes, edges, viewport: { x: 200, y: 200, scale: 1 }, nodeScale: DEFAULT_NODE_SCALE, theme: 'light',
         selectedNodeIds: new Set(), focusedNodeId: null, highlightedNodes: null, highlightedEdges: null, hoveredNodeId: null,
-        hoveredEdgeId: null, flashNode: null, searchMatchIds: null, running: false, edgeStrokes: new Map(), edgeOffsets: new Map(), edgeLabels: new Map(),
+        hoveredEdgeId: null, flashNode: null, searchMatchIds: null, running: false, edgeStrokes: new Map(), edgeComets: new Map(), edgeOffsets: new Map(), edgeLabels: new Map(),
         undirectedEdges: new Set(), activeSection: null, glows: [], markedEdges: new Set(), dimmedNodes: new Set(), dimmedEdges: new Set(), comets: { current: [] },
         waitingCalls, twoWayEdges: new Set(), busyNodes: new Set(), onHoverNode: () => {}, onHoverEdge: () => {}, onHoverCall,
       }) as unknown as React.ComponentProps<typeof GraphCanvas>

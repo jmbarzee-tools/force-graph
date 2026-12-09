@@ -392,7 +392,12 @@ axis.
   edge gets a dashed band in the label ink behind its own stroke, so it keeps
   its type's colour and dash. A `label` draws as a chip at the edge's middle,
   from a scale of 0.6, staggered along the line on labelled parallel edges;
-  it dims with its edge and draws under the comets.
+  it dims with its edge and draws under the comets. A comet is styled by its
+  edge's resolved type (`EdgeType.comets`, forward and reverse: `color`,
+  `size` as the head's base radius, `tail` as its greatest length), each field
+  left out taking the type's stroke colour, 3 px and 60 px; an untyped edge
+  takes those. A waiting call's mark takes the forward comet's colour. A `size` or `tail` not finite and
+  positive is refused.
 
 ## Playback
 

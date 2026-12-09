@@ -132,7 +132,9 @@ spreading the built object.
   `label` defaults to the id, `stroke` (colour per theme, alpha, dash, width)
   field by field to the relation's stroke (`NEUTRAL_STROKE`, a quiet solid
   grey; `CONTAINMENT_STROKE`, the same grey faint and dashed, for a
-  containment type), `physics` (a spring's strength and rest length) to a
+  containment type), `comets` (`forward` and `reverse`, each a `CometStyle` of
+  `color`, `size` and `tail`; [SPEC § Appearance › Edges](SPEC.md#appearance) has the
+  defaults) field by field, `physics` (a spring's strength and rest length) to a
   middling spring, `tooltip` to the label. Resolved, in `Taxonomy.edgeTypes()`,
   a type carries `sources` and `targets`, every value each end claims (every
   declared value for an end left out), and `swatch`, the two halves of its
