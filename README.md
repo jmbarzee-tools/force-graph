@@ -275,7 +275,8 @@ one.
   comet is sent, a waiting call sits still, and the stroke alone plays.
   The pane's scrubber seeks,
   plays from the playhead to the window's end at `playbackSpeed` clock units
-  per real second (default: the window's span over 10 s), and resets to the
+  per real second (default: the window's span over 10 s), skipping a quiet
+  stretch in about half a second and saying so in the bar, and resets to the
   whole window. It shows the playhead, or the whole window's bounds, through
   `playheadLabel(at)`; absent, the number. A host's own controls go in the
   same bar, beside the scrubber, as `playbackControls`

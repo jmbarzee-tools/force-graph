@@ -146,6 +146,8 @@ export interface GraphViewStrings {
   scrubberPlayhead: string
   /** The scrubber's reset button's label and title. */
   scrubberWhole: string
+  /** The scrubber's note while play skips a quiet stretch. */
+  scrubberSkipping: string
 
   /** The control panel's toggle. */
   controls: string
@@ -409,6 +411,7 @@ export const DEFAULT_STRINGS: GraphViewStrings = {
   scrubberPause: 'Pause the timeline',
   scrubberPlayhead: 'Playhead',
   scrubberWhole: 'Whole window',
+  scrubberSkipping: 'Skipping a quiet stretch',
 
   controls: 'Controls',
   controlsTitle: 'Toggle control panel',
