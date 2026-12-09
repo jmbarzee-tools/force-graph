@@ -236,8 +236,10 @@ one.
   values are simultaneous. A graph may declare a `window`, a `TimeWindow` of
   `{ since, until, buckets }` on that clock, and an edge a `series`, one
   count per bucket. **Breaking:** `window` is no longer read as epoch
-  milliseconds, and `playhead` is a clock value, no longer a bucket index; a
-  host that wants dates on the bar writes them with `playheadLabel`. At the
+  milliseconds, and `playhead`, `defaultPlayhead` and `onPlayheadChange`
+  carry a clock value, no longer a bucket index: a bucket index left over
+  is clamped into `[since, until]` without a warning. A host that wants
+  dates on the bar writes them with `playheadLabel`. At the
   view's `playhead`, a clock value in `[since, until]`, an edge with a series
   strokes its count there over the heaviest bucket in
   the whole graph, widened by it as by a weight and faded with it, to a
@@ -532,7 +534,7 @@ When each output fires. Every node handed out is the host's own object.
 | `onThemeResolved(theme)` | the resolved theme changing — for the host's own chrome; a host that writes it as an ancestor's `data-theme` passes `systemTheme` too, so `'system'` follows the host and not the pane's echo | yes |
 | `onTuningChange(next)` | the control panel, a preset, and the view's retune for a new graph or taxonomy | when the tuning it opens with does not fit the first graph, so the host learns the tuning in effect |
 | `onPlayheadChange(next)` | the scrubber's seek, play and reset | no |
-| `onDiagnostics(diagnostics)` | the defects recomputed — a new graph, taxonomy, colouring, forces' tuning, `presets` or `selectedIds` — an empty list included | yes |
+| `onDiagnostics(diagnostics)` | the defects recomputed — a new graph, taxonomy, colouring, forces' tuning, `presets`, `selectedIds` or `playbackSpeed` — an empty list included | yes |
 | `onHover(node \| null)` | the pointer reaching a node; null 150 ms after it leaves, so a tooltip can be reached | no |
 | `onEdgeHover(edge \| null)` | the pointer on an edge while on no node, a graduated edge handed as the host's edge it stands for; null 150 ms after | no |
 | `onNodeActivate(node)` | a double-click on a node | no |

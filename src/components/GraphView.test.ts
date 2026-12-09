@@ -267,9 +267,11 @@ describe('the scrubber', () => {
 
   it('labels the playhead and the whole window as the host writes them, else by the number', async () => {
     const day = (at: number) => `day ${at}`
-    expect(time((await mount({ playhead: 1.5, playheadLabel: day }, played)).el)).toBe('day 1.5')
+    const labelled = (await mount({ playhead: 1.5, playheadLabel: day }, played)).el
+    expect(time(labelled)).toBe('day 1.5')
+    expect(labelled.querySelector('.gv-scrubber-seek')!.getAttribute('aria-valuetext')).toBe('day 1.5')
     expect(time((await mount({ playhead: null, playheadLabel: day }, played)).el)).toBe('day 0 – day 2')
-    expect(time((await mount({ playhead: 1.5 }, played)).el)).toBe('1.5')
+    expect(time((await mount({ playhead: 1.5 }, played)).el)).toBe(new Intl.NumberFormat().format(1.5))
   })
 
   // Each frame runs at a real time in ms; play's first frame is its start.
@@ -300,6 +302,28 @@ describe('the scrubber', () => {
     const onDiagnostics = vi.fn<(d: readonly GraphDiagnostic[]) => void>()
     expect((await playAt({ playbackSpeed: -1, onDiagnostics })).at).toBeCloseTo(0.2)
     expect(onDiagnostics.mock.lastCall![0].filter(d => d.code === 'playback-speed-invalid')).toHaveLength(1)
+  })
+
+  it('plays from the start out of the whole window or from the end', async () => {
+    expect((await playAt({ playbackSpeed: 0.5, defaultPlayhead: null })).at).toBeCloseTo(0.5)
+    expect((await playAt({ playbackSpeed: 0.5, defaultPlayhead: 2 })).at).toBeCloseTo(0.5)
+  })
+
+  it('goes on from the playhead at a speed changed mid-play', async () => {
+    const onPlayheadChange = vi.fn()
+    const el = document.createElement('div')
+    const root = newRoot(el)
+    const render = (playbackSpeed: number) => act(async () => {
+      root.render(React.createElement(GraphView, { graph: played, taxonomy, defaultPlayhead: 0, onPlayheadChange, playbackSpeed }))
+    })
+    await render(0.5)
+    await act(async () => el.querySelector<HTMLButtonElement>('[aria-label="Play the timeline"]')!.click())
+    await frame(1000)
+    await frame(2000)
+    await render(1)
+    await frame(3000)
+    await frame(4000)
+    expect(onPlayheadChange.mock.lastCall![0]).toBeCloseTo(1.5)
   })
 
   it('pauses at the window\'s end', async () => {

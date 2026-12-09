@@ -43,6 +43,7 @@ export function Scrubber({ window: span, playhead, onPlayheadChange, label = NUM
     return () => cancelAnimationFrame(id)
   }, [playing, span.since, span.until, speed, latest])
 
+  const text = playhead === null ? `${label(span.since)} – ${label(span.until)}` : label(playhead)
   const seek = (next: number | null) => {
     setPlaying(false)
     onPlayheadChange(next)
@@ -69,6 +70,7 @@ export function Scrubber({ window: span, playhead, onPlayheadChange, label = NUM
         value={playhead ?? span.since}
         onChange={e => seek(Number(e.target.value))}
         aria-label={s.scrubberPlayhead}
+        aria-valuetext={text}
       />
       <button
         className={`gv-scrubber-btn${playhead === null ? ' active' : ''}`}
@@ -81,7 +83,7 @@ export function Scrubber({ window: span, playhead, onPlayheadChange, label = NUM
         </svg>
       </button>
       <output className="gv-scrubber-time">
-        {playhead === null ? `${label(span.since)} – ${label(span.until)}` : label(playhead)}
+        {text}
       </output>
     </div>
   )
