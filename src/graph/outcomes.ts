@@ -23,13 +23,7 @@ export function landingOf(call: Call, caller: Spanned, callee: Spanned): CallEnd
   return null
 }
 
-/**
- * A call's marks. Landing on nothing at its callee, one: `unreceived` there
- * from `calledAt`, whatever the host gave. Otherwise the host's `outcome` at
- * the callee from the call's end, `endedAt`, else `startedAt`, else
- * `calledAt`; and, its result landing on nothing at its caller, `unreceived`
- * there from `endedAt`.
- */
+/** A call's marks: `unreceived` alone where it lands on nothing at its callee; else the host's `outcome` at the callee and, where its result lands on nothing, `unreceived` at the caller, each from the call's end. */
 export function endMarksOf(call: Call, landing: CallEnd | null): EndMark[] {
   if (landing === 'callee') return [{ call, outcome: 'unreceived', end: landing, from: call.calledAt }]
   const end = call.endedAt ?? call.startedAt ?? call.calledAt

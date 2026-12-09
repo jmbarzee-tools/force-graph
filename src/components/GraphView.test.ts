@@ -305,6 +305,17 @@ describe('a node span', () => {
     expect(drawn.hoveredEdgeId).toBe('ac')
     await render(0.5)
     expect(drawn.hoveredEdgeId).toBeNull()
+    await render(1.5)
+    expect(drawn.hoveredEdgeId).toBeNull()
+  })
+
+  it('keeps the same edge list across ticks while the playhead hides no node', async () => {
+    const render = await open()
+    const whole = { ...spanned, nodes: spanned.nodes.map(({ span: _span, ...n }) => n) }
+    await render(1, whole)
+    const edges = drawn.edges
+    await render(2, whole)
+    expect(drawn.edges).toBe(edges)
   })
 
   it('reports a focus request for an absent node as not shown, and neither selects nor waits', async () => {
