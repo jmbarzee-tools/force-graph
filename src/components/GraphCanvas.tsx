@@ -129,7 +129,6 @@ const FLASH_MS = 600
 const COMET_TAIL = 0.25
 const COMET_TAIL_MAX = 60
 const COMET_STEPS = 10
-// A waiting call's comet sits against the callee's rim, WAIT_R at its fullest, and pulses once per WAIT_PULSE_MS; under reduced motion it sits still.
 const WAIT_R = 6
 const WAIT_PULSE_MS = 1200
 const COMET_HIT_PX = 8
@@ -147,7 +146,6 @@ export const SELECTION_WIDTH = 2.5
 const NO_DASH: number[] = []
 const DATA_DASH = [3, 3]
 export const FOCUS_DASH = [2, 2]
-// A busy callee's mark: an open ring, three quarters round.
 const BUSY_SWEEP = Math.PI * 1.5
 
 /** Strokes a ring `RING_GAP` outside `edge`, clockwise from the top through `sweep` radians, and answers its outer edge, where the next ring starts. */
@@ -306,7 +304,7 @@ export function edgeAt(
   return hit
 }
 
-/** A comet's track on screen, in its edge's lane: from the rim of the node it leaves, a unit step toward the node it reaches, and a length that stops short of that node's rim; null where the bodies meet. */
+/** A comet's track on screen, rim to rim in its edge's lane; null where the bodies meet. */
 function cometTrack(edge: GraphEdge, direction: Direction, d: DrawData): { x: number; y: number; ux: number; uy: number; length: number } | null {
   const src = d.nodeMap.get(edge.sourceId)
   const tgt = d.nodeMap.get(edge.targetId)
@@ -326,10 +324,9 @@ function cometTrack(edge: GraphEdge, direction: Direction, d: DrawData): { x: nu
 /** Where each waiting call's comet sits: against its callee's rim, once the comet carrying it there has landed. */
 function waitingMarks(d: DrawData): { call: Call; x: number; y: number }[] {
   const crossing = new Set(d.comets.current.flatMap(c => (c.direction === 'forward' && c.call ? [callKey(c.call)] : [])))
-  const byId = new Map(d.edges.map(e => [e.id, e]))
   const out: { call: Call; x: number; y: number }[] = []
   for (const call of d.waitingCalls) {
-    const edge = byId.get(call.edgeId)
+    const edge = d.edgeById.get(call.edgeId)
     const track = edge && !crossing.has(callKey(call)) && cometTrack(edge, 'forward', d)
     if (!track) continue
     const at = Math.max(0, track.length - WAIT_R)
@@ -340,9 +337,8 @@ function waitingMarks(d: DrawData): { call: Call; x: number; y: number }[] {
 
 /** The call whose comet, crossing or waiting, is within `COMET_HIT_PX` of a screen point: the nearest. */
 function callAt(px: number, py: number, d: DrawData, now: number): Call | null {
-  const byId = new Map(d.edges.map(e => [e.id, e]))
   const heads = d.comets.current.flatMap(comet => {
-    const edge = byId.get(comet.edgeId)
+    const edge = d.edgeById.get(comet.edgeId)
     const track = comet.call && edge && cometTrack(edge, comet.direction, d)
     if (!track) return []
     const head = track.length * progressOf(comet, now)
@@ -372,6 +368,7 @@ interface DrawData {
   ring: ResolvedColoring | null
   nodes: SimNode[]
   edges: GraphEdge[]
+  edgeById: Map<string, GraphEdge>
   nodeMap: Map<string, SimNode>
   viewport: Viewport
   glows: Glow[]
@@ -443,6 +440,8 @@ export function GraphCanvas({
     return m
   }, [nodes])
 
+  const edgeById = React.useMemo(() => new Map(edges.map(e => [e.id, e])), [edges])
+
   // IDs of nodes whose entity appears more than once in the visible set.
   // Computed from the visible `nodes` prop so the halo tracks the current filter.
   const dupNodeIds = React.useMemo(() => {
@@ -466,14 +465,14 @@ export function GraphCanvas({
   // --- Ref-based draw data (updated every render, read by draw loop) ---
   const drawData = React.useRef<DrawData>({
     taxonomy, fill, ring,
-    nodes, edges, nodeMap, viewport, glows, markedEdges, dimmedNodes, dimmedEdges, highlightedNodes, highlightedEdges,
+    nodes, edges, edgeById, nodeMap, viewport, glows, markedEdges, dimmedNodes, dimmedEdges, highlightedNodes, highlightedEdges,
     hoveredNodeId, hoveredEdgeId, selectedNodeIds, focusedNodeId, flashNode, searchMatchIds,
     forceParams, resolved, overlay, theme, edgeStrokes, edgeOffsets, edgeLabels, undirectedEdges, activeSection, activePushBucket, activeGravityBucket, activePullEdge, nodeScale, running,
     dupNodeIds, activeDupDefKeys, palette, comets, waitingCalls, busyNodes,
   })
   drawData.current = {
     taxonomy, fill, ring,
-    nodes, edges, nodeMap, viewport, glows, markedEdges, dimmedNodes, dimmedEdges, highlightedNodes, highlightedEdges,
+    nodes, edges, edgeById, nodeMap, viewport, glows, markedEdges, dimmedNodes, dimmedEdges, highlightedNodes, highlightedEdges,
     hoveredNodeId, hoveredEdgeId, selectedNodeIds, focusedNodeId, flashNode, searchMatchIds,
     forceParams, resolved, overlay, theme, edgeStrokes, edgeOffsets, edgeLabels, undirectedEdges, activeSection, activePushBucket, activeGravityBucket, activePullEdge, nodeScale, running,
     dupNodeIds, activeDupDefKeys, palette, comets, waitingCalls, busyNodes,
@@ -854,7 +853,6 @@ export function GraphCanvas({
       // they reach; then each waiting call's head at its callee's rim.
       if (d.comets.current.length > 0 || d.waitingCalls.length > 0) {
         const now = performance.now()
-        const byId = new Map(d.edges.map(e => [e.id, e]))
         const paint = (edge: GraphEdge) => {
           const color = (d.edgeStrokes.get(edge) ?? NEUTRAL_STROKE).color[d.theme]
           ctx.strokeStyle = color
@@ -862,7 +860,7 @@ export function GraphCanvas({
           return edgeDimmedOf(edge) ? dimAlpha : 1
         }
         for (const comet of d.comets.current) {
-          const edge = byId.get(comet.edgeId)
+          const edge = d.edgeById.get(comet.edgeId)
           const track = edge && cometTrack(edge, comet.direction, d)
           if (!edge || !track) continue
           const { x, y, ux, uy, length } = track
@@ -888,7 +886,7 @@ export function GraphCanvas({
         }
         const pulse = reducedMotion() ? 1 : 0.5 + 0.5 * Math.cos((2 * Math.PI * now) / WAIT_PULSE_MS)
         for (const { call, x, y } of waitingMarks(d)) {
-          ctx.globalAlpha = paint(byId.get(call.edgeId)!) * (0.5 + 0.5 * pulse)
+          ctx.globalAlpha = paint(d.edgeById.get(call.edgeId)!) * (0.5 + 0.5 * pulse)
           ctx.beginPath()
           ctx.arc(x, y, WAIT_R * (2 + pulse) / 3, 0, Math.PI * 2)
           ctx.fill()

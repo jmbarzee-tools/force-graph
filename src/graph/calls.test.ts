@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { busyAt, callTimes, callTimesValid, crossings, playableCalls, waitingAt } from './calls'
+import { busyAt, callTimesValid, crossings, playableCalls, waitingAt } from './calls'
 import type { Call } from './model'
 
 // Called at 1, waits to 2, busy to 4.
@@ -80,11 +80,5 @@ describe('waitingAt and busyAt', () => {
     expect(attempts(waitingAt(tries, 3.5))).toEqual([2])
     expect(attempts(busyAt(tries, 4.5))).toEqual([2])
     expect(crossings(tries, 0, 9).map(c => [c.call.attempt, c.direction])).toEqual([[2, 'forward'], [2, 'reverse']])
-  })
-})
-
-describe('callTimes', () => {
-  it('lists every time a call departs or changes phase, ascending, once each', () => {
-    expect(callTimes([full, { id: 'b', edgeId: 'e', calledAt: 0, startedAt: 2 }])).toEqual([0, 1, 2, 4])
   })
 })

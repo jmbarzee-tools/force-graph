@@ -1,7 +1,4 @@
-// Calls: what playback shows of each call a host gives. Crossings are events:
-// a comet leaves the caller as the playhead passes `calledAt`, and one carries
-// the result back as it passes `endedAt`. Waiting and busy are states of the
-// playhead, so a seek lands on the right ones.
+// Calls: the phase rules playback reads.
 
 import { BUCKETS_PER_MOVE } from './comets'
 import type { Direction } from './comets'
@@ -61,11 +58,4 @@ export function waitingAt(calls: readonly Call[], at: number): Call[] {
 /** The calls whose callee is busy at playhead `at`: started and not ended. */
 export function busyAt(calls: readonly Call[], at: number): Call[] {
   return calls.filter(c => c.startedAt !== undefined && c.endedAt !== undefined && c.startedAt <= at && at < c.endedAt)
-}
-
-/** Every clock time at which a call departs or changes phase (`calledAt`, `startedAt`, `endedAt`), ascending, once each. */
-export function callTimes(calls: readonly Call[]): number[] {
-  const times = new Set<number>()
-  for (const c of calls) for (const t of [c.calledAt, c.startedAt, c.endedAt]) if (t !== undefined) times.add(t)
-  return [...times].sort((a, b) => a - b)
 }

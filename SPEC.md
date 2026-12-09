@@ -423,8 +423,9 @@ and never hides.
   end gives `endedAt` as the window's `until`. Equal clock values are
   simultaneous. A seek sends the comets of the last two times it passes;
   from the whole window or moving back, only those at the playhead.
-- **Which edges.** A call plays on its edge while the edge is drawn as
-  given at the playhead: not where a filter, a collapse or a span hides an
+- **Which edges.** A call's `edgeId` names one of the host's edges; a
+  derived containment edge takes no calls. A call plays on its edge while
+  the edge is drawn as given at the playhead: not where a filter, a collapse or a span hides an
   end. It runs on containment and undirected edges too, since a call has
   its own direction. An edge with any call sends comets for its calls
   alone, never for its `series`; a graduated edge whose origin has calls

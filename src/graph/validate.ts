@@ -88,7 +88,7 @@ const RELATIONS = new Set(['containment', 'dependency'])
  * relation, a type whose relation is not the edge's, a parent not in the
  * graph, a cycle of parents) and warnings for what it draws but the host
  * should know (an unclassified edge, an invalid weight, window or series,
- * a call it skips, an undeclared style value, containment edges that contradict `parentId`,
+ * an undeclared style value, containment edges that contradict `parentId`,
  * a derived containment edge no type claims). Pure; the same graph and
  * taxonomy give the same list, in graph order.
  */
@@ -181,7 +181,6 @@ export function validateGraph(graph: Graph, taxonomy: Taxonomy): GraphDiagnostic
     }
   }
 
-  // Calls: each on an edge the graph holds, its times in order.
   for (const call of graph.calls ?? []) {
     if (!seenIds.has(call.edgeId)) {
       out.push({ severity: 'warning', code: 'call-edge-unknown', message: `call ${JSON.stringify(call.id)} runs along edge ${JSON.stringify(call.edgeId)}, which is not in the graph; it is skipped` })

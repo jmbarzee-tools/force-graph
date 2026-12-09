@@ -421,6 +421,13 @@ describe('calls', () => {
     expect(sent()).toEqual([['e', 'forward', undefined]])
   })
 
+  it('plays no call on a derived containment edge, which names no host edge', async () => {
+    const contained = graph([{ id: 'y', edgeId: 'in:n1', calledAt: 1 }])
+    const render = await view()
+    await render(1.7, { ...contained, nodes: contained.nodes.map(n => (n.id === 'n1' ? { ...n, parentId: 'n0' } : n)) })
+    expect(drawn.waitingCalls).toEqual([])
+  })
+
   it('redraws a change to the calls and keeps the simulation', async () => {
     const render = await view()
     await render(1.7)

@@ -329,7 +329,7 @@ export interface GraphViewProps {
   onHover?: (node: GraphNode | null) => void
   /** The edge under the pointer while no node is, or null: the host's edge, the one a graduated edge stands for, or a derived containment edge. */
   onEdgeHover?: (edge: GraphEdge | null) => void
-  /** The call whose comet, crossing or waiting, is under the pointer while no node is, or null: the host's record. */
+  /** The call whose comet, crossing or waiting, is under the pointer while no node is, or null: the host's record. Null fires at once, without the grace node and edge hover have. */
   onCallHover?: (call: Call | null) => void
   /** A click on a call's comet, crossing or waiting: the host's record. */
   onCallClick?: (call: Call) => void
@@ -714,10 +714,8 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     return strokes
   }, [typeStrokes, bucket, timeWindow, peak])
 
-  // The calls played: each on a visible edge drawn as given, so one whose
-  // ends a filter or collapse hides, or that a graduated edge stands for,
-  // plays nowhere. An edge with any call takes its comets from its calls.
-  const calls = React.useMemo(() => playableCalls(graph), [graph])
+  // Calls play only on visible edges drawn as given.
+  const calls = React.useMemo(() => playableCalls(hostGraph), [hostGraph])
   const calledEdges = React.useMemo(() => new Set(calls.map(c => c.edgeId)), [calls])
   const shownCalls = React.useMemo(() => {
     const drawn = new Set(visibleEdges.filter(e => origins.get(e.id) === e.id).map(e => e.id))
