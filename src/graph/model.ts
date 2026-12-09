@@ -67,6 +67,35 @@ export interface GraphNode {
    * copies of its body behind it. A mark, never a count. Absent, one body.
    */
   stack?: boolean
+
+  /**
+   * When the node exists, in the clock's units: from `from` to `until`,
+   * both ends included. Outside it the playhead hides the node and its
+   * edges; the layout keeps it. A missing `until` never ends within the
+   * window. Absent, the node exists throughout. Changing only spans redraws;
+   * it never rebuilds the layout.
+   */
+  span?: NodeSpan
+}
+
+/** A stretch of the host's clock a node exists over. */
+export interface NodeSpan {
+  /** The clock value the node begins at. */
+  from: number
+  /** The clock value it ends at, not before `from`. Absent, it does not end. */
+  until?: number
+}
+
+/** The span when it is one: finite bounds, `until` not before `from`. A span that is not is `validateGraph`'s to name, and the node shows at every playhead. */
+export function spanOf(node: Pick<GraphNode, 'span'>): NodeSpan | undefined {
+  const s = node.span
+  return s && Number.isFinite(s.from) && (s.until === undefined || (Number.isFinite(s.until) && s.until >= s.from)) ? s : undefined
+}
+
+/** Whether the node exists at playhead `at`; at `null`, the whole window, every node does. */
+export function presentAt(node: Pick<GraphNode, 'span'>, at: number | null): boolean {
+  const s = spanOf(node)
+  return at === null || !s || (at >= s.from && (s.until === undefined || at <= s.until))
 }
 
 /** The key a node's copies share: its `copyKey`, or its own id. */
@@ -307,7 +336,7 @@ const redraw: Field<unknown> = { on: 'redraw', same: identical }
 /** What each field of a node, edge and graph costs when it changes. */
 const NODE = {
   id: layout, name: layout, parentId: layout, copyKey: layout, ring: layout, stack: layout,
-  payload: layout,
+  payload: layout, span: { on: 'redraw', same: (a, b) => a === b || (a?.from === b?.from && a?.until === b?.until) },
   values: { on: 'layout', same: sameValues }, badges: { on: 'layout', same: sameList },
 } satisfies Fields<GraphNode>
 const EDGE = {

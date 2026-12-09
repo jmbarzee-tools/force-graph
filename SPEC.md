@@ -387,6 +387,18 @@ axis.
   from a scale of 0.6, staggered along the line on labelled parallel edges;
   it dims with its edge and draws under the comets.
 
+## Playback
+
+A node's `span` is the stretch of the playback clock it exists over, `from`
+to `until` both included; with no `until` it never ends. At a playhead outside
+its span a node is absent: not drawn, not hit by hover, click, lasso or search
+result, not focusable, and its edges are not drawn (they do not graduate). At
+`null`, the whole window, every node is present. Absence is a drawing
+decision only: the simulation keeps the node where the filter shows it, so a
+seek never rebuilds or reheats the layout. A node already selected stays
+selected while absent, and returns drawn. An invalid span is `node-span-invalid`
+and never hides.
+
 ## Linked views
 
 A host with a second view links them through `useLinkedViews`

@@ -233,7 +233,8 @@ one.
   read it, and a `label`, a short text such as a crossing count, drawn on a
   chip at its middle from a mid zoom. Changing only labels keeps the layout
   running. A label that is not a string is
-  `'edge-label-invalid'`, a warning.
+  `'edge-label-invalid'`, a warning. A node's `span`, `{ from, until? }` on the
+  playback clock, says when it exists (see Playback).
 - **Playback.** Playback runs on a clock: a monotonic number in the host's
   own units (a day, a step, a sequence row, a millisecond), where equal
   values are simultaneous. A graph may declare a `window`, a `TimeWindow` of
@@ -246,7 +247,14 @@ one.
   fifth of its alpha at a count of 0; at `null`, the whole window, every
   edge strokes its `weight`. The library derives neither from the other: a
   `weight` that reads the whole window is the edge's series total over the
-  heaviest edge's total. Each bucket start the playhead passes moving
+  heaviest edge's total. A node with a `span` exists from `from` to `until`,
+  both included; no `until` never ends. At a playhead outside it the node and
+  its edges are not drawn and cannot be hovered, clicked, selected or
+  focused, while the simulation keeps it, so a seek never rebuilds or
+  reheats the layout; at `null` every node shows. A selected node that
+  disappears stays selected, undrawn. A span with a bound not finite or
+  `until` before `from` is `'node-span-invalid'`, a warning, and the node
+  shows at every playhead. Each bucket start the playhead passes moving
   forward sends a comet down every directed dependency edge counting more
   than 0 there, sized and lit by that count. A comet crosses its edge in
   0.8 s of real time, whatever the edge's length or the playback's pace, so

@@ -5,7 +5,7 @@ import React from 'react'
 import './GraphView.css'
 import { bucketsPassed, departures, inFlight } from '../graph/comets'
 import type { Comet } from '../graph/comets'
-import { bucketAt, intensityAt, nodesById, isContainment, peakOf, seriesOf, unitWeight, windowOf, withContainmentEdges } from '../graph/model'
+import { bucketAt, intensityAt, nodesById, isContainment, peakOf, presentAt, seriesOf, unitWeight, windowOf, withContainmentEdges } from '../graph/model'
 import type { Graph, GraphEdge, GraphNode } from '../graph/model'
 import type { FilterState, AxisLocks } from '../filter/types'
 import { axesOf, changedAxes, filterAxesOf, initialFilter, filterStatesEqual, hiddenMatchesOf, listEqual, locksEqual, passesAxes, reseedFilter, setsEqual } from '../filter/types'
@@ -655,10 +655,21 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     if (hostOverridden && hostOverridden.axes.size > 0) flash(hostOverridden.axes)
   }, [hostOverridden?.key]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  const timeWindow = windowOf(graph)
+  const playhead = timeWindow && rawPlayhead !== null ? Math.min(timeWindow.until, Math.max(timeWindow.since, rawPlayhead)) : null
+
   // Visible subgraph derived from the live sim (filter + edge graduation +
   // summaries), recomputed on filter / sim-rebuild.
-  const { visibleNodes, visibleEdges, visibleIds, edgeTypes, undirected, origins, nodeSummaries } =
+  const { visibleNodes: filteredNodes, visibleEdges: filteredEdges, visibleIds: filteredIds, edgeTypes, undirected, origins, nodeSummaries } =
     useVisibleGraph(simRef, simVersion, filter, filterAxes, taxonomy)
+  // What the playhead shows of it: a node outside its span, and every edge
+  // at it, is neither drawn nor hit. The simulation keeps reading the
+  // filtered set, so a seek moves nothing.
+  const { visibleNodes, visibleEdges, visibleIds } = React.useMemo(() => {
+    const nodes = playhead === null ? filteredNodes : filteredNodes.filter(n => presentAt(hostIndex.get(n.id) ?? n, playhead))
+    const ids = nodes.length === filteredNodes.length ? filteredIds : new Set(nodes.map(n => n.id))
+    return { visibleNodes: nodes, visibleIds: ids, visibleEdges: ids === filteredIds ? filteredEdges : filteredEdges.filter(e => ids.has(e.sourceId) && ids.has(e.targetId)) }
+  }, [filteredNodes, filteredEdges, filteredIds, hostIndex, playhead])
   visibleNodesRef.current = visibleNodes
   const visibleEdgesRef = useLatest(visibleEdges)
 
@@ -679,9 +690,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   }, [visibleEdges, edgeTypes, taxonomy])
   // At a playhead, an edge with a series strokes its count there over the
   // peak of the whole graph, not of what the filter shows; else its weight.
-  const timeWindow = windowOf(graph)
   const peak = React.useMemo(() => peakOf(graph.edges, timeWindow), [graph, timeWindow])
-  const playhead = timeWindow && rawPlayhead !== null ? Math.min(timeWindow.until, Math.max(timeWindow.since, rawPlayhead)) : null
   const bucket = timeWindow && playhead !== null ? bucketAt(timeWindow, playhead) : null
   const edgeStrokes = React.useMemo(() => {
     const strokes = new Map<GraphEdge, EdgeStroke>()
@@ -733,13 +742,13 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   // The pull half is read over the edges the simulation springs: the ones
   // the canvas draws, each classified as the host edge it stands for.
   const sprungOrigins = React.useMemo(
-    () => sprungOriginsOf(visibleEdges, origins, id => edgeIndex.get(id)),
-    [visibleEdges, origins, edgeIndex],
+    () => sprungOriginsOf(filteredEdges, origins, id => edgeIndex.get(id)),
+    [filteredEdges, origins, edgeIndex],
   )
   // Glow cohesion: settled when the glow, the visible set or the multiplier
   // change, never per tick; a new glow tier or multiplier warms the layout it
   // retunes, a tier only while the multiplier is not 1.
-  const cohesion = React.useMemo(() => cohesionOf(glow, visibleEdges, glowCohesion), [glow, visibleEdges, glowCohesion])
+  const cohesion = React.useMemo(() => cohesionOf(glow, filteredEdges, glowCohesion), [glow, filteredEdges, glowCohesion])
   React.useEffect(() => simRef.current?.setCohesion(cohesion), [cohesion, simVersion, simRef])
   const cohesionWarmed = React.useRef({ glowTier, glowCohesion })
   React.useEffect(() => {
@@ -748,8 +757,8 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     if (was.glowCohesion !== glowCohesion || (was.glowTier !== glowTier && glowCohesion !== 1)) handleForceAdjust()
   }, [glowTier, glowCohesion, handleForceAdjust])
   const present = React.useMemo<PresentSets>(
-    () => presentSetsOf(visibleNodes, sprungOrigins, resolved, getSimNode),
-    [visibleNodes, sprungOrigins, resolved, taxonomy, getSimNode],
+    () => presentSetsOf(filteredNodes, sprungOrigins, resolved, getSimNode),
+    [filteredNodes, sprungOrigins, resolved, taxonomy, getSimNode],
   )
 
   const controlledSelection = selectedIds !== undefined
@@ -867,7 +876,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   const { fps } = useSimulationLoop({
     simRef, running, setRunning,
     onSettled: () => onSettledRef.current?.(positions()),
-    visibleIds, visibleEdges, origins,
+    visibleIds: filteredIds, visibleEdges: filteredEdges, origins,
     filter, axes: filterAxes,
     hoveredNodeId,
     requestFrame, tickFrame, settleFrame,
@@ -1160,8 +1169,10 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   const edgeCount = visibleEdges.length
   const counted = s.counts(nodeCount, edgeCount)
   const [paneFocused, setPaneFocused] = React.useState(false)
-  const boxedNodeId = hoveredNodeId ?? (paneFocused ? focusedNodeId : null)
-  const focusedNode = focusedNodeId === null ? undefined : getSimNode(focusedNodeId)
+  // A node the playhead hides is not boxed, announced or hit, though it may stay hovered, focused or selected.
+  const shown = (id: string | null) => (id !== null && visibleIds.has(id) ? id : null)
+  const boxedNodeId = shown(hoveredNodeId ?? (paneFocused ? focusedNodeId : null))
+  const focusedNode = shown(focusedNodeId) === null ? undefined : getSimNode(focusedNodeId!)
   const contextOf = (node: GraphNode) => {
     const nodeOf = (id: string) => hostIndex.get(id) ?? getSimNode(id)
     return linesOf(engineOf(taxonomy).contextLine(nodeOf(node.id) ?? node, node.parentId === undefined ? undefined : nodeOf(node.parentId)))

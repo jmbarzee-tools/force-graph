@@ -26,7 +26,7 @@ const drawn = vi.hoisted(() => ({
   select: (_id: string | null, _additive: boolean) => {}, lasso: (_ids: string[]) => {}, selected: new Set<string>() as ReadonlySet<string>,
   ring: null as ResolvedColoring | null, glows: [] as readonly Glow[], fill: undefined as Fill | undefined,
   dimmedNodes: new Set<string>() as ReadonlySet<string>, dimmedEdges: new Set<string>() as ReadonlySet<string>,
-  comets: { current: [] as { edgeId: string }[] },
+  comets: { current: [] as { edgeId: string }[] }, nodes: [] as { id: string }[], edges: [] as { id: string }[],
 }))
 vi.mock('./GraphCanvas', async () => {
   const { useContext } = await import('react')
@@ -34,10 +34,12 @@ vi.mock('./GraphCanvas', async () => {
   return { GraphCanvas: (props: {
     edgeStrokes: typeof drawn.strokes; onHoverNode: typeof drawn.hover; onHoverEdge: typeof drawn.hoverEdge; hoveredEdgeId: string | null
     onSelectNode: typeof drawn.select; onLassoSelect: typeof drawn.lasso; selectedNodeIds: ReadonlySet<string>; ring: ResolvedColoring | null
+    nodes: typeof drawn.nodes; edges: typeof drawn.edges
     glows: readonly Glow[]; comets: typeof drawn.comets; dimmedNodes: ReadonlySet<string>; dimmedEdges: ReadonlySet<string>
   }) => {
     drawn.strokes = props.edgeStrokes; drawn.hover = props.onHoverNode; drawn.hoverEdge = props.onHoverEdge; drawn.hoveredEdgeId = props.hoveredEdgeId
     drawn.select = props.onSelectNode; drawn.lasso = props.onLassoSelect; drawn.selected = props.selectedNodeIds; drawn.ring = props.ring; drawn.glows = props.glows; drawn.comets = props.comets; drawn.fill = useContext(FillContext)!
+    drawn.nodes = props.nodes; drawn.edges = props.edges
     drawn.dimmedNodes = props.dimmedNodes; drawn.dimmedEdges = props.dimmedEdges
     return null
   } }
@@ -213,6 +215,72 @@ it('strokes an edge at the playhead by its series over the peak, and leaves the 
   expect(strokeOf('a').alpha).toBeCloseTo(0.7)
   expect(drawn.simulations.length).toBe(built)
   expect(onPlayheadChange).not.toHaveBeenCalled()
+})
+
+describe('a node span', () => {
+  // `a` lives over [1, 2], `b` from 2 on, `c` always; every edge touches one of them.
+  const spanned: Graph = {
+    nodes: [
+      { id: 'a', name: 'a', values: {}, span: { from: 1, until: 2 } },
+      { id: 'b', name: 'b', values: {}, span: { from: 2 } },
+      { id: 'c', name: 'c', values: {} },
+    ],
+    edges: [{ id: 'ac', sourceId: 'a', targetId: 'c' }, { id: 'bc', sourceId: 'b', targetId: 'c' }, { id: 'ab', sourceId: 'a', targetId: 'b' }],
+    window: { since: 0, until: 4, buckets: 4 },
+  }
+  const ids = (list: { id: string }[]) => list.map(x => x.id)
+  const open = async () => {
+    const el = document.createElement('div')
+    const root = newRoot(el)
+    const render = (playhead: number | null, graph = spanned) => act(async () => {
+      root.render(React.createElement(GraphView, { graph, taxonomy, playhead, defaultSelectedIds: new Set(['a']) }))
+    })
+    await render(null)
+    return Object.assign(render, { el })
+  }
+
+  it('hides the node and its edges outside it, and shows every node at the whole window', async () => {
+    const render = await open()
+    expect(ids(drawn.nodes)).toEqual(['a', 'b', 'c'])
+    await render(0.5)
+    expect([ids(drawn.nodes), ids(drawn.edges)]).toEqual([['c'], []])
+    await render(1.5)
+    expect([ids(drawn.nodes), ids(drawn.edges)]).toEqual([['a', 'c'], ['ac']])
+    await render(2)
+    expect(ids(drawn.nodes)).toEqual(['a', 'b', 'c'])
+    await render(3)
+    expect([ids(drawn.nodes), ids(drawn.edges)]).toEqual([['b', 'c'], ['bc']])
+    await render(null)
+    expect(ids(drawn.nodes)).toEqual(['a', 'b', 'c'])
+  })
+
+  it('keeps the same simulation across a seek', async () => {
+    const render = await open()
+    const built = drawn.simulations.length
+    const sim = drawn.simulations[built - 1]
+    for (const t of [0.5, 1.5, 3, null]) await render(t)
+    expect(drawn.simulations.length).toBe(built)
+    expect(drawn.simulations[built - 1]).toBe(sim)
+  })
+
+  it('redraws a changed span without rebuilding the simulation', async () => {
+    const render = await open()
+    const built = drawn.simulations.length
+    await render(0.5)
+    await render(0.5, { ...spanned, nodes: spanned.nodes.map(n => (n.id === 'a' ? { ...n, span: { from: 0 } } : n)) })
+    expect(ids(drawn.nodes)).toEqual(['a', 'c'])
+    expect(drawn.simulations.length).toBe(built)
+  })
+
+  it('shows no tooltip for a hidden node it hovers, and keeps its selection', async () => {
+    const render = await open()
+    await render(0.5)
+    await act(async () => drawn.hover('c'))
+    expect(render.el.querySelector('.gv-graph-hover-tooltip')).not.toBeNull()
+    await act(async () => drawn.hover('a'))
+    expect(render.el.querySelector('.gv-graph-hover-tooltip')).toBeNull()
+    expect(drawn.selected).toEqual(new Set(['a']))
+  })
 })
 
 describe('comets', () => {
