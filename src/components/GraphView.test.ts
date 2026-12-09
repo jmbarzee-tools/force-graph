@@ -15,7 +15,7 @@ import type { Tuning } from '../graph/tuning'
 import type { Call, Graph, GraphNode } from '../graph/model'
 import { COMET_MS, progressOf } from '../graph/comets'
 import type { Comet } from '../graph/comets'
-import { burstAgeOf } from '../graph/outcomes'
+import { BURST_MS, burstAgeOf } from '../graph/outcomes'
 import type { Burst } from '../graph/outcomes'
 import type { BurstHit, CallHit } from './GraphCanvas'
 import type { GraphDiagnostic } from '../graph/validate'
@@ -64,6 +64,13 @@ vi.mock('../graph/simulation', async importOriginal => {
   }
   return { ...actual, Simulation }
 })
+
+/** Real time fixed at 0 for this test, moved through the spy it returns. */
+function clockAt0() {
+  const real = vi.spyOn(performance, 'now').mockReturnValue(0)
+  onTestFinished(() => { real.mockRestore() })
+  return real
+}
 
 // Every root a test mounts, unmounted after it: a view left alive re-renders and rewrites `drawn`.
 const roots: Root[] = []
@@ -357,8 +364,7 @@ describe('calls', () => {
   })
 
   it('lets the comets a seek sends while paused land, then holds the layer', async () => {
-    const real = vi.spyOn(performance, 'now').mockReturnValue(0)
-    onTestFinished(() => { real.mockRestore() })
+    const real = clockAt0()
     const render = await view()
     await render(0.5)
     real.mockReturnValue(10_000)
@@ -421,8 +427,7 @@ describe('calls', () => {
   })
 
   it('shatters a failure at its callee as the playhead passes its end, at once, and clears at the whole window', async () => {
-    const real = vi.spyOn(performance, 'now').mockReturnValue(0)
-    onTestFinished(() => { real.mockRestore() })
+    clockAt0()
     const render = await view()
     await render(1.3)
     expect(burst()).toEqual([])
@@ -433,9 +438,27 @@ describe('calls', () => {
     expect(burst()).toEqual([])
   })
 
+  it('clears a burst already showing on a seek', async () => {
+    const render = await view()
+    await render(1.3)
+    await render(1.4)
+    expect(burst()).toEqual([[1, 'failed', 'callee']])
+    await render(1.7)
+    expect(burst()).toEqual([])
+  })
+
+  it('clears the layer at the whole window where no scrubber shows', async () => {
+    const render = await view({ chrome: { scrubber: false } })
+    await render(1.3)
+    await render(1.4)
+    expect(burst()).toEqual([[1, 'failed', 'callee']])
+    expect(drawn.comets.current).not.toEqual([])
+    await render(null as unknown as number)
+    expect([burst(), drawn.comets.current]).toEqual([[], []])
+  })
+
   it('holds a ripple a seek while paused sends at its first frame, as its comet lands', async () => {
-    const real = vi.spyOn(performance, 'now').mockReturnValue(0)
-    onTestFinished(() => { real.mockRestore() })
+    const real = clockAt0()
     const g = spanned('n1', { from: 2.8 })
     const render = await view()
     await render(0.5, g)
@@ -446,8 +469,7 @@ describe('calls', () => {
   })
 
   it('sends a burst at once under reduced motion, where no comet carries it', async () => {
-    const real = vi.spyOn(performance, 'now').mockReturnValue(0)
-    onTestFinished(() => { real.mockRestore() })
+    clockAt0()
     window.matchMedia = () => ({ matches: true }) as MediaQueryList
     const render = await view()
     await render(1.3)
@@ -582,7 +604,7 @@ describe('the scrubber', () => {
   })
 
   it('runs the replay layer while it plays, keeping what is in flight, holds it on a pause, and resumes it from there', async () => {
-    const real = vi.spyOn(performance, 'now').mockReturnValue(0)
+    const real = clockAt0()
     const view = await mount({ defaultPlayhead: 0, playbackSpeed: 0.5 }, busy)
     const toggle = () => act(async () => view.el.querySelector<HTMLButtonElement>('.gv-scrubber-btn')!.click())
     real.mockReturnValue(2000)
@@ -602,6 +624,19 @@ describe('the scrubber', () => {
     await toggle()
     real.mockReturnValue(3000 + COMET_MS * 3 / 4)
     expect(progressOf(flying, drawn.clock!.now())).toBe(0.75)
+  })
+
+  it('freezes a burst partway through its fade on a pause', async () => {
+    const real = clockAt0()
+    const view = await mount({ defaultPlayhead: 0, playbackSpeed: 0.5 }, busy)
+    const toggle = () => act(async () => view.el.querySelector<HTMLButtonElement>('.gv-scrubber-btn')!.click())
+    await toggle()
+    const shatter: Burst = { mishap: { call: busy.calls![0]!, outcome: 'failed', end: 'callee', at: 0 }, at: drawn.clock!.now() }
+    drawn.bursts.current = [shatter]
+    real.mockReturnValue(BURST_MS / 2)
+    await toggle()
+    real.mockReturnValue(BURST_MS * 2)
+    expect([burstAgeOf(shatter, drawn.clock!.now()), drawn.bursts.current]).toEqual([0.5, [shatter]])
   })
 
   it('stops playing when the scrubber goes away', async () => {
@@ -635,7 +670,7 @@ describe('the scrubber', () => {
   })
 
   it('lets the comets crossing at the window\'s end land, then holds the layer', async () => {
-    const real = vi.spyOn(performance, 'now').mockReturnValue(0)
+    const real = clockAt0()
     await playAt({ playbackSpeed: 5 })
     expect(drawn.clock!.running).toBe(true)
     real.mockReturnValue(COMET_MS)

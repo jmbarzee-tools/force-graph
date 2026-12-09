@@ -439,7 +439,8 @@ nothing (Outcomes, below). An invalid span is
   shatter partway through its fade, and hover and click reach each. A
   seek, any move of the playhead but play's, starting play over from the
   whole window or the end among them, first clears every comet, afterglow,
-  shatter and ripple.
+  shatter and ripple. A move to `null`, the whole window, clears the
+  layer, scrubber or not.
 - **Two-way edges.** An edge has traffic both ways when any of its calls
   has an `endedAt`. On such an edge a forward comet and a waiting call run
   3 px to the right of the edge's direction and a reverse comet 3 px to its
@@ -456,15 +457,18 @@ nothing (Outcomes, below). An invalid span is
   fades over 2 s of the layer's clock and leaves nothing. A call's
   `failed`, `timedOut` or `cancelled` shatters at its callee as the
   playhead passes its end: `endedAt`, else `startedAt`, else `calledAt`. A
-  missed message ripples at the node it failed to reach. A call lands on
-  nothing at its callee when the callee is absent at `calledAt`: it
+  call lands on nothing at its callee when the callee is absent at `calledAt`: it
   ripples there at `calledAt`, whatever the host gave, and never waits,
   keeps the callee busy, or sends a result back. Its result lands on
   nothing at its caller when the caller, present at `calledAt`, is absent
   at `endedAt`: the host's `outcome`, if any, shatters at the callee as
   above, and it ripples at the caller at `endedAt`. Each sits where its
-  edge meets the node's rim, drawn over the node, and starts as the comet
-  carrying its call there lands, or at once where none does. A shatter
+  edge meets the node's rim, or where the bodies meet on the line between
+  the centres, drawn over the node, and starts as the comet carrying its
+  call there lands, or at once where none does. Bursts at one end of one
+  edge that start together fan out along the rim's tangent, a burst's
+  width apart and centred on the edge's line, in the order their calls
+  end, then by attempt, so hover and click reach each. A shatter
   draws in `--gv-diagnostic-error`: a flash, and shards ringing the
   outcome's glyph that fly out, turning, as it fades. A ripple draws in
   `--gv-diagnostic-warning`: a flash, and three rings spreading from the
@@ -492,7 +496,8 @@ nothing (Outcomes, below). An invalid span is
   live region, and its time keeps moving.
 - **Reduced motion.** No comet crosses, so no afterglow shows; a waiting
   call and a busy ring sit still. A shatter is a still flash and its
-  glyph, a ripple a still ring and its glyph, each fading by opacity alone.
+  glyph, a ripple a still flash, ring and glyph, each fading by opacity
+  alone.
   Skipping still runs: it paces time and moves nothing.
 
 ## Linked views

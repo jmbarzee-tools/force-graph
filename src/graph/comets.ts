@@ -4,6 +4,7 @@
 // playback's pace, so comets that leave together arrive together, and a
 // faster playback sends them more often rather than faster.
 
+import { callKey } from './calls'
 import type { Call, GraphEdge, TimeWindow } from './model'
 import { seriesOf } from './model'
 
@@ -72,6 +73,12 @@ export function inFlight(comets: readonly Comet[], sent: readonly Comet[], now: 
     perEdge.set(c.edgeId, n + 1)
     return true
   })
+}
+
+/** The comets crossing at `now` that carry `call` in `direction`. */
+export function carrying(comets: readonly Comet[], call: Call, direction: Direction, now: number): Comet[] {
+  const key = callKey(call)
+  return comets.filter(c => c.call && c.direction === direction && crossing(c, now) && callKey(c.call) === key)
 }
 
 /** How far along its edge a comet is at `now`, in `[0, 1]`. */

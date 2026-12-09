@@ -27,8 +27,7 @@ import { lassoed, type Point } from './graph-view/lasso'
 import type { EdgeStroke, Theme } from '../graph/scheme'
 import { COMET_SIZE, NEUTRAL_STROKE, defaultComets } from '../graph/shapes'
 import type { EdgeComets } from '../graph/shapes'
-import { afterglowOf, crossing, layerStep, progressOf } from '../graph/comets'
-import { callKey } from '../graph/calls'
+import { afterglowOf, carrying, crossing, layerStep, progressOf } from '../graph/comets'
 import { burstAgeOf, liveBursts } from '../graph/outcomes'
 import type { Burst } from '../graph/outcomes'
 import type { Comet, Direction } from '../graph/comets'
@@ -364,24 +363,49 @@ export interface BurstHit extends CallHit {
 function waitingMarks(d: DrawData): CallHit[] {
   const now = d.clock.now()
   return d.waitingCalls.flatMap(call => {
-    const key = callKey(call)
     const edge = d.edgeById.get(call.edgeId)
-    const track = edge && !d.comets.current.some(c => crossing(c, now) && c.direction === 'forward' && c.call && callKey(c.call) === key) && cometTrack(edge, 'forward', d)
+    const track = edge && carrying(d.comets.current, call, 'forward', now).length === 0 && cometTrack(edge, 'forward', d)
     if (!track) return []
     const at = Math.max(0, track.length - WAIT_R)
     return [{ call, x: track.x + track.ux * at, y: track.y + track.uy * at }]
   })
 }
 
-/** Each burst showing, where its edge meets the rim of the node its call failed at, and how far through its fade it is. */
+/** Where `edge` meets the rim of the node at its `end`, and its direction there: where a comet lands, else, the bodies meeting, on the line between the centres. */
+function rimOf(edge: GraphEdge, end: 'caller' | 'callee', d: DrawData): (Point & { ux: number; uy: number }) | null {
+  const track = cometTrack(edge, end === 'callee' ? 'forward' : 'reverse', d)
+  if (track) return { x: track.x + track.ux * track.length, y: track.y + track.uy * track.length, ux: track.ux, uy: track.uy }
+  const src = d.nodeMap.get(edge.sourceId)
+  const tgt = d.nodeMap.get(edge.targetId)
+  if (!src || !tgt) return null
+  const [from, to] = end === 'callee' ? [src, tgt] : [tgt, src]
+  const [ax, ay] = worldToScreen(d.viewport, from.x, from.y)
+  const [bx, by] = worldToScreen(d.viewport, to.x, to.y)
+  const len = Math.hypot(bx - ax, by - ay) || 1
+  const ux = (bx - ax) / len, uy = (by - ay) / len
+  const r = engineOf(d.taxonomy).nodeStyleOf(to).size.r * nodeSizeMul(d.viewport.scale, d.nodeScale)
+  return { x: bx - ux * r, y: by - uy * r, ux, uy }
+}
+
+/** Each burst showing, and how far through its fade it is: SPEC › Playback › Outcomes gives where it sits and the fan. */
 function burstsShowing(d: DrawData): { hit: BurstHit; age: number }[] {
   const now = d.clock.now()
-  return d.bursts.current.flatMap(burst => {
-    const { call, outcome, end } = burst.mishap
-    const age = burstAgeOf(burst, now)
-    const edge = d.edgeById.get(call.edgeId)
-    const track = age !== null && edge && cometTrack(edge, end === 'callee' ? 'forward' : 'reverse', d)
-    return track ? [{ hit: { call, outcome, x: track.x + track.ux * track.length, y: track.y + track.uy * track.length }, age: age! }] : []
+  const fans = new Map<string, Burst[]>()
+  for (const burst of d.bursts.current) {
+    if (burstAgeOf(burst, now) === null) continue
+    const key = JSON.stringify([burst.mishap.call.edgeId, burst.mishap.end, burst.at])
+    fans.set(key, [...(fans.get(key) ?? []), burst])
+  }
+  return [...fans.values()].flatMap(fan => {
+    fan.sort((a, b) => a.mishap.at - b.mishap.at || (a.mishap.call.attempt ?? 0) - (b.mishap.call.attempt ?? 0))
+    return fan.flatMap((burst, i) => {
+      const { call, outcome, end } = burst.mishap
+      const edge = d.edgeById.get(call.edgeId)
+      const rim = edge && rimOf(edge, end, d)
+      if (!rim) return []
+      const side = (i - (fan.length - 1) / 2) * 2 * BURST_R
+      return [{ hit: { call, outcome, x: rim.x - rim.uy * side, y: rim.y + rim.ux * side }, age: burstAgeOf(burst, now)! }]
+    })
   })
 }
 
@@ -396,7 +420,7 @@ function nearestHit<T extends CallHit>(px: number, py: number, hits: readonly T[
   return hit
 }
 
-/** The resting call at a screen point, a waiting comet or a burst, which is hit before any node. */
+/** The call held still at a screen point, a waiting comet or a showing burst, which is hit before any node. */
 function restingCallAt(px: number, py: number, d: DrawData): CallHit | BurstHit | null {
   return nearestHit<CallHit | BurstHit>(px, py, [...waitingMarks(d), ...burstsShowing(d).map(b => b.hit)])
 }
@@ -431,13 +455,8 @@ export function traceOutcome(ctx: CanvasRenderingContext2D, outcome: CallOutcome
   }
 }
 
-/**
- * Draws a burst at (x, y), `age` through its fade, at `alpha`: a flash, then
- * for `unreceived` ripples and for any other outcome a shatter, in `color`,
- * its outcome's glyph over `halo` at its centre. Still, it is the flash, or
- * for `unreceived` a ring, fading by opacity alone.
- */
-export function drawBurst(
+/** Draws a burst `age` through its fade: SPEC › Playback › Outcomes gives the shatter and the ripple; `still` is the reduced-motion form. */
+function drawBurst(
   ctx: CanvasRenderingContext2D, outcome: CallOutcome, x: number, y: number, age: number,
   color: string, halo: string, alpha: number, still: boolean,
 ): void {
@@ -460,7 +479,6 @@ export function drawBurst(
       ctx.stroke()
     }
   } else if (!still) {
-    // Shards ring the glyph as it breaks, then fly out, turning.
     ctx.globalAlpha = fade
     for (let i = 0; i < SHARDS; i++) {
       const angle = (2 * Math.PI * i) / SHARDS + 0.4 * Math.sin(i * 2.4)
@@ -1456,7 +1474,7 @@ export function GraphCanvas({
         }
       }
 
-      // Each burst, over the node it sits on.
+      // After the nodes: a burst is drawn over them.
       for (const { hit: { call, outcome, x, y }, age } of burstsShowing(d)) {
         const edge = d.edgeById.get(call.edgeId)!
         const color = outcome === 'unreceived' ? p.diagnosticWarning : p.diagnosticError

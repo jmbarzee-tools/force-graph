@@ -264,14 +264,13 @@ one.
   startedAt?, endedAt?, attempt?, outcome? }`, its times on the clock, each
   played as a comet out, a wait at the callee, a busy callee and the result
   back ([SPEC § Playback](SPEC.md#playback) has the rules). A `failed`,
-  `timedOut` or `cancelled` call shatters at its callee as it ends, in
-  `--gv-diagnostic-error`, and a call or result that lands on a node
-  outside its span ripples there, in `--gv-diagnostic-warning`; each
-  carries its outcome's glyph and fades within 2 s. A comet of a
+  `timedOut` or `cancelled` call shatters at its callee as it ends, and a
+  call or result that lands on a node outside its span ripples there;
+  each fades within 2 s. A comet of a
   call, crossing or waiting, or its shatter or ripple, hands its record to `onCallHover` and
   `onCallClick`. Changing only `calls` keeps the layout running. Under `prefers-reduced-motion` no
   comet is sent, a waiting call and a busy callee sit still, and a shatter
-  or ripple is a still flash or ring that fades.
+  or ripple sits still.
   The pane's scrubber seeks,
   plays from the playhead to the window's end at `playbackSpeed` clock units
   per real second (default: the window's span over 10 s), skipping a quiet

@@ -1,8 +1,7 @@
 // Outcomes: where a call ended badly, and the burst that shows it there.
 
-import { COMET_MS, crossing } from './comets'
+import { COMET_MS, carrying } from './comets'
 import type { Comet } from './comets'
-import { callKey } from './calls'
 import { presentAt } from './model'
 import type { Call, CallOutcome, GraphNode } from './model'
 
@@ -48,10 +47,8 @@ export interface Burst {
 /** The bursts of `mishaps` at layer time `now`: each as the comet carrying its call to its end lands, or at once where none crosses. */
 export function burstsOf(mishaps: readonly Mishap[], comets: readonly Comet[], now: number): Burst[] {
   return mishaps.map(mishap => {
-    const key = callKey(mishap.call)
-    const toward = mishap.end === 'callee' ? 'forward' : 'reverse'
-    const carrying = comets.filter(c => c.call && c.direction === toward && crossing(c, now) && callKey(c.call) === key)
-    return { mishap, at: Math.max(now, ...carrying.map(c => c.at + COMET_MS)) }
+    const toward = carrying(comets, mishap.call, mishap.end === 'callee' ? 'forward' : 'reverse', now)
+    return { mishap, at: Math.max(now, ...toward.map(c => c.at + COMET_MS)) }
   })
 }
 

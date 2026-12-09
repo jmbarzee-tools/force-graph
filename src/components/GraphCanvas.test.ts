@@ -363,7 +363,10 @@ describe('GraphCanvas', () => {
         const drawn = paintFrame({ nodes, edges, clock: { now: () => now } }).paints.length
         const ours = paintFrame({ nodes, edges, clock: { now: () => now }, bursts: { current: [{ mishap, at: 0 }] } }).paints.slice(drawn)
         expect(ours.every(p => p.x === undefined || (p.x === x && p.y === 200))).toBe(true)
-        return { x, flash: ours.find(p => p.op === 'fill' && p.radius !== undefined), rings: ours.filter(p => p.op === 'stroke' && p.radius! >= 10), shards: ours.filter(p => p.op === 'fill' && p.radius === undefined) }
+        return {
+          x, flash: ours.find(p => p.op === 'fill' && p.radius !== undefined), rings: ours.filter(p => p.op === 'stroke' && p.radius! >= 10),
+          shards: ours.filter(p => p.op === 'fill' && p.radius === undefined), glyph: ours.filter(p => p.op === 'stroke' && p.radius === undefined),
+        }
       }
 
       it('shatters at the callee\'s rim from its first frame, the shards just breaking, and is gone after its fade', () => {
@@ -372,7 +375,7 @@ describe('GraphCanvas', () => {
         const later = burst(failed, BURST_MS / 2)
         expect(later.shards.length).toBe(8)
         expect(Math.max(...later.shards.map(s => Math.hypot(s.line![0] - later.x, s.line![1] - 200)))).toBeGreaterThan(Math.max(...start.shards.map(s => Math.hypot(s.line![0] - start.x, s.line![1] - 200))))
-        expect(burst(failed, BURST_MS)).toEqual({ x: start.x, flash: undefined, rings: [], shards: [] })
+        expect(burst(failed, BURST_MS)).toEqual({ x: start.x, flash: undefined, rings: [], shards: [], glyph: [] })
       })
 
       it('ripples at the rim of the node a missed message failed to reach, its rings spreading', () => {
@@ -392,6 +395,26 @@ describe('GraphCanvas', () => {
         const [ring, faded] = [burst(lost, 0).rings, burst(lost, BURST_MS / 2).rings]
         expect([ring.length, faded.length, faded[0]!.radius]).toEqual([1, 1, ring[0]!.radius])
         expect(faded[0]!.alpha).toBeLessThan(ring[0]!.alpha)
+        expect(burst(lost, BURST_MS / 2).flash!.radius).toBe(start.flash!.radius)
+      })
+
+      it('shatters each failure in its own glyph', () => {
+        const glyphs = (['failed', 'timedOut', 'cancelled'] as const).map(outcome => JSON.stringify(burst({ ...failed, outcome }, 0).glyph.map(p => p.line)))
+        expect(new Set(glyphs).size).toBe(3)
+      })
+
+      it('sits on the callee\'s rim on the line between the centres where the bodies meet', () => {
+        const near = [simNode('a', 0), simNode('b', 5)]
+        const { paints } = paintFrame({ nodes: near, edges, clock: { now: () => 0 }, bursts: { current: [{ mishap: failed, at: 0 }] } })
+        const flash = paints.filter(p => p.op === 'fill' && p.radius === 10)
+        expect(flash.map(p => [p.x, p.y])).toEqual([[205 - r, 200]])
+      })
+
+      it('fans bursts that start together at one end of one edge along the rim, in the order their calls end', () => {
+        const second: Mishap = { ...failed, call: { ...call, attempt: 2 }, at: 1 }
+        const { paints } = paintFrame({ nodes, edges, clock: { now: () => 0 }, bursts: { current: [{ mishap: second, at: 0 }, { mishap: failed, at: 0 }] } })
+        const flash = paints.filter(p => p.op === 'fill' && p.radius === 10)
+        expect(flash.map(p => [p.x, p.y])).toEqual([[300 - r - 2, 190], [300 - r - 2, 210]])
       })
 
       it('draws each outcome in its own shape', () => {
