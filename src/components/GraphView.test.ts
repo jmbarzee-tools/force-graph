@@ -13,6 +13,7 @@ import { createTaxonomy, engineOf } from '../graph/taxonomy'
 import { createTuning, tuningFromJSON, tuningToJSON } from '../graph/tuning'
 import type { Tuning } from '../graph/tuning'
 import type { Call, Graph, GraphNode } from '../graph/model'
+import { COMET_MS, progressOf } from '../graph/comets'
 import type { Comet } from '../graph/comets'
 import type { EndMark } from '../graph/outcomes'
 import type { CallHit, MarkHit } from './GraphCanvas'
@@ -30,7 +31,7 @@ const drawn = vi.hoisted(() => ({
   select: (_id: string | null, _additive: boolean) => {}, lasso: (_ids: string[]) => {}, selected: new Set<string>() as ReadonlySet<string>,
   ring: null as ResolvedColoring | null, glows: [] as readonly Glow[], fill: undefined as Fill | undefined,
   dimmedNodes: new Set<string>() as ReadonlySet<string>, dimmedEdges: new Set<string>() as ReadonlySet<string>,
-  comets: { current: [] as Comet[] }, nodes: [] as { id: string }[], edges: [] as { id: string }[],
+  comets: { current: [] as Comet[] }, clock: undefined as { running: boolean; now(): number } | undefined, nodes: [] as { id: string }[], edges: [] as { id: string }[],
   waitingCalls: [] as readonly Call[], busyNodes: new Set<string>() as ReadonlySet<string>,
   twoWayEdges: new Set<string>() as ReadonlySet<string>, endMarks: [] as readonly EndMark[],
   hoverCall: (_hit: CallHit | MarkHit | null) => {}, clickCall: (_call: Call) => {},
@@ -42,12 +43,12 @@ vi.mock('./GraphCanvas', async () => {
     edgeStrokes: typeof drawn.strokes; onHoverNode: typeof drawn.hover; onHoverEdge: typeof drawn.hoverEdge; hoveredEdgeId: string | null
     onSelectNode: typeof drawn.select; onLassoSelect: typeof drawn.lasso; selectedNodeIds: ReadonlySet<string>; ring: ResolvedColoring | null
     nodes: typeof drawn.nodes; edges: typeof drawn.edges
-    glows: readonly Glow[]; comets: typeof drawn.comets; dimmedNodes: ReadonlySet<string>; dimmedEdges: ReadonlySet<string>
+    glows: readonly Glow[]; comets: typeof drawn.comets; clock: typeof drawn.clock; dimmedNodes: ReadonlySet<string>; dimmedEdges: ReadonlySet<string>
     waitingCalls: readonly Call[]; busyNodes: ReadonlySet<string>; onHoverCall: typeof drawn.hoverCall; onClickCall: typeof drawn.clickCall
     twoWayEdges: ReadonlySet<string>; endMarks: typeof drawn.endMarks
   }) => {
     drawn.strokes = props.edgeStrokes; drawn.hover = props.onHoverNode; drawn.hoverEdge = props.onHoverEdge; drawn.hoveredEdgeId = props.hoveredEdgeId
-    drawn.select = props.onSelectNode; drawn.lasso = props.onLassoSelect; drawn.selected = props.selectedNodeIds; drawn.ring = props.ring; drawn.glows = props.glows; drawn.comets = props.comets; drawn.fill = useContext(FillContext)!
+    drawn.select = props.onSelectNode; drawn.lasso = props.onLassoSelect; drawn.selected = props.selectedNodeIds; drawn.ring = props.ring; drawn.glows = props.glows; drawn.comets = props.comets; drawn.clock = props.clock; drawn.fill = useContext(FillContext)!
     drawn.nodes = props.nodes; drawn.edges = props.edges
     drawn.dimmedNodes = props.dimmedNodes; drawn.dimmedEdges = props.dimmedEdges
     drawn.waitingCalls = props.waitingCalls; drawn.busyNodes = props.busyNodes; drawn.hoverCall = props.onHoverCall; drawn.clickCall = props.onClickCall
@@ -348,10 +349,25 @@ describe('calls', () => {
   it('sends a comet out at each calledAt and back at each endedAt, and no bucket comet down an edge with calls', async () => {
     const render = await view()
     await render(0.5)
-    drawn.comets.current = []
+    drawn.comets.current = [{ edgeId: 'e', direction: 'forward', at: 0, intensity: 1 }]
     await render(1.5)
-    // The seek passed 1, 1.4 and 1.5: the last two times send.
+    // The seek clears what was in flight, and passed 1, 1.4 and 1.5: the last two times send.
     expect(sent()).toEqual([['e', 'forward', undefined], ['d', 'reverse', 1], ['d', 'forward', 2]])
+  })
+
+  it('lets the comets a seek sends while paused land, then holds the layer', async () => {
+    const real = vi.spyOn(performance, 'now').mockReturnValue(0)
+    onTestFinished(() => { real.mockRestore() })
+    const render = await view()
+    await render(0.5)
+    real.mockReturnValue(10_000)
+    await render(1.5)
+    const sentAt = Math.max(...drawn.comets.current.map(c => c.at))
+    expect(drawn.clock!.running).toBe(true)
+    real.mockReturnValue(10_000 + COMET_MS)
+    expect([drawn.clock!.now(), drawn.clock!.running]).toEqual([sentAt + COMET_MS, false])
+    real.mockReturnValue(20_000)
+    expect(drawn.clock!.now()).toBe(sentAt + COMET_MS)
   })
 
   it('shows a call waiting, then its callee busy, wherever the playhead lands', async () => {
@@ -544,10 +560,65 @@ describe('the scrubber', () => {
     expect(onPlayheadChange.mock.lastCall![0]).toBeCloseTo(1.5)
   })
 
+  it('runs the replay layer while it plays, keeping what is in flight, holds it on a pause, and resumes it from there', async () => {
+    const real = vi.spyOn(performance, 'now').mockReturnValue(0)
+    const view = await mount({ defaultPlayhead: 0, playbackSpeed: 0.5 }, busy)
+    const toggle = () => act(async () => view.el.querySelector<HTMLButtonElement>('.gv-scrubber-btn')!.click())
+    real.mockReturnValue(2000)
+    expect(drawn.clock!.running).toBe(false)
+    await toggle()
+    expect(drawn.clock!.running).toBe(true)
+    const flying: Comet = { edgeId: 'b', direction: 'forward', at: drawn.clock!.now(), intensity: 1 }
+    drawn.comets.current = [flying]
+    await frame(1000)
+    await frame(1100)
+    expect(drawn.comets.current).toContain(flying)
+    // Paused mid-edge, the comet is where it was a second later, and resumes from there.
+    real.mockReturnValue(2000 + COMET_MS / 2)
+    await toggle()
+    real.mockReturnValue(3000 + COMET_MS / 2)
+    expect([progressOf(flying, drawn.clock!.now()), drawn.clock!.running]).toEqual([0.5, false])
+    await toggle()
+    real.mockReturnValue(3000 + COMET_MS * 3 / 4)
+    expect(progressOf(flying, drawn.clock!.now())).toBe(0.75)
+  })
+
+  it('stops playing when the scrubber goes away', async () => {
+    const el = document.createElement('div')
+    const root = newRoot(el)
+    const render = (scrubber: boolean) => act(async () => {
+      root.render(React.createElement(GraphView, { graph: busy, taxonomy, defaultPlayhead: 0, chrome: { scrubber } }))
+    })
+    await render(true)
+    await act(async () => el.querySelector<HTMLButtonElement>('[aria-label="Play the timeline"]')!.click())
+    await render(false)
+    await render(true)
+    expect(el.querySelector('[aria-label="Play the timeline"]')).not.toBeNull()
+  })
+
+  it('clears what is in flight when play starts over from the whole window or the end', async () => {
+    for (const defaultPlayhead of [null, 2]) {
+      const view = await mount({ defaultPlayhead, playbackSpeed: 0.5 }, busy)
+      const stale: Comet = { edgeId: 'b', direction: 'forward', at: drawn.clock!.now(), intensity: 1 }
+      drawn.comets.current = [stale]
+      await act(async () => view.el.querySelector<HTMLButtonElement>('[aria-label="Play the timeline"]')!.click())
+      await frame(1000)
+      expect(drawn.comets.current).not.toContain(stale)
+    }
+  })
+
   it('pauses at the window\'s end', async () => {
     const { at, el } = await playAt({ playbackSpeed: 5 })
     expect(at).toBe(2)
     expect(el.querySelector('[aria-label="Play the timeline"]')).not.toBeNull()
+  })
+
+  it('lets the comets crossing at the window\'s end land, then holds the layer', async () => {
+    const real = vi.spyOn(performance, 'now').mockReturnValue(0)
+    await playAt({ playbackSpeed: 5 })
+    expect(drawn.clock!.running).toBe(true)
+    real.mockReturnValue(COMET_MS)
+    expect(drawn.clock!.running).toBe(false)
   })
 
   describe('over a quiet stretch', () => {

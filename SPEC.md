@@ -421,11 +421,24 @@ nothing (Outcomes, below). An invalid span is
   playhead, so a seek lands on them: from `calledAt` until `startedAt` (or,
   never started, until `endedAt`, or for good) the call's comet waits
   against the callee's rim, pulsing; from `startedAt` until `endedAt` the
-  callee wears an open ring, three quarters round, in the label ink. A call
+  callee wears an open ring, three quarters round, in the label ink,
+  pulsing. A call
   with no `endedAt` is never busy: a host that wants it busy to the window's
   end gives `endedAt` as the window's `until`. Equal clock values are
   simultaneous. A seek sends the comets of the last two times it passes;
   from the whole window or moving back, only those at the playhead.
+- **Pause.** What playback draws runs on its own clock in real
+  milliseconds: always where the pane shows no scrubber, and while the
+  scrubber plays. A pause stops it at once, so every piece holds exactly
+  where it is, a comet mid-edge included. A move of the playhead while not
+  playing, a seek, a host's own step or play reaching the window's end,
+  runs it on until every comet crossing has landed, then holds. A comet
+  crosses in 0.8 s of it and leaves its edge an afterglow that fades over
+  0.6 s once it lands; a waiting comet and a busy ring pulse on it. While
+  the clock holds, every piece stays where it is, an afterglow partway
+  through its fade, and hover and click reach each. A seek, any move of the
+  playhead but play's, starting play over from the whole window or the end
+  among them, first clears every comet and afterglow.
 - **Two-way edges.** An edge has traffic both ways when any of its calls
   has an `endedAt`. On such an edge a forward comet and a waiting call run
   3 px to the right of the edge's direction and a reverse comet 3 px to its
@@ -470,7 +483,8 @@ nothing (Outcomes, below). An invalid span is
   before the event. A seek never skips. While play skips, the scrubber
   shows a fast-forward glyph and "Skipping a quiet stretch" in a polite
   live region, and its time keeps moving.
-- **Reduced motion.** No comet crosses, and a waiting call sits still.
+- **Reduced motion.** No comet crosses, so no afterglow shows; a waiting
+  call and a busy ring sit still.
   Skipping still runs: it paces time and moves nothing.
 
 ## Linked views

@@ -27,11 +27,12 @@ import { lassoed, type Point } from './graph-view/lasso'
 import type { EdgeStroke, Theme } from '../graph/scheme'
 import { COMET_SIZE, NEUTRAL_STROKE, defaultComets } from '../graph/shapes'
 import type { EdgeComets } from '../graph/shapes'
-import { inFlight, progressOf } from '../graph/comets'
+import { afterglowOf, crossing, layerStep, progressOf } from '../graph/comets'
 import { callKey } from '../graph/calls'
 import type { EndMark } from '../graph/outcomes'
 import type { Comet, Direction } from '../graph/comets'
 import { reducedMotion } from './graph-view/motion'
+import type { LayerClock } from './graph-view/layerClock'
 import { glyphOf, withAlpha } from '../graph/scheme'
 import type { ForceSection } from './GraphControlPanel'
 import type { GravityHover } from './GravityControls'
@@ -133,7 +134,8 @@ const COMET_STEPS = 10
 const WAIT_R = 6
 /** How far, in pixels, a comet on a two-way edge runs from the edge's line. */
 const LANE_PX = 3
-const WAIT_PULSE_MS = 1200
+const PULSE_MS = 1200
+const AFTERGLOW_ALPHA = 0.3
 const COMET_HIT_PX = 8
 const MARK_R = 7
 
@@ -237,6 +239,7 @@ interface GraphCanvasProps {
   nodeScale: NodeScaleParams
   /** The comets in flight, which the view sends as the playhead moves; the canvas draws and lands them. */
   comets: React.MutableRefObject<Comet[]>
+  clock: Pick<LayerClock, 'now'>
   /** The calls waiting at their callee's rim at the playhead, each on a visible edge. */
   waitingCalls: readonly Call[]
   /** The edges with traffic both ways, whose comets run in lanes. */
@@ -360,7 +363,8 @@ type Rest = Point & { ux: number; uy: number }
 function restingAt(call: Call, direction: Direction, r: number, d: DrawData): Rest | null {
   const key = callKey(call)
   const edge = d.edgeById.get(call.edgeId)
-  const track = edge && !d.comets.current.some(c => c.direction === direction && c.call && callKey(c.call) === key) && cometTrack(edge, direction, d)
+  const now = d.clock.now()
+  const track = edge && !d.comets.current.some(c => crossing(c, now) && c.direction === direction && c.call && callKey(c.call) === key) && cometTrack(edge, direction, d)
   if (!track) return null
   const at = Math.max(0, track.length - r)
   return { x: track.x + track.ux * at, y: track.y + track.uy * at, ux: track.ux, uy: track.uy }
@@ -408,10 +412,11 @@ function restingCallAt(px: number, py: number, d: DrawData): CallHit | MarkHit |
 }
 
 /** The call whose comet is crossing at a screen point. */
-function cometAt(px: number, py: number, d: DrawData, now: number): CallHit | null {
+function cometAt(px: number, py: number, d: DrawData): CallHit | null {
+  const now = d.clock.now()
   return nearestHit(px, py, d.comets.current.flatMap(comet => {
     const edge = d.edgeById.get(comet.edgeId)
-    const track = comet.call && edge && cometTrack(edge, comet.direction, d)
+    const track = comet.call && crossing(comet, now) && edge && cometTrack(edge, comet.direction, d)
     if (!track) return []
     const head = track.length * progressOf(comet, now)
     return [{ call: comet.call!, x: track.x + track.ux * head, y: track.y + track.uy * head }]
@@ -490,6 +495,7 @@ interface DrawData {
   // The tokens the frame draws in; undefined until the canvas mounts.
   palette: Palette | undefined
   comets: React.MutableRefObject<Comet[]>
+  clock: Pick<LayerClock, 'now'>
   waitingCalls: readonly Call[]
   twoWayEdges: ReadonlySet<string>
   busyNodes: ReadonlySet<string>
@@ -504,7 +510,7 @@ export function GraphCanvas({
   highlightedNodes, highlightedEdges,
   hoveredNodeId, hoveredEdgeId, onHoverEdge, selectedNodeIds, focusedNodeId, flashNode, searchMatchIds,
   running, forceParams, resolved, overlay, theme, edgeStrokes, edgeComets, edgeOffsets, edgeLabels, undirectedEdges, activeSection, activePushBucket,
-  activeGravityBucket, activePullEdge, nodeScale, glows, ring, markedEdges, dimmedNodes, dimmedEdges, comets,
+  activeGravityBucket, activePullEdge, nodeScale, glows, ring, markedEdges, dimmedNodes, dimmedEdges, comets, clock,
   waitingCalls, twoWayEdges, busyNodes, endMarks, allEndMarks, onHoverCall, onClickCall,
 }: GraphCanvasProps) {
   const canvasRef = React.useRef<HTMLCanvasElement>(null)
@@ -555,14 +561,14 @@ export function GraphCanvas({
     nodes, edges, edgeById, nodeMap, viewport, glows, markedEdges, dimmedNodes, dimmedEdges, highlightedNodes, highlightedEdges,
     hoveredNodeId, hoveredEdgeId, selectedNodeIds, focusedNodeId, flashNode, searchMatchIds,
     forceParams, resolved, overlay, theme, edgeStrokes, edgeComets, edgeOffsets, edgeLabels, undirectedEdges, activeSection, activePushBucket, activeGravityBucket, activePullEdge, nodeScale, running,
-    dupNodeIds, activeDupDefKeys, palette, comets, waitingCalls, twoWayEdges, busyNodes, endMarks, allEndMarks,
+    dupNodeIds, activeDupDefKeys, palette, comets, clock, waitingCalls, twoWayEdges, busyNodes, endMarks, allEndMarks,
   })
   drawData.current = {
     taxonomy, fill, ring,
     nodes, edges, edgeById, nodeMap, viewport, glows, markedEdges, dimmedNodes, dimmedEdges, highlightedNodes, highlightedEdges,
     hoveredNodeId, hoveredEdgeId, selectedNodeIds, focusedNodeId, flashNode, searchMatchIds,
     forceParams, resolved, overlay, theme, edgeStrokes, edgeComets, edgeOffsets, edgeLabels, undirectedEdges, activeSection, activePushBucket, activeGravityBucket, activePullEdge, nodeScale, running,
-    dupNodeIds, activeDupDefKeys, palette, comets, waitingCalls, twoWayEdges, busyNodes, endMarks, allEndMarks,
+    dupNodeIds, activeDupDefKeys, palette, comets, clock, waitingCalls, twoWayEdges, busyNodes, endMarks, allEndMarks,
   }
 
   // Resize observer
@@ -610,7 +616,7 @@ export function GraphCanvas({
   const pointerAt = React.useRef<Point | null>(null)
   const hoverCallAt = useLatest((at: Point) => {
     const d = drawData.current
-    const hit = restingCallAt(at.x, at.y, d) ?? (hitTest(at.x, at.y) ? null : cometAt(at.x, at.y, d, performance.now()))
+    const hit = restingCallAt(at.x, at.y, d) ?? (hitTest(at.x, at.y) ? null : cometAt(at.x, at.y, d))
     onHoverCall(hit)
     return hit
   })
@@ -686,7 +692,7 @@ export function GraphCanvas({
       // Click on a call's comet or mark → the call; on background → deselect
       const rect = e.currentTarget.getBoundingClientRect()
       const [x, y] = [e.clientX - rect.left, e.clientY - rect.top]
-      const hit = restingCallAt(x, y, drawData.current) ?? cometAt(x, y, drawData.current, performance.now())
+      const hit = restingCallAt(x, y, drawData.current) ?? cometAt(x, y, drawData.current)
       if (hit) onClickCall(hit.call)
       else onSelectNode(null, false)
     } else if (ds?.type === 'lasso' && ds.moved) {
@@ -737,6 +743,7 @@ export function GraphCanvas({
 
     let loopId = 0
     let active = true
+    let layerAt = drawData.current.clock.now()
 
     const drawFrame = () => {
       const d = drawData.current
@@ -751,6 +758,9 @@ export function GraphCanvas({
       const edgeDimmedOf = (edge: GraphEdge) => d.dimmedEdges.has(edge.id) || (hasHighlight
         ? !(d.highlightedEdges?.has(edge.id) ?? false)
         : d.searchMatchIds !== null && (!d.searchMatchIds.has(edge.sourceId) || !d.searchMatchIds.has(edge.targetId)))
+
+      const layerNow = d.clock.now()
+      const pulse = reducedMotion() ? 1 : 0.5 + 0.5 * Math.cos((2 * Math.PI * layerNow) / PULSE_MS)
 
       // World coordinates are anchored by hierarchical gravity, so the canvas
       // can project directly through the user's viewport — no per-frame
@@ -938,33 +948,40 @@ export function GraphCanvas({
         ctx.globalAlpha = 1
       }
 
-      // Comets: a head and a fading tail, from the rim they leave to the rim
-      // they reach; then each waiting call's head at its callee's rim; then
-      // each end mark, its outcome's glyph in the edge's colour on a chip.
+      // Comets: each its afterglow, then, while it crosses, a head and a fading
+      // tail, from the rim it leaves to the rim it reaches; then each
+      // waiting call's head at its callee's rim; then each end mark, its
+      // outcome's glyph in the edge's colour on a chip.
       if (d.comets.current.length > 0 || d.waitingCalls.length > 0 || d.endMarks.length > 0) {
-        const now = performance.now()
         const cometsOf = (edge: GraphEdge) => d.edgeComets.get(edge) ?? defaultComets(d.edgeStrokes.get(edge) ?? NEUTRAL_STROKE)
         const paint = (edge: GraphEdge, color: string) => {
           ctx.strokeStyle = color
           ctx.fillStyle = color
           return edgeDimmedOf(edge) ? dimAlpha : 1
         }
+        ctx.lineCap = 'round'
         for (const comet of d.comets.current) {
           const edge = d.edgeById.get(comet.edgeId)
           const track = edge && cometTrack(edge, comet.direction, d)
           if (!edge || !track) continue
           const { x, y, ux, uy, length } = track
-          const head = length * progressOf(comet, now)
+          const head = length * progressOf(comet, layerNow)
+          const style = cometsOf(edge)[comet.direction]
+          const scale = style.size / COMET_SIZE
+          const dim = paint(edge, style.color[d.theme])
+          ctx.globalAlpha = dim * AFTERGLOW_ALPHA * afterglowOf(comet, layerNow)
+          ctx.lineWidth = 2 * scale
+          ctx.beginPath()
+          ctx.moveTo(x, y)
+          ctx.lineTo(x + ux * head, y + uy * head)
+          ctx.stroke()
+          if (!crossing(comet, layerNow)) continue
           const reverse = comet.direction === 'reverse'
           const u = comet.intensity
-          const style = cometsOf(edge)[comet.direction]
           const ring = style.size * (1 + u)
-          const scale = style.size / COMET_SIZE
           // A reverse comet's tail starts behind its ring, a cap's reach clear of it, so the head reads hollow.
           const start = reverse ? Math.max(0, head - ring - (1.25 + 2 * u) * scale) : head
           const tail = Math.min(start, style.tail, length * COMET_TAIL * (reverse ? 0.5 : 1))
-          const dim = paint(edge, style.color[d.theme])
-          ctx.lineCap = 'round'
           for (let i = 0; i < COMET_STEPS; i++) {
             const a = start - (tail * i) / COMET_STEPS, b = start - (tail * (i + 1)) / COMET_STEPS
             const fade = 1 - i / COMET_STEPS
@@ -980,7 +997,6 @@ export function GraphCanvas({
           ctx.arc(x + ux * head, y + uy * head, ring, 0, Math.PI * 2)
           if (reverse) { ctx.lineWidth = 1.5; ctx.stroke() } else ctx.fill()
         }
-        const pulse = reducedMotion() ? 1 : 0.5 + 0.5 * Math.cos((2 * Math.PI * now) / WAIT_PULSE_MS)
         for (const { call, x, y } of waitingMarks(d)) {
           const edge = d.edgeById.get(call.edgeId)!
           ctx.globalAlpha = paint(edge, cometsOf(edge).forward.color[d.theme]) * (0.5 + 0.5 * pulse)
@@ -988,7 +1004,6 @@ export function GraphCanvas({
           ctx.arc(x, y, WAIT_R * (2 + pulse) / 3, 0, Math.PI * 2)
           ctx.fill()
         }
-        ctx.lineCap = 'round'
         for (const { call, outcome, x, y } of endMarkHits(d)) {
           const edge = d.edgeById.get(call.edgeId)!
           const color = (d.edgeStrokes.get(edge) ?? NEUTRAL_STROKE).color[d.theme]
@@ -1330,7 +1345,7 @@ export function GraphCanvas({
           edge = drawRing(ctx, sx, sy, edge, RING_WIDTH, hue ? hue[d.theme] : fill, node.ring === 'dashed' ? DATA_DASH : NO_DASH, nodeAlpha)
         }
         if (d.activeDupDefKeys.has(copyKeyOf(node))) edge = drawRing(ctx, sx, sy, edge, RING_WIDTH, fill, NO_DASH, 0.55)
-        if (d.busyNodes.has(node.id)) edge = drawRing(ctx, sx, sy, edge, RING_WIDTH, p.colorGraphLabel, NO_DASH, nodeAlpha, BUSY_SWEEP)
+        if (d.busyNodes.has(node.id)) edge = drawRing(ctx, sx, sy, edge, RING_WIDTH, p.colorGraphLabel, NO_DASH, nodeAlpha * (0.5 + 0.5 * pulse), BUSY_SWEEP)
         if (d.selectedNodeIds.has(node.id)) edge = drawRing(ctx, sx, sy, edge, SELECTION_WIDTH, p.selectionRingColor, NO_DASH, nodeAlpha)
         if (node.id === d.focusedNodeId) edge = drawRing(ctx, sx, sy, edge, RING_WIDTH, p.focusRingColor, FOCUS_DASH, nodeAlpha)
         if (node.id === d.flashNode?.id) {
@@ -1432,17 +1447,15 @@ export function GraphCanvas({
     // When paused, a single frame is drawn on demand via the dirty flag.
     const loop = () => {
       if (!active) return
-      const { running: isRunning, flashNode } = drawData.current
-      const now = performance.now()
-      const flashing = flashNode !== null && now - flashNode.at < FLASH_MS
-      // Comets land on their own clock; the frame after the last lands clears it.
-      const comets = drawData.current.comets
-      const flying = comets.current.length > 0
-      if (flying) comets.current = inFlight(comets.current, [], now)
-      const pulsing = drawData.current.waitingCalls.length > 0 && !reducedMotion()
-      if (isRunning || flashing || flying || pulsing || dirtyRef.current) {
+      const { running: isRunning, flashNode, clock, comets, waitingCalls, busyNodes } = drawData.current
+      const flashing = flashNode !== null && performance.now() - flashNode.at < FLASH_MS
+      const now = clock.now()
+      const layer = layerStep(comets.current, layerAt, now, (waitingCalls.length > 0 || busyNodes.size > 0) && !reducedMotion())
+      comets.current = layer.comets
+      layerAt = now
+      if (isRunning || flashing || layer.moved || dirtyRef.current) {
         // A flash's last frame is followed by one without it.
-        dirtyRef.current = flashing || comets.current.length > 0
+        dirtyRef.current = flashing
         drawFrame()
         if (pointerAt.current && !dragState.current) hoverCallAt.current(pointerAt.current)
       }
