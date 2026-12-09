@@ -14,11 +14,16 @@ describe('bucketsPassed', () => {
     expect(bucketsPassed(null, 0)).toEqual([0])
     expect(bucketsPassed(null, 0.5)).toEqual([])
   })
-  it('passes only the last few on a long seek, and none moving back', () => {
+  it('passes only the last few on a long seek, and none moving back to mid-bucket', () => {
     expect(bucketsPassed(0.5, 3.5)).toEqual([2, 3])
     expect(bucketsPassed(3.5, 1.5)).toEqual([])
     expect(bucketsPassed(2, null)).toEqual([])
   })
+})
+
+it('passes the bucket a move back lands on the start of', () => {
+  expect(bucketsPassed(3.5, 2)).toEqual([2])
+  expect(bucketsPassed(3.5, 0)).toEqual([0])
 })
 
 describe('departures', () => {
@@ -39,12 +44,15 @@ describe('a comet', () => {
     expect(progressOf(c, 1000 + COMET_MS / 2)).toBe(0.5)
     expect(progressOf(c, 1000 + COMET_MS * 2)).toBe(1)
   })
-  it('lands and leaves the flight; an edge holds its newest few', () => {
+  it('lands and leaves the flight; an edge holds the first few and drops the rest', () => {
     const old = { edgeId: 'e', at: 0, intensity: 1 }
     expect(inFlight([old], [], COMET_MS)).toEqual([])
     const burst = Array.from({ length: COMETS_PER_EDGE + 2 }, (_, i) => ({ edgeId: 'e', at: i, intensity: 1 }))
     const kept = inFlight([], burst, 10)
     expect(kept).toHaveLength(COMETS_PER_EDGE)
-    expect(kept.map(c => c.at)).toEqual(burst.slice(-COMETS_PER_EDGE).map(c => c.at))
+    expect(kept.map(c => c.at)).toEqual(burst.slice(0, COMETS_PER_EDGE).map(c => c.at))
+    const late = [{ edgeId: 'e', at: 9, intensity: 1 }]
+    expect(inFlight(kept, late, 10)).toEqual(kept)
+    expect(inFlight(kept.slice(0, 1), late, 10)).toHaveLength(2)
   })
 })

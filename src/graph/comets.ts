@@ -9,7 +9,7 @@ import { seriesOf } from './model'
 
 /** How long, in real milliseconds, a comet takes to cross its edge. */
 export const COMET_MS = 800
-/** The most comets one edge carries at once; a newer one replaces the oldest. */
+/** The most comets one edge carries at once; a departure onto a full edge is dropped, so none in flight vanishes before it lands. */
 export const COMETS_PER_EDGE = 3
 /** The most buckets one move of the playhead sends comets for: a long seek sends the last few, not every one it passed. */
 export const BUCKETS_PER_MOVE = 2
@@ -25,8 +25,9 @@ export interface Comet {
  * The buckets whose start the playhead passed moving from `from` to `to`:
  * each whole index in `(from, to]`, the last `BUCKETS_PER_MOVE` of them. A
  * playhead that leaves the whole window (`from` null) passes the bucket it
- * lands on when it lands on its start; one that moves back, or to the whole
- * window, passes none.
+ * lands on when it lands on its start. One that moves back passes the bucket
+ * it lands on when it lands on its start (play from the end relies on it),
+ * and none otherwise; one that moves to the whole window passes none.
  */
 export function bucketsPassed(from: number | null, to: number | null): number[] {
   if (to === null) return []
@@ -47,19 +48,15 @@ export function departures(edges: readonly GraphEdge[], window: TimeWindow | und
   return out
 }
 
-/** The comets still crossing at `now`, with `sent` added and each edge held to its newest `COMETS_PER_EDGE`. */
+/** The comets still crossing at `now`, with `sent` added where its edge has room: each edge holds `COMETS_PER_EDGE`, the earliest to leave. */
 export function inFlight(comets: readonly Comet[], sent: readonly Comet[], now: number): Comet[] {
-  const live = [...comets, ...sent].filter(c => now - c.at < COMET_MS)
   const perEdge = new Map<string, number>()
-  const kept: Comet[] = []
-  for (let i = live.length - 1; i >= 0; i--) {
-    const c = live[i]!
+  return [...comets, ...sent].filter(c => {
     const n = perEdge.get(c.edgeId) ?? 0
-    if (n >= COMETS_PER_EDGE) continue
+    if (now - c.at >= COMET_MS || n >= COMETS_PER_EDGE) return false
     perEdge.set(c.edgeId, n + 1)
-    kept.unshift(c)
-  }
-  return kept
+    return true
+  })
 }
 
 /** How far along its edge a comet is at `now`, in `[0, 1]`. */

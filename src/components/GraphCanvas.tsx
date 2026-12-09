@@ -562,6 +562,10 @@ export function GraphCanvas({
       const dimAlpha = d.glows.length > 0 ? DIM_ALPHA_GLOW : DIM_ALPHA
       const dimmed = (id: string) =>
         (hasHighlight && !d.highlightedNodes!.has(id)) || (d.searchMatchIds !== null && !d.searchMatchIds.has(id))
+      // An edge dims with the highlight, else with a search either end misses.
+      const edgeDimmedOf = (edge: GraphEdge) => hasHighlight
+        ? !(d.highlightedEdges?.has(edge.id) ?? false)
+        : d.searchMatchIds !== null && (!d.searchMatchIds.has(edge.sourceId) || !d.searchMatchIds.has(edge.targetId))
 
       // World coordinates are anchored by hierarchical gravity, so the canvas
       // can project directly through the user's viewport — no per-frame
@@ -664,14 +668,9 @@ export function GraphCanvas({
         const edgeHighlighted = d.highlightedEdges?.has(edge.id) ?? false
         const stroke = d.edgeStrokes.get(edge) ?? NEUTRAL_STROKE
         const baseAlpha = stroke.alpha
-        // An edge is search-dimmed if a search is active and either
-        // endpoint isn't a match — keeps the visible chain readable
-        // without showing edges to dimmed nodes.
-        const edgeSearchDimmed = d.searchMatchIds !== null &&
-          (!d.searchMatchIds.has(edge.sourceId) || !d.searchMatchIds.has(edge.targetId))
         // Highlights override the per-stroke alpha so the active subgraph
         // pops; dim non-highlighted/non-matching edges down to DIM_ALPHA.
-        const edgeDimmed = hasHighlight ? !edgeHighlighted : edgeSearchDimmed
+        const edgeDimmed = edgeDimmedOf(edge)
         const hovered = edge.id === d.hoveredEdgeId
         const edgeAlpha = hovered || (hasHighlight && edgeHighlighted) ? 1 : edgeDimmed ? dimAlpha : baseAlpha
 
@@ -745,7 +744,7 @@ export function GraphCanvas({
           const head = r0 + run * progressOf(comet, now)
           const tail = Math.min(head - r0, COMET_TAIL_MAX, run * COMET_TAIL)
           const u = comet.intensity
-          const dim = hasHighlight && !(d.highlightedEdges?.has(edge.id) ?? false) ? dimAlpha : 1
+          const dim = edgeDimmedOf(edge) ? dimAlpha : 1
           const color = (d.edgeStrokes.get(edge) ?? NEUTRAL_STROKE).color[d.theme]
           ctx.strokeStyle = color
           ctx.fillStyle = color
