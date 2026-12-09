@@ -231,10 +231,15 @@ one.
   and never a count, which neither hover nor rings see). An edge may carry a
   `weight`, 0..1, which widens its stroke up to double; the spring does not
   read it.
-- **Playback.** A graph may declare a `window`, a `TimeWindow` of
-  `{ since, until, buckets }` in epoch milliseconds, and an edge a `series`,
-  one count per bucket. At the view's `playhead`, a fractional bucket index,
-  an edge with a series strokes its count there over the heaviest bucket in
+- **Playback.** Playback runs on a clock: a monotonic number in the host's
+  own units (a day, a step, a sequence row, a millisecond), where equal
+  values are simultaneous. A graph may declare a `window`, a `TimeWindow` of
+  `{ since, until, buckets }` on that clock, and an edge a `series`, one
+  count per bucket. **Breaking:** `window` is no longer read as epoch
+  milliseconds, and `playhead` is a clock value, no longer a bucket index; a
+  host that wants dates on the bar writes them with `playheadLabel`. At the
+  view's `playhead`, a clock value in `[since, until]`, an edge with a series
+  strokes its count there over the heaviest bucket in
   the whole graph, widened by it as by a weight and faded with it, to a
   fifth of its alpha at a count of 0; at `null`, the whole window, every
   edge strokes its `weight`. The library derives neither from the other: a
@@ -247,8 +252,10 @@ one.
   finishes its crossing. An edge carries at most three at once, and a seek
   sends the last two buckets it passed. Under `prefers-reduced-motion` no
   comet is sent and the stroke alone plays. The pane's scrubber seeks,
-  plays from the playhead to the window's end in 10 s, and resets to the
-  whole window.
+  plays from the playhead to the window's end at `playbackSpeed` clock units
+  per real second (default: the window's span over 10 s), and resets to the
+  whole window. It shows the playhead, or the whole window's bounds, through
+  `playheadLabel(at)`; absent, the number.
 - **Identity.** Keep one `graph` object until something in it changes: a new
   object equal to the last rebuilds the layout for nothing, and the view says
   so once. The same for the taxonomy — build it once, outside render; the
@@ -279,7 +286,9 @@ one.
   `'selected-node-missing'`, once per id of `selectedIds` the graph does not
   hold, or of `defaultSelectedIds` the first graph does not, which is not
   selected; and `'tuning-field-ignored'`, once per clause of the
-  tuning or a preset the reader ignores. A host that wants to refuse a
+  tuning or a preset the reader ignores; and `'playback-speed-invalid'`
+  for a `playbackSpeed` not finite and above 0, which plays at the default.
+  A host that wants to refuse a
   bad graph calls it first.
 
 ## The view

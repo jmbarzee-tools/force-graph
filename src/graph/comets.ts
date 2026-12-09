@@ -22,18 +22,22 @@ export interface Comet {
 }
 
 /**
- * The buckets whose start the playhead passed moving from `from` to `to`:
- * each whole index in `(from, to]`, the last `BUCKETS_PER_MOVE` of them. A
- * playhead that leaves the whole window (`from` null) passes the bucket it
- * lands on when it lands on its start. One that moves back passes the bucket
- * it lands on when it lands on its start (play from the end relies on it),
- * and none otherwise; one that moves to the whole window passes none.
+ * The buckets whose start the playhead passed moving from `from` to `to`, both
+ * clock values in `window`: each start in `(from, to]`, the last
+ * `BUCKETS_PER_MOVE` of them. From the whole window or moving back, only the
+ * bucket landed on the start of; to the whole window, none.
  */
-export function bucketsPassed(from: number | null, to: number | null): number[] {
+export function bucketsPassed(window: TimeWindow, from: number | null, to: number | null): number[] {
   if (to === null) return []
-  const lo = from === null || from > to ? to - 1e-9 : from
+  const width = (window.until - window.since) / window.buckets
+  const landed = from === null || from > to
   const out: number[] = []
-  for (let b = Math.floor(to); b > lo && out.length < BUCKETS_PER_MOVE; b--) out.unshift(b)
+  for (let b = Math.min(window.buckets - 1, Math.floor((to - window.since) / width) + 1); b >= 0 && out.length < BUCKETS_PER_MOVE; b--) {
+    const start = window.since + b * width
+    if (start > to) continue
+    if (landed ? start < to : start <= from) break
+    out.unshift(b)
+  }
   return out
 }
 

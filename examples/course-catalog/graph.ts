@@ -18,7 +18,7 @@ const programmeOf = (catalog: Catalog, codes: readonly string[]): Record<string,
 }
 
 /** A twelve-week term, a bucket a day. */
-const DAYS = 84
+const DAYS = 12 * 7
 const TERM: TimeWindow = { since: Date.UTC(2026, 0, 5), until: Date.UTC(2026, 2, 30), buckets: DAYS }
 /** A small, stable hash of a string, so each requirement keeps its own days on every load. */
 const hashOf = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)

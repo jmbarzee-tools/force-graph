@@ -6,24 +6,30 @@ const window: TimeWindow = { since: 0, until: 4, buckets: 4 }
 const edge = (id: string, series: number[]): GraphEdge => ({ id, sourceId: 'a', targetId: 'b', series })
 
 describe('bucketsPassed', () => {
+  // Four buckets of 10 from 100: their starts are 100, 110, 120, 130.
+  const clock: TimeWindow = { since: 100, until: 140, buckets: 4 }
   it('passes each bucket start the playhead moves over', () => {
-    expect(bucketsPassed(0.5, 1.2)).toEqual([1])
-    expect(bucketsPassed(1.2, 1.9)).toEqual([])
+    expect(bucketsPassed(clock, 105, 112)).toEqual([1])
+    expect(bucketsPassed(clock, 112, 119)).toEqual([])
+    expect(bucketsPassed(clock, 125, 140)).toEqual([3])
   })
   it('passes the bucket play starts on', () => {
-    expect(bucketsPassed(null, 0)).toEqual([0])
-    expect(bucketsPassed(null, 0.5)).toEqual([])
+    expect(bucketsPassed(clock, null, 100)).toEqual([0])
+    expect(bucketsPassed(clock, null, 105)).toEqual([])
   })
   it('passes only the last few on a long seek, and none moving back to mid-bucket', () => {
-    expect(bucketsPassed(0.5, 3.5)).toEqual([2, 3])
-    expect(bucketsPassed(3.5, 1.5)).toEqual([])
-    expect(bucketsPassed(2, null)).toEqual([])
+    expect(bucketsPassed(clock, 105, 135)).toEqual([2, 3])
+    expect(bucketsPassed(clock, 135, 115)).toEqual([])
+    expect(bucketsPassed(clock, 120, null)).toEqual([])
   })
-})
-
-it('passes the bucket a move back lands on the start of', () => {
-  expect(bucketsPassed(3.5, 2)).toEqual([2])
-  expect(bucketsPassed(3.5, 0)).toEqual([0])
+  it('passes the bucket a move back lands on the start of', () => {
+    expect(bucketsPassed(clock, 135, 120)).toEqual([2])
+    expect(bucketsPassed(clock, 135, 100)).toEqual([0])
+  })
+  it('finds a start the clock cannot divide exactly', () => {
+    const thirds: TimeWindow = { since: 0, until: 1, buckets: 3 }
+    expect(bucketsPassed(thirds, 0.5, 2 / 3)).toEqual([2])
+  })
 })
 
 describe('departures', () => {

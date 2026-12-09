@@ -169,6 +169,11 @@ export function peakOf(edges: readonly Pick<GraphEdge, 'series'>[], window: Time
   return peak
 }
 
+/** Where clock value `at` falls in `window`, as a fractional bucket index (each start whole), clamped to `[0, buckets − 1]`. */
+export function bucketAt(window: TimeWindow, at: number): number {
+  return Math.min(window.buckets - 1, Math.max(0, ((at - window.since) / (window.until - window.since)) * window.buckets))
+}
+
 /** The series at fractional bucket `p`, interpolated between its neighbours, over `peak`: in `[0, 1]`, and 0 at a peak of 0. */
 export function intensityAt(series: readonly number[], p: number, peak: number): number {
   const i = Math.floor(p)
@@ -258,7 +263,12 @@ export interface Graph {
   readonly window?: TimeWindow
 }
 
-/** A span of time in equal buckets: `buckets` of them from `since` to `until`, in epoch milliseconds. */
+/**
+ * A span of the host's clock in equal buckets: `buckets` of them from `since`
+ * to `until`. The clock is a monotonic number in the host's own units (a day,
+ * a step, a sequence row, a millisecond), never read as a date; equal values
+ * are simultaneous.
+ */
 export interface TimeWindow {
   /** The window's start. */
   since: number

@@ -187,10 +187,10 @@ it('reports the retuned tuning on mount when the opening one names an axis the g
   expect(tuningToJSON(onTuningChange.mock.calls[0]![0]).forces!.bandX).toEqual({ axis: 'kind' })
 })
 
-// Two edges over two buckets: `a` peaks the graph at 4; `b` has no series.
+// Two edges over two buckets of one unit: `a` peaks the graph at 4; `b` has no series.
 const played: Graph = {
   ...graphOf(['a', 'x'], ['b', 'y']),
-  window: { since: 0, until: 2 * 86_400_000, buckets: 2 },
+  window: { since: 0, until: 2, buckets: 2 },
   edges: [{ id: 'a', sourceId: 'n0', targetId: 'n1', weight: 1, series: [0, 4] }, { id: 'b', sourceId: 'n1', targetId: 'n0', weight: 0.5 }],
 }
 const strokeOf = (id: string) => [...drawn.strokes].find(([edge]) => edge.id === id)![1]
@@ -225,7 +225,7 @@ describe('comets', () => {
   const busy = [0, 4, 0]
   const graph: Graph = {
     nodes: [first.nodes[0]!, { ...first.nodes[1]!, parentId: 'n0' }],
-    window: { since: 0, until: 3 * 86_400_000, buckets: 3 },
+    window: { since: 0, until: 3, buckets: 3 },
     edges: [
       { id: 'd', sourceId: 'n0', targetId: 'n1', series: busy },
       { id: 'u', sourceId: 'n0', targetId: 'n1', series: busy },
@@ -260,6 +260,53 @@ it('keeps its own playhead from defaultPlayhead, moved by the scrubber', async (
   await act(async () => view.el.querySelector<HTMLButtonElement>('[aria-label="Whole window"]')!.click())
   expect(onPlayheadChange).toHaveBeenLastCalledWith(null)
   expect(strokeOf('a').alpha).toBeCloseTo(0.7)
+})
+
+describe('the scrubber', () => {
+  const time = (el: HTMLElement) => el.querySelector('.gv-scrubber-time')!.textContent
+
+  it('labels the playhead and the whole window as the host writes them, else by the number', async () => {
+    const day = (at: number) => `day ${at}`
+    expect(time((await mount({ playhead: 1.5, playheadLabel: day }, played)).el)).toBe('day 1.5')
+    expect(time((await mount({ playhead: null, playheadLabel: day }, played)).el)).toBe('day 0 – day 2')
+    expect(time((await mount({ playhead: 1.5 }, played)).el)).toBe('1.5')
+  })
+
+  // Each frame runs at a real time in ms; play's first frame is its start.
+  const frames: FrameRequestCallback[] = []
+  const frame = (t: number) => act(async () => { for (const f of frames.splice(0)) f(t) })
+  beforeEach(() => {
+    frames.length = 0
+    vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => frames.push(f))
+    vi.stubGlobal('cancelAnimationFrame', () => {})
+  })
+  afterEach(() => { vi.unstubAllGlobals() })
+  const playAt = async (props: Partial<GraphViewProps>) => {
+    const onPlayheadChange = vi.fn()
+    const view = await mount({ defaultPlayhead: 0, onPlayheadChange, ...props }, played)
+    await act(async () => view.el.querySelector<HTMLButtonElement>('[aria-label="Play the timeline"]')!.click())
+    await frame(1000)
+    await frame(2000)
+    return { at: onPlayheadChange.mock.lastCall![0] as number, el: view.el }
+  }
+
+  it('plays at the speed, in clock units per real second', async () => {
+    expect((await playAt({ playbackSpeed: 0.5 })).at).toBeCloseTo(0.5)
+    expect((await playAt({ playbackSpeed: 1.5 })).at).toBeCloseTo(1.5)
+  })
+
+  it('crosses the window in 10 s without a speed, or with one that is not finite and above 0, and names that one', async () => {
+    expect((await playAt({})).at).toBeCloseTo(0.2)
+    const onDiagnostics = vi.fn<(d: readonly GraphDiagnostic[]) => void>()
+    expect((await playAt({ playbackSpeed: -1, onDiagnostics })).at).toBeCloseTo(0.2)
+    expect(onDiagnostics.mock.lastCall![0].filter(d => d.code === 'playback-speed-invalid')).toHaveLength(1)
+  })
+
+  it('pauses at the window\'s end', async () => {
+    const { at, el } = await playAt({ playbackSpeed: 5 })
+    expect(at).toBe(2)
+    expect(el.querySelector('[aria-label="Play the timeline"]')).not.toBeNull()
+  })
 })
 
 it('shows no scrubber for a graph without a window, or when chrome turns it off', async () => {

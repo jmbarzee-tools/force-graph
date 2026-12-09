@@ -31,8 +31,9 @@ import { engineOf } from './taxonomy'
  * [0, 1] (`scalar-answer-refused`), a layout scalar that threw
  * (`scalar-compute-threw`), a selected id the graph does not hold
  * (`selected-node-missing`), a clause of a tuning or preset
- * the reader ignored (`tuning-field-ignored`), and a filter
- * entry no axis filters on, which hides nothing (`filter-entry-ignored`).
+ * the reader ignored (`tuning-field-ignored`), a filter
+ * entry no axis filters on, which hides nothing (`filter-entry-ignored`), and
+ * a `playbackSpeed` not finite and above 0 (`playback-speed-invalid`).
  */
 export type GraphDiagnosticCode =
   | 'edge-id-duplicate'
@@ -56,6 +57,7 @@ export type GraphDiagnosticCode =
   | 'selected-node-missing'
   | 'tuning-field-ignored'
   | 'filter-entry-ignored'
+  | 'playback-speed-invalid'
 
 /** One defect in a host's graph, as data. */
 export interface GraphDiagnostic {
