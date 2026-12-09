@@ -15,6 +15,7 @@ typecheck:
 typecheck-example:
 	npx tsc --noEmit -p examples/course-catalog/tsconfig.json
 	npx tsc --noEmit -p examples/many-axes/tsconfig.json
+	npx tsc --noEmit -p examples/replay/tsconfig.json
 	npx tsc --noEmit -p examples/branded/tsconfig.json
 
 ## test — the unit tests
