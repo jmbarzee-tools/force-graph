@@ -723,6 +723,15 @@ describe('the scrubber', () => {
       expect(note(view.el)).toBe('Skipping a quiet stretch')
     })
 
+    it('lands before the departure of a call that lands on nothing', async () => {
+      const gone: Graph = { ...gap, nodes: gap.nodes.map(n => (n.id === 'n1' ? { ...n, span: { from: 0, until: 1 } } : n)), calls: [{ id: 'c', edgeId: 'a', calledAt: 8 }] }
+      const view = await open(2, gone)
+      await view.play()
+      await frame(1000)
+      await frame(1500)
+      expect(view.at()).toBeCloseTo(7.75)
+    })
+
     it('stops on a seek, and a seek never skips', async () => {
       const view = await open(0)
       await view.play()

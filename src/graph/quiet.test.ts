@@ -29,5 +29,9 @@ describe('quietUntil', () => {
     expect(quietUntil(window, [], [call], [], 3)).toBeNull()
     expect(quietUntil(window, [], [{ id: 'c', edgeId: 'e', calledAt: 1 }], [], 9)).toBeNull()
     expect(quietUntil(window, [], [call], [], 4)).toBe(10)
+    // A call that is not received never waits, but its departure is still an event.
+    const lost = { id: 'c', edgeId: 'e', calledAt: 5 }
+    expect(quietUntil(window, [], [lost], [], 1, [])).toBe(5)
+    expect(quietUntil(window, [], [lost], [], 7, [])).toBe(10)
   })
 })

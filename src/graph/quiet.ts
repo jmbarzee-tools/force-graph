@@ -1,9 +1,9 @@
 import { busyAt, waitingAt } from './calls'
 import type { Call, NodeSpan, TimeWindow } from './model'
 
-/** Where the quiet stretch at playhead `at` ends, at the next event SPEC › Playback › Skipping names; null when a call waits or is busy at `at`. */
-export function quietUntil(window: TimeWindow, series: readonly (readonly number[])[], calls: readonly Call[], spans: readonly NodeSpan[], at: number): number | null {
-  if (waitingAt(calls, at).length > 0 || busyAt(calls, at).length > 0) return null
+/** Where the quiet stretch at playhead `at` ends, at the next event SPEC › Playback › Skipping names; null when a call waits or is busy at `at`. Every call's times are events; only the `received` calls, by default all of them, wait or are busy. */
+export function quietUntil(window: TimeWindow, series: readonly (readonly number[])[], calls: readonly Call[], spans: readonly NodeSpan[], at: number, received: readonly Call[] = calls): number | null {
+  if (waitingAt(received, at).length > 0 || busyAt(received, at).length > 0) return null
   let next = window.until
   const event = (t: number | undefined) => { if (t !== undefined && at < t && t < next) next = t }
   for (const c of calls) { event(c.calledAt); event(c.startedAt); event(c.endedAt) }
