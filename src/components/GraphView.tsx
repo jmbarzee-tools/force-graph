@@ -712,10 +712,10 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     }
     return comets
   }, [typeStrokes, edgeTypes, taxonomy])
-  // At a playhead, an edge with a series strokes its count there over the
-  // peak of the whole graph, not of what the filter shows; else its weight.
   const scrubbing = show.scrubber ? timeWindow : undefined
   const hasControls = React.Children.count(playbackControls) > 0
+  // At a playhead, an edge with a series strokes its count there over the
+  // peak of the whole graph, not of what the filter shows; else its weight.
   const peak = React.useMemo(() => peakOf(graph.edges, timeWindow), [graph, timeWindow])
   const bucket = timeWindow && playhead !== null ? bucketAt(timeWindow, playhead) : null
   const edgeStrokes = React.useMemo(() => {
@@ -945,7 +945,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   const keepEdgeAnchor = React.useCallback((next: EdgeHover | null) => setHoveredEdge(prev => (next && prev?.id === next.id ? prev : next)), [])
   const { hover: handleHoverEdge, hold: holdEdgeHover } = useHoverGrace(keepEdgeAnchor)
   const shownEdgeIds = React.useMemo(() => new Set(visibleEdges.map(e => e.id)), [visibleEdges])
-  const shownEdge = hoveredNodeId === null ? hoveredEdge : null
+  const shownEdge = hoveredNodeId === null && hoveredEdge && shownEdgeIds.has(hoveredEdge.id) ? hoveredEdge : null
   // A node or edge the playhead takes away is no longer hovered.
   React.useEffect(() => {
     if (hoveredNodeId !== null && !visibleIds.has(hoveredNodeId)) setHoveredNodeId(null)
