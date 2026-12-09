@@ -308,6 +308,8 @@ export interface GraphViewProps {
   playheadLabel?: (at: number) => string
   /** How fast play advances, in clock units per real second: finite and positive. Absent, the window's span over 10 s. */
   playbackSpeed?: number
+  /** The host's own controls, drawn in the playback bar beside the scrubber. */
+  playbackControls?: React.ReactNode
 
   /**
    * The selection the user made — a click, a lasso, Enter, Escape, a search
@@ -395,7 +397,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   search: searchProp, onSearchChange, defaultSearch,
   theme: themeProp, onThemeChange, defaultTheme, systemTheme, tokens,
   tuning: tuningProp, onTuningChange, defaultTuning, presets = TUNING_PRESETS,
-  playhead: playheadProp, onPlayheadChange, defaultPlayhead, playheadLabel, playbackSpeed,
+  playhead: playheadProp, onPlayheadChange, defaultPlayhead, playheadLabel, playbackSpeed, playbackControls,
   onSelectionChange, onNodeActivate, onHover, onEdgeHover, onThemeResolved, onDiagnostics, onSettled,
 }: GraphViewProps, ref) {
   // The taxonomy: the prop, or the context. Neither is a wiring bug a
@@ -680,6 +682,9 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   // At a playhead, an edge with a series strokes its count there over the
   // peak of the whole graph, not of what the filter shows; else its weight.
   const timeWindow = windowOf(graph)
+  // The playback bar: the scrubber over a valid window, and the host's controls.
+  const scrubbing = show.scrubber ? timeWindow : undefined
+  const hasControls = React.Children.count(playbackControls) > 0
   const peak = React.useMemo(() => peakOf(graph.edges, timeWindow), [graph, timeWindow])
   const playhead = timeWindow && rawPlayhead !== null ? Math.min(timeWindow.until, Math.max(timeWindow.since, rawPlayhead)) : null
   const bucket = timeWindow && playhead !== null ? bucketAt(timeWindow, playhead) : null
@@ -1345,7 +1350,10 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
         </>}
       </div>}
 
-      {show.scrubber && timeWindow && <Scrubber window={timeWindow} playhead={playhead} onPlayheadChange={setPlayhead} label={playheadLabel} speed={speed} />}
+      {(scrubbing || hasControls) && <div className={`gv-playbar${scrubbing ? '' : ' controls-only'}`}>
+        {scrubbing && <Scrubber window={scrubbing}playhead={playhead} onPlayheadChange={setPlayhead} label={playheadLabel} speed={speed} />}
+        {hasControls && <div className="gv-playbar-controls">{playbackControls}</div>}
+      </div>}
 
       {/* Control panel */}
       {show.controls && <GraphControlPanel

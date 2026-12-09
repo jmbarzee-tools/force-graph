@@ -339,6 +339,32 @@ it('shows no scrubber for a graph without a window, or when chrome turns it off'
   expect((await mount({}, { ...played, window: undefined })).el.querySelector('.gv-scrubber')).toBeNull()
 })
 
+describe('the playback bar', () => {
+  const step = React.createElement('button', { className: 'step' }, 'Step')
+  const bar = (el: HTMLElement) => el.querySelector('.gv-playbar')
+
+  it('draws the host\'s playbackControls beside the scrubber', async () => {
+    const { el } = await mount({ playbackControls: step }, played)
+    expect(bar(el)!.querySelector('.gv-playbar-controls .step')!.textContent).toBe('Step')
+    expect(bar(el)!.querySelector('.gv-scrubber')).not.toBeNull()
+  })
+
+  it('keeps the bar with the controls alone when chrome turns the scrubber off, or the graph has no window', async () => {
+    for (const view of [
+      await mount({ playbackControls: step, chrome: { scrubber: false } }, played),
+      await mount({ playbackControls: step }, { ...played, window: undefined }),
+    ]) {
+      expect(bar(view.el)!.querySelector('.step')).not.toBeNull()
+      expect(view.el.querySelector('.gv-scrubber')).toBeNull()
+    }
+  })
+
+  it('shows no bar without a window and without controls', async () => {
+    expect(bar((await mount({}, { ...played, window: undefined })).el)).toBeNull()
+    expect(bar((await mount({ chrome: { scrubber: false } }, played)).el)).toBeNull()
+  })
+})
+
 it('shows the theme button as chrome.themeToggle says, whatever chrome.transport says', async () => {
   const shown = async (chrome: GraphViewProps['chrome']) => {
     const { el } = await mount({ chrome })
