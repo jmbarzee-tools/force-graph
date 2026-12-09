@@ -189,6 +189,13 @@ function classifyEdges(sim: VisibleGraphSource, taxonomy: Taxonomy): Map<string,
   return out
 }
 
+/** The visible edges whose original the host names in `set`: a graduated edge, when the edge it stands for is named. */
+export function visibleEdgesIn(set: ReadonlySet<string> | undefined, visibleEdges: readonly GraphEdge[], origins: ReadonlyMap<string, string>): Set<string> {
+  const out = new Set<string>()
+  if (set) for (const edge of visibleEdges) if (set.has(origins.get(edge.id)!)) out.add(edge.id)
+  return out
+}
+
 /** The node and every node one edge from it. */
 export function neighborhoodOf(id: string, edges: readonly GraphEdge[]): Set<string> {
   const ids = new Set([id])

@@ -25,6 +25,7 @@ const drawn = vi.hoisted(() => ({
   hover: (_id: string | null) => {}, hoverEdge: (_hover: { id: string; x: number; y: number } | null) => {}, hoveredEdgeId: null as string | null,
   select: (_id: string | null, _additive: boolean) => {}, lasso: (_ids: string[]) => {}, selected: new Set<string>() as ReadonlySet<string>,
   ring: null as ResolvedColoring | null, glows: [] as readonly Glow[], fill: undefined as Fill | undefined,
+  dimmedNodes: new Set<string>() as ReadonlySet<string>, dimmedEdges: new Set<string>() as ReadonlySet<string>,
   comets: { current: [] as { edgeId: string }[] },
 }))
 vi.mock('./GraphCanvas', async () => {
@@ -33,10 +34,11 @@ vi.mock('./GraphCanvas', async () => {
   return { GraphCanvas: (props: {
     edgeStrokes: typeof drawn.strokes; onHoverNode: typeof drawn.hover; onHoverEdge: typeof drawn.hoverEdge; hoveredEdgeId: string | null
     onSelectNode: typeof drawn.select; onLassoSelect: typeof drawn.lasso; selectedNodeIds: ReadonlySet<string>; ring: ResolvedColoring | null
-    glows: readonly Glow[]; comets: typeof drawn.comets
+    glows: readonly Glow[]; comets: typeof drawn.comets; dimmedNodes: ReadonlySet<string>; dimmedEdges: ReadonlySet<string>
   }) => {
     drawn.strokes = props.edgeStrokes; drawn.hover = props.onHoverNode; drawn.hoverEdge = props.onHoverEdge; drawn.hoveredEdgeId = props.hoveredEdgeId
     drawn.select = props.onSelectNode; drawn.lasso = props.onLassoSelect; drawn.selected = props.selectedNodeIds; drawn.ring = props.ring; drawn.glows = props.glows; drawn.comets = props.comets; drawn.fill = useContext(FillContext)!
+    drawn.dimmedNodes = props.dimmedNodes; drawn.dimmedEdges = props.dimmedEdges
     return null
   } }
 })
@@ -453,6 +455,19 @@ describe('coloring.glow', () => {
     const nudge = vi.spyOn(drawn.simulations[drawn.simulations.length - 1] as { nudge(by: number): void }, 'nudge')
     await view.render({ coloring, glowCohesion: 3 })
     expect(nudge).toHaveBeenCalled()
+  })
+})
+
+describe('dimmedNodes and dimmedEdges', () => {
+  it('dims nothing when absent, and repaints a new set without rebuilding the simulation', async () => {
+    const view = await mountGlowing({})
+    expect([drawn.dimmedNodes.size, drawn.dimmedEdges.size]).toEqual([0, 0])
+    const built = drawn.simulations.length
+    await view.render({ dimmedNodes: new Set(['n0']), dimmedEdges: new Set(['f']) })
+    expect([[...drawn.dimmedNodes], [...drawn.dimmedEdges]]).toEqual([['n0'], ['f']])
+    await view.render({ dimmedNodes: new Set(['n1']), dimmedEdges: new Set() })
+    expect([[...drawn.dimmedNodes], [...drawn.dimmedEdges]]).toEqual([['n1'], []])
+    expect(drawn.simulations.length).toBe(built)
   })
 })
 

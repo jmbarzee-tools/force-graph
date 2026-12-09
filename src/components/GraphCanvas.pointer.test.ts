@@ -32,7 +32,7 @@ beforeEach(async () => {
       selectedNodeIds: new Set(), highlightedNodes: null, highlightedEdges: null, hoveredNodeId: null, hoveredEdgeId: null,
       focusedNodeId: null, flashNode: null, searchMatchIds: null, running: false, edgeStrokes: new Map(), edgeOffsets: new Map(),
       undirectedEdges: new Set(), activeSection: null, activePushBucket: null, activeGravityBucket: null, activePullEdge: null,
-      glows: [], markedEdges: new Set(),
+      glows: [], markedEdges: new Set(), dimmedNodes: new Set(), dimmedEdges: new Set(),
       // No forceParams, resolved, overlay or theme: only the draw loop reads
       // them, and a canvas with no context never runs it.
     } as unknown as React.ComponentProps<typeof GraphCanvas>))))
