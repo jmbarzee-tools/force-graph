@@ -35,11 +35,21 @@
   accent-color: var(--gv-accent);
 }
 
-.gv-scrubber-time {
+.gv-scrubber-time,
+.gv-scrubber-skip {
   flex: 0 0 auto;
   font-size: 12px;
-  font-family: var(--gv-font-mono);
   color: var(--gv-color-text-muted);
   white-space: nowrap;
+}
+
+.gv-scrubber-time {
+  font-family: var(--gv-font-mono);
+}
+
+.gv-scrubber-skip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 }
