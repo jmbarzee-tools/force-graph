@@ -390,8 +390,8 @@ export const DEFAULT_STRINGS: GraphViewStrings = {
   ].join(', ') + (errors > 0 ? ' — what is named is not drawn' : ''),
   diagnostic: d => d.message,
 
-  scrubberPlay: 'Play the window',
-  scrubberPause: 'Pause playback',
+  scrubberPlay: 'Play the timeline',
+  scrubberPause: 'Pause the timeline',
   scrubberPlayhead: 'Playhead',
   scrubberWhole: 'Whole window',
 
