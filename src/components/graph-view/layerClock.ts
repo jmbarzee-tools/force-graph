@@ -1,22 +1,21 @@
-/** The replay layer's clock: real milliseconds that pass only while it runs, so a pause holds every comet, pulse and glow where it is. */
+/** The replay layer's clock: real milliseconds that pass only while it runs, so whatever it stops on holds where it is. */
 export class LayerClock {
-  /** The layer's time when it last stopped or started. */
   private held = 0
-  /** The `performance.now()` it last started at, or null while stopped. */
-  private since: number | null = null
+  private since = performance.now()
+  private until = 0
 
   get running(): boolean {
-    return this.since !== null
+    return this.now() < this.until
   }
 
   now(): number {
-    return this.since === null ? this.held : this.held + performance.now() - this.since
+    return Math.min(this.until, this.held + performance.now() - this.since)
   }
 
-  /** Starts or stops the clock; either again does nothing. */
-  run(running: boolean): void {
-    if (running === this.running) return
+  /** Runs the clock on from where it reads until it reads `until`, where it stops: `Infinity` runs it on, a time it has passed stops it now. */
+  runUntil(until: number): void {
     this.held = this.now()
-    this.since = running ? performance.now() : null
+    this.since = performance.now()
+    this.until = until
   }
 }

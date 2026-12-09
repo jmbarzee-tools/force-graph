@@ -27,7 +27,7 @@ import { lassoed, type Point } from './graph-view/lasso'
 import type { EdgeStroke, Theme } from '../graph/scheme'
 import { COMET_SIZE, NEUTRAL_STROKE, defaultComets } from '../graph/shapes'
 import type { EdgeComets } from '../graph/shapes'
-import { crossing, glowOf, inFlight, progressOf } from '../graph/comets'
+import { afterglowOf, crossing, layerStep, progressOf } from '../graph/comets'
 import { callKey } from '../graph/calls'
 import type { EndMark } from '../graph/outcomes'
 import type { Comet, Direction } from '../graph/comets'
@@ -134,10 +134,8 @@ const COMET_STEPS = 10
 const WAIT_R = 6
 /** How far, in pixels, a comet on a two-way edge runs from the edge's line. */
 const LANE_PX = 3
-/** How long one pulse of a waiting comet or a busy callee takes, on the layer's clock. */
 const PULSE_MS = 1200
-/** How bright, at most, the glow a comet leaves on its edge is. */
-const GLOW_ALPHA = 0.3
+const AFTERGLOW_ALPHA = 0.3
 const COMET_HIT_PX = 8
 const MARK_R = 7
 
@@ -241,8 +239,7 @@ interface GraphCanvasProps {
   nodeScale: NodeScaleParams
   /** The comets in flight, which the view sends as the playhead moves; the canvas draws and lands them. */
   comets: React.MutableRefObject<Comet[]>
-  /** The replay layer's clock, which every comet, pulse and glow reads. */
-  clock: Pick<LayerClock, 'now' | 'running'>
+  clock: Pick<LayerClock, 'now'>
   /** The calls waiting at their callee's rim at the playhead, each on a visible edge. */
   waitingCalls: readonly Call[]
   /** The edges with traffic both ways, whose comets run in lanes. */
@@ -498,7 +495,7 @@ interface DrawData {
   // The tokens the frame draws in; undefined until the canvas mounts.
   palette: Palette | undefined
   comets: React.MutableRefObject<Comet[]>
-  clock: Pick<LayerClock, 'now' | 'running'>
+  clock: Pick<LayerClock, 'now'>
   waitingCalls: readonly Call[]
   twoWayEdges: ReadonlySet<string>
   busyNodes: ReadonlySet<string>
@@ -746,6 +743,7 @@ export function GraphCanvas({
 
     let loopId = 0
     let active = true
+    let layerAt = drawData.current.clock.now()
 
     const drawFrame = () => {
       const d = drawData.current
@@ -761,7 +759,6 @@ export function GraphCanvas({
         ? !(d.highlightedEdges?.has(edge.id) ?? false)
         : d.searchMatchIds !== null && (!d.searchMatchIds.has(edge.sourceId) || !d.searchMatchIds.has(edge.targetId)))
 
-      // The replay layer's time, and where its waiting comets and busy rings are in their pulse.
       const layerNow = d.clock.now()
       const pulse = reducedMotion() ? 1 : 0.5 + 0.5 * Math.cos((2 * Math.PI * layerNow) / PULSE_MS)
 
@@ -951,7 +948,7 @@ export function GraphCanvas({
         ctx.globalAlpha = 1
       }
 
-      // Comets: each its glow, then, while it crosses, a head and a fading
+      // Comets: each its afterglow, then, while it crosses, a head and a fading
       // tail, from the rim it leaves to the rim it reaches; then each
       // waiting call's head at its callee's rim; then each end mark, its
       // outcome's glyph in the edge's colour on a chip.
@@ -972,7 +969,7 @@ export function GraphCanvas({
           const style = cometsOf(edge)[comet.direction]
           const scale = style.size / COMET_SIZE
           const dim = paint(edge, style.color[d.theme])
-          ctx.globalAlpha = dim * GLOW_ALPHA * glowOf(comet, layerNow)
+          ctx.globalAlpha = dim * AFTERGLOW_ALPHA * afterglowOf(comet, layerNow)
           ctx.lineWidth = 2 * scale
           ctx.beginPath()
           ctx.moveTo(x, y)
@@ -1452,12 +1449,11 @@ export function GraphCanvas({
       if (!active) return
       const { running: isRunning, flashNode, clock, comets, waitingCalls, busyNodes } = drawData.current
       const flashing = flashNode !== null && performance.now() - flashNode.at < FLASH_MS
-      // The replay layer moves only while its clock runs: comets land and
-      // glows fade on it, and the frame after the last fades clears it.
-      const flying = clock.running && comets.current.length > 0
-      if (flying) comets.current = inFlight(comets.current, [], clock.now())
-      const pulsing = clock.running && (waitingCalls.length > 0 || busyNodes.size > 0) && !reducedMotion()
-      if (isRunning || flashing || flying || pulsing || dirtyRef.current) {
+      const now = clock.now()
+      const layer = layerStep(comets.current, layerAt, now, (waitingCalls.length > 0 || busyNodes.size > 0) && !reducedMotion())
+      comets.current = layer.comets
+      layerAt = now
+      if (isRunning || flashing || layer.moved || dirtyRef.current) {
         // A flash's last frame is followed by one without it.
         dirtyRef.current = flashing
         drawFrame()

@@ -176,10 +176,10 @@ it('hovers and clicks a node over a comet crossing from it', async () => {
   expect(props.onClickCall).not.toHaveBeenCalled()
 })
 
-it('holds a comet paused mid-edge where it is, hits it there, and resumes it from there', async () => {
+it('holds a comet where the layer\'s clock stops, hits it there, and moves it on from there', async () => {
   const real = vi.spyOn(performance, 'now').mockReturnValue(0)
   const clock = new LayerClock()
-  clock.run(true)
+  clock.runUntil(Infinity)
   const b: SimNode = { ...node, id: 'b', x: 200 }
   const call = { id: 'c', edgeId: 'e', calledAt: 0 }
   await render({ nodes: [node, b], edges: [{ id: 'e', sourceId: 'a', targetId: 'b' }], clock, comets: { current: [{ edgeId: 'e', direction: 'forward', at: 0, intensity: 1, call }] } })
@@ -189,7 +189,7 @@ it('holds a comet paused mid-edge where it is, hits it there, and resumes it fro
   const hit = (progress: number) => expect.objectContaining({ call, x: expect.closeTo(x(progress)), y: 100 })
 
   real.mockReturnValue(COMET_MS / 2)
-  clock.run(false)
+  clock.runUntil(clock.now())
   real.mockReturnValue(COMET_MS / 2 + 1000)
   await fire('pointermove', x(0.5), 100)
   expect(props.onHoverCall).toHaveBeenLastCalledWith(hit(0.5))
@@ -197,7 +197,7 @@ it('holds a comet paused mid-edge where it is, hits it there, and resumes it fro
   await fire('pointerup', x(0.5), 100)
   expect(props.onClickCall).toHaveBeenCalledWith(call)
 
-  clock.run(true)
+  clock.runUntil(Infinity)
   real.mockReturnValue(COMET_MS / 2 + 1000 + COMET_MS / 4)
   await fire('pointermove', x(0.75), 100)
   expect(props.onHoverCall).toHaveBeenLastCalledWith(hit(0.75))

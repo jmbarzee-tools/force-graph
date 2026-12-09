@@ -255,9 +255,9 @@ one.
   than 0 there, sized and lit by that count over the heaviest bucket in the
   whole graph. A comet crosses its edge in
   0.8 s of real time, whatever the edge's length or the playback's pace, so
-  comets that leave together arrive together, and leaves the edge a glow
-  that fades. A pause holds every comet, glow and pulse where it is, to be
-  hovered and clicked, until play resumes or a seek clears it. An edge
+  comets that leave together arrive together, and leaves the edge an
+  afterglow that fades. A pause lets what is crossing land, then holds the
+  layer where it is until play resumes or a seek clears it. An edge
   carries at most three at once, and a seek sends the last two buckets it
   passed. A graph with a `window` may also
   give `calls`, one `Call` per attempt: `{ id, edgeId, calledAt,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { COMET_MS, COMETS_PER_EDGE, GLOW_MS, bucketsPassed, departures, glowOf, inFlight, progressOf } from './comets'
+import { COMET_MS, COMETS_PER_EDGE, AFTERGLOW_MS, afterglowOf, bucketsPassed, departures, inFlight, layerStep, progressOf, settledAt } from './comets'
 import type { GraphEdge, TimeWindow } from './model'
 
 const window: TimeWindow = { since: 0, until: 4, buckets: 4 }
@@ -50,14 +50,14 @@ describe('a comet', () => {
     expect(progressOf(c, 1000 + COMET_MS / 2)).toBe(0.5)
     expect(progressOf(c, 1000 + COMET_MS * 2)).toBe(1)
   })
-  it('leaves its edge a glow that fades once it lands, then leaves the flight', () => {
+  it('leaves its edge an afterglow that fades once it lands, then leaves the flight', () => {
     const old = { edgeId: 'e', direction: 'forward' as const, at: 0, intensity: 1 }
-    expect(glowOf(old, COMET_MS / 2)).toBe(1)
-    expect(glowOf(old, COMET_MS + GLOW_MS / 2)).toBe(0.5)
+    expect(afterglowOf(old, COMET_MS / 2)).toBe(1)
+    expect(afterglowOf(old, COMET_MS + AFTERGLOW_MS / 2)).toBe(0.5)
     expect(inFlight([old], [], COMET_MS)).toEqual([old])
-    expect(inFlight([old], [], COMET_MS + GLOW_MS)).toEqual([])
+    expect(inFlight([old], [], COMET_MS + AFTERGLOW_MS)).toEqual([])
   })
-  it('holds the first few crossing an edge and drops the rest, whatever glows there', () => {
+  it('holds the first few crossing an edge and drops the rest, whatever afterglow is there', () => {
     const burst = Array.from({ length: COMETS_PER_EDGE + 2 }, (_, i) => ({ edgeId: 'e', direction: 'forward' as const, at: i, intensity: 1 }))
     const kept = inFlight([], burst, 10)
     expect(kept).toHaveLength(COMETS_PER_EDGE)
@@ -67,5 +67,20 @@ describe('a comet', () => {
     expect(inFlight(kept.slice(0, 1), late, 10)).toHaveLength(2)
     const landed = { edgeId: 'e', direction: 'forward' as const, at: 10 - COMET_MS, intensity: 1 }
     expect(inFlight([landed, ...kept.slice(1)], late, 10)).toHaveLength(COMETS_PER_EDGE + 1)
+  })
+})
+
+describe('the layer', () => {
+  const comet = { edgeId: 'e', direction: 'forward' as const, at: 0, intensity: 1 }
+  it('settles once every comet crossing has landed', () => {
+    expect(settledAt([comet, { ...comet, at: 300 }], 500)).toBe(300 + COMET_MS)
+    expect(settledAt([comet], COMET_MS + 100)).toBe(COMET_MS + 100)
+  })
+  it('neither lands a comet nor moves while its clock stands', () => {
+    const comets = [comet]
+    expect(layerStep(comets, 2000, 2000, true)).toEqual({ comets, moved: false })
+    expect(layerStep(comets, 0, COMET_MS + AFTERGLOW_MS, false)).toEqual({ comets: [], moved: true })
+    expect(layerStep([], 0, 100, false).moved).toBe(false)
+    expect(layerStep([], 0, 100, true).moved).toBe(true)
   })
 })

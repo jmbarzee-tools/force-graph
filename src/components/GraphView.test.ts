@@ -13,6 +13,7 @@ import { createTaxonomy, engineOf } from '../graph/taxonomy'
 import { createTuning, tuningFromJSON, tuningToJSON } from '../graph/tuning'
 import type { Tuning } from '../graph/tuning'
 import type { Call, Graph, GraphNode } from '../graph/model'
+import { COMET_MS } from '../graph/comets'
 import type { Comet } from '../graph/comets'
 import type { EndMark } from '../graph/outcomes'
 import type { CallHit, MarkHit } from './GraphCanvas'
@@ -30,7 +31,7 @@ const drawn = vi.hoisted(() => ({
   select: (_id: string | null, _additive: boolean) => {}, lasso: (_ids: string[]) => {}, selected: new Set<string>() as ReadonlySet<string>,
   ring: null as ResolvedColoring | null, glows: [] as readonly Glow[], fill: undefined as Fill | undefined,
   dimmedNodes: new Set<string>() as ReadonlySet<string>, dimmedEdges: new Set<string>() as ReadonlySet<string>,
-  comets: { current: [] as Comet[] }, clock: undefined as { running: boolean } | undefined, nodes: [] as { id: string }[], edges: [] as { id: string }[],
+  comets: { current: [] as Comet[] }, clock: undefined as { running: boolean; now(): number } | undefined, nodes: [] as { id: string }[], edges: [] as { id: string }[],
   waitingCalls: [] as readonly Call[], busyNodes: new Set<string>() as ReadonlySet<string>,
   twoWayEdges: new Set<string>() as ReadonlySet<string>, endMarks: [] as readonly EndMark[],
   hoverCall: (_hit: CallHit | MarkHit | null) => {}, clickCall: (_call: Call) => {},
@@ -354,6 +355,21 @@ describe('calls', () => {
     expect(sent()).toEqual([['e', 'forward', undefined], ['d', 'reverse', 1], ['d', 'forward', 2]])
   })
 
+  it('lets the comets a seek sends while paused land, then holds the layer', async () => {
+    const real = vi.spyOn(performance, 'now').mockReturnValue(0)
+    onTestFinished(() => { real.mockRestore() })
+    const render = await view()
+    await render(0.5)
+    real.mockReturnValue(10_000)
+    await render(1.5)
+    const sentAt = Math.max(...drawn.comets.current.map(c => c.at))
+    expect(drawn.clock!.running).toBe(true)
+    real.mockReturnValue(10_000 + COMET_MS)
+    expect([drawn.clock!.now(), drawn.clock!.running]).toEqual([sentAt + COMET_MS, false])
+    real.mockReturnValue(20_000)
+    expect(drawn.clock!.now()).toBe(sentAt + COMET_MS)
+  })
+
   it('shows a call waiting, then its callee busy, wherever the playhead lands', async () => {
     const render = await view()
     await render(1.7)
@@ -544,19 +560,50 @@ describe('the scrubber', () => {
     expect(onPlayheadChange.mock.lastCall![0]).toBeCloseTo(1.5)
   })
 
-  it('runs the replay layer while it plays, keeping what is in flight, and holds it while paused', async () => {
+  it('runs the replay layer while it plays, keeping what is in flight, and on a pause lands it, then holds', async () => {
+    const real = vi.spyOn(performance, 'now').mockReturnValue(0)
     const view = await mount({ defaultPlayhead: 0, playbackSpeed: 0.5 }, busy)
     const toggle = () => act(async () => view.el.querySelector<HTMLButtonElement>('.gv-scrubber-btn')!.click())
+    real.mockReturnValue(2000)
     expect(drawn.clock!.running).toBe(false)
     await toggle()
     expect(drawn.clock!.running).toBe(true)
-    const flying: Comet = { edgeId: 'b', direction: 'forward', at: 0, intensity: 1 }
+    const flying: Comet = { edgeId: 'b', direction: 'forward', at: drawn.clock!.now(), intensity: 1 }
     drawn.comets.current = [flying]
     await frame(1000)
     await frame(1100)
     expect(drawn.comets.current).toContain(flying)
+    real.mockReturnValue(2100)
     await toggle()
-    expect(drawn.clock!.running).toBe(false)
+    expect(drawn.clock!.running).toBe(true)
+    real.mockReturnValue(2000 + COMET_MS)
+    expect([drawn.clock!.now(), drawn.clock!.running]).toEqual([flying.at + COMET_MS, false])
+    real.mockReturnValue(5000)
+    expect(drawn.clock!.now()).toBe(flying.at + COMET_MS)
+  })
+
+  it('stops playing when the scrubber goes away', async () => {
+    const el = document.createElement('div')
+    const root = newRoot(el)
+    const render = (scrubber: boolean) => act(async () => {
+      root.render(React.createElement(GraphView, { graph: busy, taxonomy, defaultPlayhead: 0, chrome: { scrubber } }))
+    })
+    await render(true)
+    await act(async () => el.querySelector<HTMLButtonElement>('[aria-label="Play the timeline"]')!.click())
+    await render(false)
+    await render(true)
+    expect(el.querySelector('[aria-label="Play the timeline"]')).not.toBeNull()
+  })
+
+  it('clears what is in flight when play starts over from the whole window or the end', async () => {
+    for (const defaultPlayhead of [null, 2]) {
+      const view = await mount({ defaultPlayhead, playbackSpeed: 0.5 }, busy)
+      const stale: Comet = { edgeId: 'b', direction: 'forward', at: drawn.clock!.now(), intensity: 1 }
+      drawn.comets.current = [stale]
+      await act(async () => view.el.querySelector<HTMLButtonElement>('[aria-label="Play the timeline"]')!.click())
+      await frame(1000)
+      expect(drawn.comets.current).not.toContain(stale)
+    }
   })
 
   it('pauses at the window\'s end', async () => {

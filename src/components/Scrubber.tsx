@@ -19,7 +19,6 @@ interface ScrubberProps {
   window: TimeWindow
   /** A clock value in `[since, until]`, or null for the whole window. */
   playhead: number | null
-  /** Each move of the playhead: a seek's, or play's own step. */
   onPlayheadChange: (next: number | null, seek: boolean) => void
   playing: boolean
   onPlayingChange: (playing: boolean) => void
@@ -41,6 +40,8 @@ export function Scrubber({ window: span, playhead, onPlayheadChange, playing, on
     if (!playing) return
     const from = latest.current.playhead
     let at = from === null || from >= span.until ? span.since : from
+    // Play's first step, off the whole window or the end, is a seek.
+    let seek = at !== from
     let last: number | undefined
     let skip: { land: number; perMs: number } | undefined
     let passed = false
@@ -59,7 +60,8 @@ export function Scrubber({ window: span, playhead, onPlayheadChange, playing, on
       }
       passed = end !== null && at >= end
       setSkipping(skip !== undefined)
-      latest.current.onPlayheadChange(at, false)
+      latest.current.onPlayheadChange(at, seek)
+      seek = false
       if (at < span.until) id = requestAnimationFrame(step)
       else latest.current.onPlayingChange(false)
     })

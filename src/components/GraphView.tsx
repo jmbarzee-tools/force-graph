@@ -3,7 +3,7 @@
 
 import React from 'react'
 import './GraphView.css'
-import { bucketsPassed, crossing, departures, inFlight } from '../graph/comets'
+import { bucketsPassed, crossing, departures, inFlight, settledAt } from '../graph/comets'
 import type { Comet } from '../graph/comets'
 import { edgeOffsetsOf } from './graph-view/edgeOffsets'
 import { busyAt, callKey, crossings, playableCalls, twoWayEdges, waitingAt } from '../graph/calls'
@@ -731,18 +731,21 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   const visibleMarked = React.useMemo(() => visibleEdgesIn(markedEdges, visibleEdges, origins), [markedEdges, visibleEdges, origins])
   const visibleDimmed = React.useMemo(() => visibleEdgesIn(dimmedEdges, visibleEdges, origins), [dimmedEdges, visibleEdges, origins])
 
-  // The replay layer runs on its own clock while the scrubber plays, or
-  // always where no scrubber shows and the host moves the playhead itself.
+  // The replay layer's clock runs while the scrubber plays, or always where
+  // no scrubber shows and the host moves the playhead itself. Otherwise it
+  // runs until every comet crossing lands, then holds.
   const [playing, setPlaying] = React.useState(false)
+  React.useEffect(() => { if (!scrubbing) setPlaying(false) }, [scrubbing])
   const [clock] = React.useState(() => new LayerClock())
-  React.useEffect(() => clock.run(!scrubbing || playing), [clock, scrubbing, playing])
+  const comets = React.useRef<Comet[]>([])
+  const settleLayer = () => clock.runUntil(!scrubbing || playing ? Infinity : settledAt(comets.current, clock.now()))
+  React.useEffect(settleLayer, [clock, scrubbing, playing]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Each bucket start the playhead passes sends a comet down every directed
   // dependency edge active in that bucket and carrying no call; each call
   // time it passes, a comet down the call's edge, forward or back. Where the
   // scrubber shows, a move that is not its play is a seek: it clears the
   // layer first.
-  const comets = React.useRef<Comet[]>([])
   const lastPlayhead = React.useRef<number | null>(null)
   const seeking = React.useRef(true)
   const movePlayhead = (next: number | null, seek: boolean) => {
@@ -763,6 +766,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
         .map(({ call, direction }) => ({ edgeId: call.edgeId, direction, at: now, intensity: 1, call })),
     ]
     comets.current = inFlight(seek ? [] : comets.current, sent, now)
+    settleLayer()
   }, [playhead]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const series = React.useMemo(() => visibleEdges.map(e => seriesOf(e, timeWindow)).filter(s => s !== undefined), [visibleEdges, timeWindow])

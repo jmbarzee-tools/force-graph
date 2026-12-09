@@ -8,8 +8,8 @@ import { createTaxonomy, engineOf } from '../graph/taxonomy'
 import type { Call, GraphEdge } from '../graph/model'
 import type { EndMark } from '../graph/outcomes'
 import type { EdgeStroke } from '../graph/scheme'
-import { COMET_SIZE, NEUTRAL_STROKE } from '../graph/shapes'
-import { COMET_MS, GLOW_MS } from '../graph/comets'
+import { NEUTRAL_STROKE } from '../graph/shapes'
+import { AFTERGLOW_MS, COMET_MS } from '../graph/comets'
 import { DEFAULT_NODE_SCALE, nodeSizeMul } from '../graph/node-scale'
 import type { SimNode } from '../graph/simulation'
 import { fillOf } from '../graph/coloring'
@@ -23,7 +23,7 @@ const cd: GraphEdge = { id: 'cd', sourceId: 'c', targetId: 'd' }
 const none = new Map<string, number>()
 const drawn = new Map<GraphEdge, EdgeStroke>()
 // The replay layer reads the real time each test fixes.
-const realClock = { running: false, now: () => performance.now() }
+const realClock = { now: () => performance.now() }
 
 describe('edgeAt', () => {
   it('takes the nearest of the edges in reach', () => {
@@ -227,6 +227,11 @@ describe('GraphCanvas', () => {
     const call = { id: 'c', edgeId: 'e', calledAt: 0 }
     const heads = (props: Partial<React.ComponentProps<typeof GraphCanvas>>) =>
       paintFrame({ nodes, edges, ...props }).paints.filter(p => (p.op === 'fill' || p.radius !== undefined) && p.y === 200 && p.x! > 200 && p.x! < 300)
+    // A lone comet's strokes along its lane on a two-way edge, at `y`: its afterglow first, under its tail.
+    const lane = (paints: Paint[], y: number) => {
+      const [afterglow, ...tail] = paints.filter(p => p.line && p.line[1] === y)
+      return { afterglow, tail }
+    }
 
     it('crosses from the caller, and its result back from the callee', () => {
       vi.spyOn(performance, 'now').mockReturnValue(1000)
@@ -254,7 +259,7 @@ describe('GraphCanvas', () => {
       const edgeComets = new Map([[edges[0]!, { forward: stroke, reverse: stroke }]])
       const { paints } = paintFrame({ nodes, edges, edgeComets, twoWayEdges: new Set(['e']), comets: { current: [{ edgeId: 'e', direction: 'reverse', at: 600, intensity: 1, call }] } })
       const ring = paints.find(p => p.op === 'stroke' && p.radius === 2 * size && p.x! > 200 && p.x! < 300)!
-      const tail = paints.filter(p => p.line && p.line[1] === 197 && p.width !== (2 * size) / COMET_SIZE)
+      const { tail } = lane(paints, 197)
       expect(tail.length).toBeGreaterThan(0)
       // Each tail stroke, with its round caps, lies behind the ring: right of its trailing edge, as the comet moves left.
       for (const { line, width } of tail) expect(Math.min(line![0], line![2]) - width / 2).toBeGreaterThanOrEqual(ring.x! + ring.radius!)
@@ -267,7 +272,7 @@ describe('GraphCanvas', () => {
           nodes: [simNode('a', 0), simNode('b', far)], edges, twoWayEdges: new Set(['e']),
           comets: { current: [{ edgeId: 'e', direction: 'reverse', at: 600, intensity: 1, call }] },
         })
-        const xs = paints.filter(p => p.line && p.line[1] === 197 && p.width !== 2).flatMap(p => [p.line![0], p.line![2]])
+        const xs = lane(paints, 197).tail.flatMap(p => [p.line![0], p.line![2]])
         return Math.max(...xs) - Math.min(...xs)
       }
       expect(span(1000)).toBeCloseTo(60)
@@ -329,17 +334,17 @@ describe('GraphCanvas', () => {
       act(() => root.unmount())
     })
 
-    it('leaves its edge a glow that fades once it lands', () => {
-      const glow = (now: number) => paintFrame({ nodes, edges, clock: { running: false, now: () => now }, comets: { current: [{ edgeId: 'e', direction: 'forward', at: 0, intensity: 1, call }] } })
-        .paints.filter(p => p.line && p.line[1] === 200 && p.width === 2)
-      expect(glow(COMET_MS / 2).map(p => p.alpha)).toEqual([0.3])
-      const [faded, ...rest] = glow(COMET_MS + GLOW_MS / 2)
-      expect([rest, faded!.alpha]).toEqual([[], 0.15])
-      expect(heads({ clock: { running: false, now: () => COMET_MS + GLOW_MS / 2 }, comets: { current: [{ edgeId: 'e', direction: 'forward', at: 0, intensity: 1, call }] } })).toEqual([])
+    it('leaves its edge an afterglow that fades once it lands', () => {
+      const comets = { current: [{ edgeId: 'e', direction: 'forward' as const, at: 0, intensity: 1, call }] }
+      const at = (now: number) => lane(paintFrame({ nodes, edges, twoWayEdges: new Set(['e']), clock: { now: () => now }, comets }).paints, 203)
+      expect(at(COMET_MS / 2).afterglow!.alpha).toBe(0.3)
+      const landed = at(COMET_MS + AFTERGLOW_MS / 2)
+      expect([landed.afterglow!.alpha, landed.tail]).toEqual([0.15, []])
+      expect(heads({ clock: { now: () => COMET_MS + AFTERGLOW_MS / 2 }, comets })).toEqual([])
     })
 
     it('marks its callee busy with one more ring, pulsing, and still under reduced motion', () => {
-      const busy = (busyNodes: Set<string>, now = 0) => paintFrame({ nodes, edges, busyNodes, clock: { running: false, now: () => now } }).paints.filter(p => p.op === 'stroke' && p.x === 300)
+      const busy = (busyNodes: Set<string>, now = 0) => paintFrame({ nodes, edges, busyNodes, clock: { now: () => now } }).paints.filter(p => p.op === 'stroke' && p.x === 300)
       expect(busy(new Set(['b'])).length).toBe(busy(new Set()).length + 1)
       const alpha = (now: number) => busy(new Set(['b']), now).slice(-1)[0]!.alpha
       expect([alpha(0), alpha(600)]).toEqual([1, 0.5])
