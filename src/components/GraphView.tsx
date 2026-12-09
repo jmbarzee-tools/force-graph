@@ -1446,7 +1446,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
       </div>}
 
       {/* The playback bar: the scrubber over a valid window, and the host's controls. */}
-      {(scrubbing || hasControls) && <div className={`gv-playbar${scrubbing ? '' : ' controls-only'}`}>
+      {(scrubbing || hasControls) && <div className={`gv-playbar${!scrubbing ? ' controls-only' : hasControls ? ' with-controls' : ''}`}>
         {scrubbing && <Scrubber window={scrubbing} playhead={playhead} onPlayheadChange={setPlayhead} label={playheadLabel} speed={speed} quietUntil={quiet} />}
         {hasControls && <div className="gv-playbar-controls">{playbackControls}</div>}
       </div>}

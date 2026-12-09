@@ -772,6 +772,15 @@ describe('the playback bar', () => {
     expect(bar(el)!.querySelector('.gv-scrubber')).not.toBeNull()
   })
 
+  it('sizes the bar to its controls only when it holds both', async () => {
+    const both = bar((await mount({ playbackControls: step }, played)).el)!
+    const bare = bar((await mount({}, played)).el)!
+    const alone = bar((await mount({ playbackControls: step, chrome: { scrubber: false } }, played)).el)!
+    expect(both.classList.contains('with-controls')).toBe(true)
+    expect(bare.className).toBe('gv-playbar')
+    expect(alone.classList.contains('with-controls')).toBe(false)
+  })
+
   it('keeps the bar with the controls alone when chrome turns the scrubber off, or the graph has no window', async () => {
     for (const view of [
       await mount({ playbackControls: step, chrome: { scrubber: false } }, played),

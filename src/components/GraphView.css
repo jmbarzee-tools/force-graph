@@ -515,6 +515,14 @@
   pointer-events: auto;
 }
 
+/* Grows to fit host controls; in a narrow pane they wrap below the scrubber. */
+.gv-playbar.with-controls {
+  width: max-content;
+  min-width: min(520px, calc(100% - 24px));
+  max-width: calc(100% - 24px);
+  flex-wrap: wrap;
+}
+
 .gv-playbar.controls-only {
   width: fit-content;
   max-width: calc(100% - 24px);
