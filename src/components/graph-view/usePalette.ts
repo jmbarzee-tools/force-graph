@@ -9,7 +9,7 @@ import { useIsomorphicLayoutEffect } from './useIsomorphicLayoutEffect'
 const ROLES = [
   'colorGraphLabel', 'colorText', 'colorTextMuted',
   'focusRingColor', 'selectionRingColor', 'badgeFill', 'badgeText',
-  'tensionStretch', 'tensionCompress', 'tensionRest', 'fontSans',
+  'tensionStretch', 'tensionCompress', 'tensionRest', 'diagnosticError', 'diagnosticWarning', 'fontSans',
 ] as const
 
 /** Each canvas token's resolved value, by role. */

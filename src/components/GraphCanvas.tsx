@@ -29,7 +29,8 @@ import { COMET_SIZE, NEUTRAL_STROKE, defaultComets } from '../graph/shapes'
 import type { EdgeComets } from '../graph/shapes'
 import { afterglowOf, crossing, layerStep, progressOf } from '../graph/comets'
 import { callKey } from '../graph/calls'
-import type { EndMark } from '../graph/outcomes'
+import { burstAgeOf, liveBursts } from '../graph/outcomes'
+import type { Burst } from '../graph/outcomes'
 import type { Comet, Direction } from '../graph/comets'
 import { reducedMotion } from './graph-view/motion'
 import type { LayerClock } from './graph-view/layerClock'
@@ -137,7 +138,12 @@ const LANE_PX = 3
 const PULSE_MS = 1200
 const AFTERGLOW_ALPHA = 0.3
 const COMET_HIT_PX = 8
-const MARK_R = 7
+// A burst: its flash's radius, and how far its shards and ripples reach past it.
+const BURST_R = 10
+const SHARDS = 8
+const SHARD_REACH = 28
+const RIPPLES = 3
+const RIPPLE_REACH = 32
 
 const LABEL_ELIDE_SCALE = 0.25    // hide name labels below this scale (except hovered/selected)
 const EDGE_LABEL_SCALE = 0.6      // hide edge labels below this scale: they would run into one another and the nodes
@@ -246,13 +252,11 @@ interface GraphCanvasProps {
   twoWayEdges: ReadonlySet<string>
   /** The nodes busy with a call at the playhead, by id. */
   busyNodes: ReadonlySet<string>
-  /** The marks of the calls that ended badly, showing at the playhead. */
-  endMarks: readonly EndMark[]
-  /** Every mark of the graph, shown or not, which a fan's places come from. */
-  allEndMarks: readonly EndMark[]
-  /** The call whose comet or mark is under the pointer, or null. */
-  onHoverCall: (hit: CallHit | MarkHit | null) => void
-  /** A click on a call's comet or mark. */
+  /** The bursts of the calls that ended badly, which the view sends as the playhead moves; the canvas draws and fades them. */
+  bursts: React.MutableRefObject<Burst[]>
+  /** The call whose comet or burst is under the pointer, or null. */
+  onHoverCall: (hit: CallHit | BurstHit | null) => void
+  /** A click on a call's comet or burst. */
   onClickCall: (call: Call) => void
   // The glow layer (drawn behind everything). Empty = no overlay.
   glows: Glow[]
@@ -351,47 +355,33 @@ export interface CallHit {
   readonly y: number
 }
 
-/** A call's end mark on screen, and its outcome. */
-export interface MarkHit extends CallHit {
+/** A call's burst on screen, and its outcome. */
+export interface BurstHit extends CallHit {
   readonly outcome: CallOutcome
 }
 
-/** A resting place, and the direction of the track it rests on. */
-type Rest = Point & { ux: number; uy: number }
-
-/** Where a call rests `r` short of the rim `direction` reaches, once no comet of it crosses that way; null where it has no track. */
-function restingAt(call: Call, direction: Direction, r: number, d: DrawData): Rest | null {
-  const key = callKey(call)
-  const edge = d.edgeById.get(call.edgeId)
-  const now = d.clock.now()
-  const track = edge && !d.comets.current.some(c => crossing(c, now) && c.direction === direction && c.call && callKey(c.call) === key) && cometTrack(edge, direction, d)
-  if (!track) return null
-  const at = Math.max(0, track.length - r)
-  return { x: track.x + track.ux * at, y: track.y + track.uy * at, ux: track.ux, uy: track.uy }
-}
-
-/** Where each waiting call's comet sits: against its callee's rim, once the comet carrying it there has landed. */
+/** Where each waiting call's comet sits: `WAIT_R` short of its callee's rim, once the comet carrying it there has landed. */
 function waitingMarks(d: DrawData): CallHit[] {
+  const now = d.clock.now()
   return d.waitingCalls.flatMap(call => {
-    const at = restingAt(call, 'forward', WAIT_R, d)
-    return at ? [{ call, x: at.x, y: at.y }] : []
+    const key = callKey(call)
+    const edge = d.edgeById.get(call.edgeId)
+    const track = edge && !d.comets.current.some(c => crossing(c, now) && c.direction === 'forward' && c.call && callKey(c.call) === key) && cometTrack(edge, 'forward', d)
+    if (!track) return []
+    const at = Math.max(0, track.length - WAIT_R)
+    return [{ call, x: track.x + track.ux * at, y: track.y + track.uy * at }]
   })
 }
 
-/** Where each end mark sits, once the comet carrying its call there has landed: SPEC › Playback › Outcomes gives the order and the fan. */
-function endMarkHits(d: DrawData): MarkHit[] {
-  const fans = new Map<string, EndMark[]>()
-  for (const mark of d.allEndMarks) {
-    const key = `${mark.call.edgeId}\0${mark.end}`
-    fans.set(key, [...(fans.get(key) ?? []), mark])
-  }
-  for (const fan of fans.values()) fan.sort((a, b) => a.from - b.from || (a.call.attempt ?? 0) - (b.call.attempt ?? 0))
-  return d.endMarks.flatMap(mark => {
-    const at: Rest | null = restingAt(mark.call, mark.end === 'callee' ? 'forward' : 'reverse', MARK_R, d)
-    const fan = fans.get(`${mark.call.edgeId}\0${mark.end}`)
-    if (!at || !fan) return []
-    const side = (fan.indexOf(mark) - (fan.length - 1) / 2) * 2 * MARK_R
-    return [{ call: mark.call, outcome: mark.outcome, x: at.x - at.uy * side, y: at.y + at.ux * side }]
+/** Each burst showing, where its edge meets the rim of the node its call failed at, and how far through its fade it is. */
+function burstsShowing(d: DrawData): { hit: BurstHit; age: number }[] {
+  const now = d.clock.now()
+  return d.bursts.current.flatMap(burst => {
+    const { call, outcome, end } = burst.mishap
+    const age = burstAgeOf(burst, now)
+    const edge = d.edgeById.get(call.edgeId)
+    const track = age !== null && edge && cometTrack(edge, end === 'callee' ? 'forward' : 'reverse', d)
+    return track ? [{ hit: { call, outcome, x: track.x + track.ux * track.length, y: track.y + track.uy * track.length }, age: age! }] : []
   })
 }
 
@@ -406,9 +396,9 @@ function nearestHit<T extends CallHit>(px: number, py: number, hits: readonly T[
   return hit
 }
 
-/** The resting call at a screen point, a waiting comet or an end mark, which is hit before any node. */
-function restingCallAt(px: number, py: number, d: DrawData): CallHit | MarkHit | null {
-  return nearestHit<CallHit | MarkHit>(px, py, [...waitingMarks(d), ...endMarkHits(d)])
+/** The resting call at a screen point, a waiting comet or a burst, which is hit before any node. */
+function restingCallAt(px: number, py: number, d: DrawData): CallHit | BurstHit | null {
+  return nearestHit<CallHit | BurstHit>(px, py, [...waitingMarks(d), ...burstsShowing(d).map(b => b.hit)])
 }
 
 /** The call whose comet is crossing at a screen point. */
@@ -439,6 +429,61 @@ export function traceOutcome(ctx: CanvasRenderingContext2D, outcome: CallOutcome
     ctx.arc(x, y, a, 0, Math.PI * 2)
     ctx.moveTo(x - s, y + s); ctx.lineTo(x + s, y - s)
   }
+}
+
+/**
+ * Draws a burst at (x, y), `age` through its fade, at `alpha`: a flash, then
+ * for `unreceived` ripples and for any other outcome a shatter, in `color`,
+ * its outcome's glyph over `halo` at its centre. Still, it is the flash, or
+ * for `unreceived` a ring, fading by opacity alone.
+ */
+export function drawBurst(
+  ctx: CanvasRenderingContext2D, outcome: CallOutcome, x: number, y: number, age: number,
+  color: string, halo: string, alpha: number, still: boolean,
+): void {
+  const fade = alpha * (1 - age * age)
+  const spread = still ? 0 : 1 - (1 - age) ** 3
+  ctx.strokeStyle = color
+  ctx.fillStyle = color
+  ctx.globalAlpha = 0.45 * (still ? fade : alpha * Math.max(0, 1 - 4 * age))
+  ctx.beginPath()
+  ctx.arc(x, y, BURST_R * (1 + spread), 0, Math.PI * 2)
+  ctx.fill()
+  if (outcome === 'unreceived') {
+    ctx.lineWidth = 2
+    for (let k = 0; k < (still ? 1 : RIPPLES); k++) {
+      const t = (age - 0.15 * k) / 0.6
+      if (!still && (t < 0 || t >= 1)) continue
+      ctx.globalAlpha = still ? fade : fade * (1 - t)
+      ctx.beginPath()
+      ctx.arc(x, y, BURST_R + (still ? 4 : RIPPLE_REACH * (1 - (1 - t) ** 2)), 0, Math.PI * 2)
+      ctx.stroke()
+    }
+  } else if (!still) {
+    // Shards ring the glyph as it breaks, then fly out, turning.
+    ctx.globalAlpha = fade
+    for (let i = 0; i < SHARDS; i++) {
+      const angle = (2 * Math.PI * i) / SHARDS + 0.4 * Math.sin(i * 2.4)
+      const turn = angle + (i % 2 ? 1 : -1) * 1.5 * spread
+      const reach = BURST_R + SHARD_REACH * spread * (0.7 + 0.3 * Math.cos(i * 1.7))
+      const cx = x + Math.cos(angle) * reach, cy = y + Math.sin(angle) * reach
+      const [ox, oy, px, py] = [Math.cos(turn), Math.sin(turn), -Math.sin(turn), Math.cos(turn)]
+      ctx.beginPath()
+      ctx.moveTo(cx + ox * 5, cy + oy * 5)
+      ctx.lineTo(cx - ox * 2 + px * 3, cy - oy * 2 + py * 3)
+      ctx.lineTo(cx - ox * 2 - px * 3, cy - oy * 2 - py * 3)
+      ctx.closePath()
+      ctx.fill()
+    }
+  }
+  ctx.globalAlpha = fade
+  traceOutcome(ctx, outcome, x, y, BURST_R)
+  ctx.strokeStyle = halo
+  ctx.lineWidth = 4.5
+  ctx.stroke()
+  ctx.strokeStyle = color
+  ctx.lineWidth = 2
+  ctx.stroke()
 }
 
 /** The edges in drawing order, the hovered one last, so no other edge crosses it. */
@@ -499,8 +544,7 @@ interface DrawData {
   waitingCalls: readonly Call[]
   twoWayEdges: ReadonlySet<string>
   busyNodes: ReadonlySet<string>
-  endMarks: readonly EndMark[]
-  allEndMarks: readonly EndMark[]
+  bursts: React.MutableRefObject<Burst[]>
 }
 
 export function GraphCanvas({
@@ -511,7 +555,7 @@ export function GraphCanvas({
   hoveredNodeId, hoveredEdgeId, onHoverEdge, selectedNodeIds, focusedNodeId, flashNode, searchMatchIds,
   running, forceParams, resolved, overlay, theme, edgeStrokes, edgeComets, edgeOffsets, edgeLabels, undirectedEdges, activeSection, activePushBucket,
   activeGravityBucket, activePullEdge, nodeScale, glows, ring, markedEdges, dimmedNodes, dimmedEdges, comets, clock,
-  waitingCalls, twoWayEdges, busyNodes, endMarks, allEndMarks, onHoverCall, onClickCall,
+  waitingCalls, twoWayEdges, busyNodes, bursts, onHoverCall, onClickCall,
 }: GraphCanvasProps) {
   const canvasRef = React.useRef<HTMLCanvasElement>(null)
   const containerRef = React.useRef<HTMLDivElement>(null)
@@ -561,14 +605,14 @@ export function GraphCanvas({
     nodes, edges, edgeById, nodeMap, viewport, glows, markedEdges, dimmedNodes, dimmedEdges, highlightedNodes, highlightedEdges,
     hoveredNodeId, hoveredEdgeId, selectedNodeIds, focusedNodeId, flashNode, searchMatchIds,
     forceParams, resolved, overlay, theme, edgeStrokes, edgeComets, edgeOffsets, edgeLabels, undirectedEdges, activeSection, activePushBucket, activeGravityBucket, activePullEdge, nodeScale, running,
-    dupNodeIds, activeDupDefKeys, palette, comets, clock, waitingCalls, twoWayEdges, busyNodes, endMarks, allEndMarks,
+    dupNodeIds, activeDupDefKeys, palette, comets, clock, waitingCalls, twoWayEdges, busyNodes, bursts,
   })
   drawData.current = {
     taxonomy, fill, ring,
     nodes, edges, edgeById, nodeMap, viewport, glows, markedEdges, dimmedNodes, dimmedEdges, highlightedNodes, highlightedEdges,
     hoveredNodeId, hoveredEdgeId, selectedNodeIds, focusedNodeId, flashNode, searchMatchIds,
     forceParams, resolved, overlay, theme, edgeStrokes, edgeComets, edgeOffsets, edgeLabels, undirectedEdges, activeSection, activePushBucket, activeGravityBucket, activePullEdge, nodeScale, running,
-    dupNodeIds, activeDupDefKeys, palette, comets, clock, waitingCalls, twoWayEdges, busyNodes, endMarks, allEndMarks,
+    dupNodeIds, activeDupDefKeys, palette, comets, clock, waitingCalls, twoWayEdges, busyNodes, bursts,
   }
 
   // Resize observer
@@ -689,7 +733,7 @@ export function GraphCanvas({
         if (node) onSelectNode(node.id, e.ctrlKey || e.metaKey)
       }
     } else if (ds?.type === 'pan' && !ds.moved) {
-      // Click on a call's comet or mark → the call; on background → deselect
+      // Click on a call's comet or burst → the call; on background → deselect
       const rect = e.currentTarget.getBoundingClientRect()
       const [x, y] = [e.clientX - rect.left, e.clientY - rect.top]
       const hit = restingCallAt(x, y, drawData.current) ?? cometAt(x, y, drawData.current)
@@ -950,9 +994,8 @@ export function GraphCanvas({
 
       // Comets: each its afterglow, then, while it crosses, a head and a fading
       // tail, from the rim it leaves to the rim it reaches; then each
-      // waiting call's head at its callee's rim; then each end mark, its
-      // outcome's glyph in the edge's colour on a chip.
-      if (d.comets.current.length > 0 || d.waitingCalls.length > 0 || d.endMarks.length > 0) {
+      // waiting call's head at its callee's rim.
+      if (d.comets.current.length > 0 || d.waitingCalls.length > 0) {
         const cometsOf = (edge: GraphEdge) => d.edgeComets.get(edge) ?? defaultComets(d.edgeStrokes.get(edge) ?? NEUTRAL_STROKE)
         const paint = (edge: GraphEdge, color: string) => {
           ctx.strokeStyle = color
@@ -1003,22 +1046,6 @@ export function GraphCanvas({
           ctx.beginPath()
           ctx.arc(x, y, WAIT_R * (2 + pulse) / 3, 0, Math.PI * 2)
           ctx.fill()
-        }
-        for (const { call, outcome, x, y } of endMarkHits(d)) {
-          const edge = d.edgeById.get(call.edgeId)!
-          const color = (d.edgeStrokes.get(edge) ?? NEUTRAL_STROKE).color[d.theme]
-          ctx.globalAlpha = paint(edge, color)
-          ctx.fillStyle = p.badgeFill
-          ctx.beginPath()
-          ctx.arc(x, y, MARK_R, 0, Math.PI * 2)
-          ctx.fill()
-          traceOutcome(ctx, outcome, x, y, MARK_R)
-          ctx.strokeStyle = p.badgeText
-          ctx.lineWidth = 3.5
-          ctx.stroke()
-          ctx.strokeStyle = color
-          ctx.lineWidth = 1.5
-          ctx.stroke()
         }
         ctx.lineCap = 'butt'
         ctx.globalAlpha = 1
@@ -1429,6 +1456,14 @@ export function GraphCanvas({
         }
       }
 
+      // Each burst, over the node it sits on.
+      for (const { hit: { call, outcome, x, y }, age } of burstsShowing(d)) {
+        const edge = d.edgeById.get(call.edgeId)!
+        const color = outcome === 'unreceived' ? p.diagnosticWarning : p.diagnosticError
+        drawBurst(ctx, outcome, x, y, age, color, p.badgeFill, edgeDimmedOf(edge) ? dimAlpha : 1, reducedMotion())
+      }
+      ctx.globalAlpha = 1
+
       const lasso = dragState.current?.type === 'lasso' && dragState.current.path
       if (lasso) {
         ctx.save()
@@ -1447,11 +1482,12 @@ export function GraphCanvas({
     // When paused, a single frame is drawn on demand via the dirty flag.
     const loop = () => {
       if (!active) return
-      const { running: isRunning, flashNode, clock, comets, waitingCalls, busyNodes } = drawData.current
+      const { running: isRunning, flashNode, clock, comets, bursts, waitingCalls, busyNodes } = drawData.current
       const flashing = flashNode !== null && performance.now() - flashNode.at < FLASH_MS
       const now = clock.now()
-      const layer = layerStep(comets.current, layerAt, now, (waitingCalls.length > 0 || busyNodes.size > 0) && !reducedMotion())
+      const layer = layerStep(comets.current, layerAt, now, bursts.current.length > 0 || ((waitingCalls.length > 0 || busyNodes.size > 0) && !reducedMotion()))
       comets.current = layer.comets
+      bursts.current = liveBursts(bursts.current, now)
       layerAt = now
       if (isRunning || flashing || layer.moved || dirtyRef.current) {
         // A flash's last frame is followed by one without it.

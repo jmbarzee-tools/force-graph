@@ -89,8 +89,8 @@ export function settledAt(comets: readonly Comet[], now: number): number {
   return Math.max(now, ...comets.map(c => c.at + COMET_MS))
 }
 
-/** One frame of the layer, from the last frame's time `from` to `now`: the comets still on it, and whether anything on it moved, a pulse among them. Nothing moves while the clock stands. */
-export function layerStep(comets: Comet[], from: number, now: number, pulsing: boolean): { comets: Comet[]; moved: boolean } {
+/** One frame of the layer, from the last frame's time `from` to `now`: the comets still on it, and whether anything on it moved, a comet or, where `animating`, a pulse or a burst. Nothing moves while the clock stands. */
+export function layerStep(comets: Comet[], from: number, now: number, animating: boolean): { comets: Comet[]; moved: boolean } {
   if (now === from) return { comets, moved: false }
-  return { comets: inFlight(comets, [], now), moved: comets.length > 0 || pulsing }
+  return { comets: inFlight(comets, [], now), moved: comets.length > 0 || animating }
 }

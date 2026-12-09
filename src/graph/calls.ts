@@ -38,21 +38,25 @@ export function twoWayEdges(calls: readonly Call[]): Set<string> {
 const timeOf = (c: Crossing): number => (c.direction === 'forward' ? c.call.calledAt : c.call.endedAt!)
 
 /**
- * The crossings the playhead passed moving from `from` to `to`: each at a
- * time in `(from, to]`, at the last `BUCKETS_PER_MOVE` of those times. From
- * the whole window or moving back, only those at `to`; to the whole window,
- * none. A call `returns` refuses sends nothing back.
+ * What the playhead passed moving from `from` to `to`: each item at a time in
+ * `(from, to]`, at the last `BUCKETS_PER_MOVE` of those times. From the whole
+ * window or moving back, only those at `to`; to the whole window, none.
  */
-export function crossings(calls: readonly Call[], from: number | null, to: number | null, returns = (_call: Call) => true): Crossing[] {
+export function passed<T>(items: readonly T[], time: (item: T) => number, from: number | null, to: number | null): T[] {
   if (to === null) return []
-  const passed = from === null || from > to ? (t: number) => t === to : (t: number) => from < t && t <= to
-  const out: Crossing[] = []
-  for (const call of calls) {
-    if (passed(call.calledAt)) out.push({ call, direction: 'forward' })
-    if (call.endedAt !== undefined && returns(call) && passed(call.endedAt)) out.push({ call, direction: 'reverse' })
-  }
-  const last = [...new Set(out.map(timeOf))].sort((a, b) => a - b).slice(-BUCKETS_PER_MOVE)
-  return out.filter(c => last.includes(timeOf(c)))
+  const within = from === null || from > to ? (t: number) => t === to : (t: number) => from < t && t <= to
+  const out = items.filter(item => within(time(item)))
+  const last = [...new Set(out.map(time))].sort((a, b) => a - b).slice(-BUCKETS_PER_MOVE)
+  return out.filter(item => last.includes(time(item)))
+}
+
+/** The crossings the playhead passed moving from `from` to `to`, as `passed` says. A call `returns` refuses sends nothing back. */
+export function crossings(calls: readonly Call[], from: number | null, to: number | null, returns = (_call: Call) => true): Crossing[] {
+  const all = calls.flatMap(call => [
+    { call, direction: 'forward' as const },
+    ...(call.endedAt !== undefined && returns(call) ? [{ call, direction: 'reverse' as const }] : []),
+  ])
+  return passed(all, timeOf, from, to)
 }
 
 /** The calls waiting at the callee at playhead `at`: called and not started. One that never starts waits until it ends, or for good. */
