@@ -5,8 +5,9 @@ import React from 'react'
 import './GraphView.css'
 import { bucketsPassed, departures, inFlight } from '../graph/comets'
 import type { Comet } from '../graph/comets'
+import { busyAt, crossings, playableCalls, waitingAt } from '../graph/calls'
 import { bucketAt, intensityAt, nodesById, isContainment, peakOf, seriesOf, unitWeight, windowOf, withContainmentEdges } from '../graph/model'
-import type { Graph, GraphEdge, GraphNode } from '../graph/model'
+import type { Call, Graph, GraphEdge, GraphNode } from '../graph/model'
 import type { FilterState, AxisLocks } from '../filter/types'
 import { axesOf, changedAxes, filterAxesOf, initialFilter, filterStatesEqual, hiddenMatchesOf, listEqual, locksEqual, passesAxes, reseedFilter, setsEqual } from '../filter/types'
 import { reconcileFilter } from '../filter/reconcile'
@@ -70,6 +71,7 @@ import type { FocusRequest } from './graph-view/focus'
 export type { FocusRequest } from './graph-view/focus'
 import { useIsomorphicLayoutEffect } from './graph-view/useIsomorphicLayoutEffect'
 import { useHoverGrace } from './graph-view/useHoverGrace'
+import { reducedMotion } from './graph-view/motion'
 import { coloringDiagnostics, filterDiagnostics, validateGraph, dropInvalid } from '../graph/validate'
 import type { GraphDiagnostic } from '../graph/validate'
 
@@ -327,6 +329,10 @@ export interface GraphViewProps {
   onHover?: (node: GraphNode | null) => void
   /** The edge under the pointer while no node is, or null: the host's edge, the one a graduated edge stands for, or a derived containment edge. */
   onEdgeHover?: (edge: GraphEdge | null) => void
+  /** The call whose comet, crossing or waiting, is under the pointer while no node is, or null: the host's record. */
+  onCallHover?: (call: Call | null) => void
+  /** A click on a call's comet, crossing or waiting: the host's record. */
+  onCallClick?: (call: Call) => void
   /** The theme the pane resolved to draw in — the choice, or the host's for `system`. */
   onThemeResolved?: (theme: Theme) => void
   /** Every node's position, by id, each time the simulation comes to rest on its own — not when the user pauses it: a layout to keep and hand back as `defaultPositions`. */
@@ -334,6 +340,7 @@ export interface GraphViewProps {
 }
 
 const NO_IDS: ReadonlySet<string> = new Set()
+const NO_CALLS: readonly Call[] = []
 
 /** The ids of `selection` the graph holds, in order: `selection` itself when it holds them all. */
 function heldBy(selection: ReadonlySet<string>, hostIndex: ReadonlyMap<string, GraphNode>): ReadonlySet<string> {
@@ -398,7 +405,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   theme: themeProp, onThemeChange, defaultTheme, systemTheme, tokens,
   tuning: tuningProp, onTuningChange, defaultTuning, presets = TUNING_PRESETS,
   playhead: playheadProp, onPlayheadChange, defaultPlayhead, playheadLabel, playbackSpeed, playbackControls,
-  onSelectionChange, onNodeActivate, onHover, onEdgeHover, onThemeResolved, onDiagnostics, onSettled,
+  onSelectionChange, onNodeActivate, onHover, onEdgeHover, onCallHover, onCallClick, onThemeResolved, onDiagnostics, onSettled,
 }: GraphViewProps, ref) {
   // The taxonomy: the prop, or the context. Neither is a wiring bug a
   // default would hide, so it is said here, once, before any hook.
@@ -697,17 +704,33 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     return strokes
   }, [typeStrokes, bucket, timeWindow, peak])
 
+  // The calls played: each on a visible edge drawn as given, so one whose
+  // ends a filter or collapse hides, or that a graduated edge stands for,
+  // plays nowhere. An edge with any call takes its comets from its calls.
+  const calls = React.useMemo(() => playableCalls(graph), [graph])
+  const calledEdges = React.useMemo(() => new Set(calls.map(c => c.edgeId)), [calls])
+  const shownCalls = React.useMemo(() => {
+    const drawn = new Set(visibleEdges.filter(e => origins.get(e.id) === e.id).map(e => e.id))
+    return calls.filter(c => drawn.has(c.edgeId))
+  }, [calls, visibleEdges, origins])
+  const waitingCalls = React.useMemo(() => (playhead === null ? NO_CALLS : waitingAt(shownCalls, playhead)), [shownCalls, playhead])
+  const busyNodes = React.useMemo(() => new Set(playhead === null ? [] : busyAt(shownCalls, playhead).map(c => edgeIndex.get(c.edgeId)!.targetId)), [shownCalls, playhead, edgeIndex])
+
   // Each bucket start the playhead passes sends a comet down every directed
-  // dependency edge active in that bucket.
+  // dependency edge active in that bucket and carrying no call; each call
+  // time it passes, a comet down the call's edge, forward or back.
   const comets = React.useRef<Comet[]>([])
   const lastPlayhead = React.useRef<number | null>(null)
   React.useEffect(() => {
     const from = lastPlayhead.current
     lastPlayhead.current = playhead
-    if (!timeWindow || (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)) return
-    const crossing = visibleEdges.filter(e => !isContainment(e) && !undirected.has(e.id))
+    if (!timeWindow || reducedMotion()) return
+    const crossing = visibleEdges.filter(e => !isContainment(e) && !undirected.has(e.id) && !calledEdges.has(origins.get(e.id)!))
     const now = performance.now()
-    const sent = bucketsPassed(timeWindow, from, playhead).flatMap(b => departures(crossing, timeWindow, peak, b, now))
+    const sent = [
+      ...bucketsPassed(timeWindow, from, playhead).flatMap(b => departures(crossing, timeWindow, peak, b, now)),
+      ...crossings(shownCalls, from, playhead).map(({ call, direction }) => ({ edgeId: call.edgeId, direction, at: now, intensity: 1, call })),
+    ]
     if (sent.length > 0) comets.current = inFlight(comets.current, sent, now)
   }, [playhead]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -896,6 +919,15 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   // `requestSelect`, above.
   const onHoverRef = useLatest(onHover)
   const onEdgeHoverRef = useLatest(onEdgeHover)
+  const onCallClickRef = useLatest(onCallClick)
+  const onCallHoverRef = useLatest(onCallHover)
+  const hoveredCall = React.useRef<Call | null>(null)
+  const handleHoverCall = React.useCallback((call: Call | null) => {
+    if (call === hoveredCall.current) return
+    hoveredCall.current = call
+    onCallHoverRef.current?.(call)
+  }, [onCallHoverRef])
+  const handleClickCall = React.useCallback((call: Call) => onCallClickRef.current?.(call), [onCallClickRef])
   const onNodeActivateRef = useLatest(onNodeActivate)
   const onThemeResolvedRef = useLatest(onThemeResolved)
   const onDiagnosticsRef = useLatest(onDiagnostics)
@@ -1233,6 +1265,10 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
             dimmedNodes={dimmedNodes}
             dimmedEdges={visibleDimmed}
             comets={comets}
+            waitingCalls={waitingCalls}
+            busyNodes={busyNodes}
+            onHoverCall={handleHoverCall}
+            onClickCall={handleClickCall}
           />
         </CanvasErrorBoundary>
         <GraphHoverTooltip

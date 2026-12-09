@@ -31,6 +31,25 @@ describe('an edge label', () => {
   })
 })
 
+describe('a call', () => {
+  it('is a warning, and skipped, on an edge the graph lacks or with times not finite or out of order', () => {
+    const graph: Graph = {
+      nodes: [node('a'), node('b')], edges: [{ id: 'e', sourceId: 'a', targetId: 'b' }],
+      calls: [
+        { id: 'ok', edgeId: 'e', calledAt: 0, startedAt: 1, endedAt: 2 },
+        { id: 'lost', edgeId: 'x', calledAt: 0 },
+        { id: 'early', edgeId: 'e', calledAt: 1, startedAt: 0 },
+        { id: 'nan', edgeId: 'e', calledAt: NaN },
+      ],
+    }
+    expect(validateGraph(graph, taxonomy).filter(d => d.code.startsWith('call-')).map(d => [d.severity, d.code, d.edgeId])).toEqual([
+      ['warning', 'call-edge-unknown', undefined],
+      ['warning', 'call-times-invalid', 'e'],
+      ['warning', 'call-times-invalid', 'e'],
+    ])
+  })
+})
+
 describe('a parent cycle', () => {
   const diagnostics = validateGraph(graph, taxonomy)
 

@@ -35,7 +35,7 @@ describe('bucketsPassed', () => {
 describe('departures', () => {
   it('sends one comet per edge active in the bucket, at its count over the peak', () => {
     const sent = departures([edge('e', [0, 4, 8, 0]), edge('f', [0, 0, 2, 0])], window, 8, 2, 100)
-    expect(sent).toEqual([{ edgeId: 'e', at: 100, intensity: 1 }, { edgeId: 'f', at: 100, intensity: 0.25 }])
+    expect(sent).toEqual([{ edgeId: 'e', direction: 'forward', at: 100, intensity: 1 }, { edgeId: 'f', direction: 'forward', at: 100, intensity: 0.25 }])
     expect(departures([edge('e', [0, 4, 8, 0])], window, 8, 0, 100)).toEqual([])
   })
   it('sends nothing for an edge whose series does not read against the window', () => {
@@ -45,19 +45,19 @@ describe('departures', () => {
 
 describe('a comet', () => {
   it('crosses in the same real time on every edge', () => {
-    const c = { edgeId: 'e', at: 1000, intensity: 1 }
+    const c = { edgeId: 'e', direction: 'forward' as const, at: 1000, intensity: 1 }
     expect(progressOf(c, 1000)).toBe(0)
     expect(progressOf(c, 1000 + COMET_MS / 2)).toBe(0.5)
     expect(progressOf(c, 1000 + COMET_MS * 2)).toBe(1)
   })
   it('lands and leaves the flight; an edge holds the first few and drops the rest', () => {
-    const old = { edgeId: 'e', at: 0, intensity: 1 }
+    const old = { edgeId: 'e', direction: 'forward' as const, at: 0, intensity: 1 }
     expect(inFlight([old], [], COMET_MS)).toEqual([])
-    const burst = Array.from({ length: COMETS_PER_EDGE + 2 }, (_, i) => ({ edgeId: 'e', at: i, intensity: 1 }))
+    const burst = Array.from({ length: COMETS_PER_EDGE + 2 }, (_, i) => ({ edgeId: 'e', direction: 'forward' as const, at: i, intensity: 1 }))
     const kept = inFlight([], burst, 10)
     expect(kept).toHaveLength(COMETS_PER_EDGE)
     expect(kept.map(c => c.at)).toEqual(burst.slice(0, COMETS_PER_EDGE).map(c => c.at))
-    const late = [{ edgeId: 'e', at: 9, intensity: 1 }]
+    const late = [{ edgeId: 'e', direction: 'forward' as const, at: 9, intensity: 1 }]
     expect(inFlight(kept, late, 10)).toEqual(kept)
     expect(inFlight(kept.slice(0, 1), late, 10)).toHaveLength(2)
   })

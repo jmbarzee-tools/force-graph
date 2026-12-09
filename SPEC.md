@@ -394,6 +394,25 @@ axis.
   from a scale of 0.6, staggered along the line on labelled parallel edges;
   it dims with its edge and draws under the comets.
 
+## Playback
+
+- **Calls.** A call's comet leaves the caller as the playhead passes
+  `calledAt`, and a reverse comet leaves the callee as it passes `endedAt`;
+  each crosses in the fixed time every comet takes. Waiting and busy are
+  states of the playhead, so a seek lands on them: from `calledAt` until
+  `startedAt` (or, never started, until `endedAt`, or for good) the call's
+  comet waits against the callee's rim, pulsing; from `startedAt` until
+  `endedAt` the callee wears an open ring, three quarters round, in the label
+  ink. Equal clock values are simultaneous. A seek sends the comets of the
+  last two times it passes; from the whole window or moving back, only those
+  at the playhead.
+- **Which edges.** An edge with any call sends comets for its calls alone,
+  never for its `series`. A call plays only on a visible edge drawn as given,
+  never on a graduated one.
+- **Pointer.** A call's comet, crossing or waiting, is hit before any edge
+  and after the nodes; hover and click hand the host the call's record.
+- **Reduced motion.** No comet crosses, and a waiting call sits still.
+
 ## Linked views
 
 A host with a second view links them through `useLinkedViews`

@@ -13,6 +13,7 @@ import type { ForceParams } from '../../graph/simulation'
 import type { Taxonomy } from '../../graph/taxonomy'
 import type { Tuning } from '../../graph/tuning'
 import { makeTuning, openTuning, tuningsEqual } from '../../graph/tuning-internal'
+import { reducedMotion } from './motion'
 
 const TWEEN_MS = 400
 const easeOut = (t: number) => 1 - (1 - t) ** 3
@@ -62,7 +63,7 @@ export function usePresets(
     stop()
     const from = latest.current
     const to = presetTarget(choice, from)
-    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    if (reducedMotion()) {
       relayout(openTuning(to).forces)
       if (!choice.keepsScale) write(makeTuning(openTuning(latest.current).forces, openTuning(to).nodeScale))
       return
