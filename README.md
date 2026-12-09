@@ -232,7 +232,7 @@ one.
   `weight`, 0..1, which widens its stroke up to double; the spring does not
   read it, and a `label`, a short text such as a crossing count, drawn on a
   chip at its middle from a mid zoom. Changing only labels keeps the layout
-  running, though the view is still re-derived from the new graph. A label that is not a string is
+  running. A label that is not a string is
   `'edge-label-invalid'`, a warning.
 - **Playback.** A graph may declare a `window`, a `TimeWindow` of
   `{ since, until, buckets }` in epoch milliseconds, and an edge a `series`,

@@ -61,6 +61,7 @@ import { useHighlight } from './graph-view/useHighlight'
 import { useSimulation } from './graph-view/useSimulation'
 import { useVisibleGraph } from './graph-view/useVisibleGraph'
 import { neighborhoodOf, visibleEdgesIn } from './graph-view/visibleGraph'
+import { edgeLabelsOf } from './graph-view/edgeLabels'
 import { useSimulationLoop } from './graph-view/useSimulationLoop'
 import { useControllable, useControlledWarning, useLatest, useStable } from './graph-view/useControllable'
 import { namesNode, sameFocusRequest } from './graph-view/focus'
@@ -666,12 +667,6 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     }
     return strokes
   }, [visibleEdges, edgeTypes, taxonomy])
-  // The host's edge labels, read from the graph it holds now: a label change
-  // redraws without rebuilding the simulation, whose own edges keep the old.
-  const edgeLabels = React.useMemo(
-    () => new Map(graph.edges.flatMap(e => typeof e.label === 'string' && e.label !== '' ? [[e.id, e.label] as const] : [])),
-    [graph],
-  )
   // At a playhead, an edge with a series strokes its count there over the
   // peak of the whole graph, not of what the filter shows; else its weight.
   const timeWindow = windowOf(graph)
@@ -720,6 +715,9 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     }
     return out
   }, [visibleEdges])
+
+  // Labels read the graph the host holds now, not the simulation's edges.
+  const edgeLabels = React.useMemo(() => edgeLabelsOf(visibleEdges, graph.edges), [visibleEdges, graph])
 
   // What the controls offer: only what the post-filter visible set holds —
   // `presentSetsOf`.

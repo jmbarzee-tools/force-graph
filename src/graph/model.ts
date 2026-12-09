@@ -143,7 +143,7 @@ export interface GraphEdge {
   weight?: number
   /** One count per bucket of the graph's `window`, which the playhead plays the stroke through. Absent, the edge draws its static stroke at every playhead. */
   series?: readonly number[]
-  /** A short text drawn on a backing at the edge's middle, such as how many times a run crossed it; shown from a mid zoom. Absent or empty, none. Changing only labels redraws; it never rebuilds the layout. */
+  /** A short text drawn on a chip at the edge's middle, such as how many times a run crossed it; shown from a mid zoom. Absent or empty, none. Changing only labels redraws; it never rebuilds the layout. */
   label?: string
 }
 
@@ -294,7 +294,7 @@ const identical: Field<unknown>['same'] = (a, b) => a === b
 const layout: Field<unknown> = { on: 'layout', same: identical }
 const redraw: Field<unknown> = { on: 'redraw', same: identical }
 
-/** Every field of a node, edge and graph says what its change costs; a field the interface gains must be added here. */
+/** What each field of a node, edge and graph costs when it changes. */
 const NODE = {
   id: layout, name: layout, parentId: layout, copyKey: layout, ring: layout, stack: layout,
   payload: layout,
@@ -320,13 +320,7 @@ const sameField = <T extends object>(fields: Fields<T>, a: T, b: T, all: boolean
 const sameItems = <T extends object>(a: readonly T[], b: readonly T[], fields: Fields<T>, all: boolean): boolean =>
   a.length === b.length && a.every((x, i) => x === b[i] || sameField(fields, x, b[i]!, all))
 
-/**
- * Whether two graphs say the same thing: the same nodes in the same order
- * with the same fields, the same edges and the same window — values,
- * weights, series, labels and the window compared, payloads by identity. A new graph object equal to
- * the last is the sign of a host rebuilding what it could have kept; the
- * view says so once.
- */
+/** Whether two graphs say the same thing, as the table of fields compares them. A new graph object equal to the last is the sign of a host rebuilding what it could have kept; the view says so once. */
 export function graphEquals(a: Graph, b: Graph): boolean {
   return a === b || sameField(GRAPH, a, b, true)
 }

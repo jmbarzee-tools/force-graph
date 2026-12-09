@@ -63,16 +63,16 @@ export function buildGraph(catalog: Catalog): Graph {
     if (!to) return // reported as a finding by the host shell
     const weighs = credits.get(req.code)!
     const id = `${req.kind}:${from}->${to}`
+    const weight = weighs / heaviest
     const series = lookups(id, levelOf(req.code), weighs)
     edges.push({
       id,
       sourceId: from,
       targetId: to,
       values: { [LINK]: req.kind },
-      weight: weighs / heaviest,
+      weight,
       series,
-      // The heaviest requirements say how many lookups the term saw.
-      label: weighs / heaviest >= HEAVY ? String(series.reduce((a, b) => a + b, 0)) : undefined,
+      label: weight >= HEAVY ? String(series.reduce((a, b) => a + b, 0)) : undefined,
     })
   }
 

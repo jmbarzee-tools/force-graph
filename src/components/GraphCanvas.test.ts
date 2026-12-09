@@ -2,7 +2,7 @@
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { drawGhosts, drawRing, edgeAt, FOCUS_DASH, GraphCanvas, labelStops, SELECTION_WIDTH } from './GraphCanvas'
+import { drawGhosts, drawRing, edgeAt, FOCUS_DASH, GraphCanvas, SELECTION_WIDTH } from './GraphCanvas'
 import { TaxonomyContext } from './graph-view/useTaxonomy'
 import { createTaxonomy } from '../graph/taxonomy'
 import type { GraphEdge } from '../graph/model'
@@ -213,17 +213,10 @@ describe('GraphCanvas', () => {
   it('draws an edge label from a mid zoom', () => {
     const nodes = [simNode('a', 0), simNode('b', 100)]
     const edges = [{ id: 'e', sourceId: 'a', targetId: 'b' }]
-    const edgeLabels = new Map([['e', '7']])
+    const edgeLabels = new Map([['e', { text: '7', stop: 0.5 }]])
     const label = (scale: number) => paintFrame({ nodes, edges, edgeLabels, viewport: { x: 200, y: 200, scale } }).texts.find(t => t.text === '7')
     expect(label(1)).toBeDefined()
     expect(label(0.5)).toBeUndefined()
-  })
-
-  it('staggers the labels of parallel edges along their line, whichever way each runs', () => {
-    const edge = (id: string, sourceId: string, targetId: string) => ({ id, sourceId, targetId })
-    const edges = [edge('x', 'a', 'b'), edge('y', 'b', 'a'), edge('z', 'a', 'c')]
-    const stops = labelStops(edges, new Map([['x', '1'], ['y', '2'], ['z', '3']]))
-    expect([stops.get('x'), stops.get('y'), stops.get('z')]).toEqual([0.425, 0.575, 0.5])
   })
 
   it('starts a flash outside the node\'s rings', () => {

@@ -17,6 +17,7 @@ import type { Glow } from '../graph/glow'
 import { hueFor, pairFor } from '../graph/coloring'
 import type { Fill, ResolvedColoring } from '../graph/coloring'
 import { useTaxonomy } from './graph-view/useTaxonomy'
+import type { EdgeLabel } from './graph-view/edgeLabels'
 import { useFill } from './graph-view/useFill'
 import { useLatest } from './graph-view/useControllable'
 import { usePalette } from './graph-view/usePalette'
@@ -132,8 +133,7 @@ const LABEL_ELIDE_SCALE = 0.25    // hide name labels below this scale (except h
 const EDGE_LABEL_SCALE = 0.6      // hide edge labels below this scale: they would run into one another and the nodes
 const EDGE_LABEL_PX = 9
 const EDGE_LABEL_PAD = 3
-const EDGE_LABEL_BACKING_ALPHA = 0.9
-const EDGE_LABEL_STEP = 0.15      // between the chips of labelled edges that share a pair
+const EDGE_LABEL_CHIP_ALPHA = 0.9
 
 // A node's rings stack outward, each RING_GAP screen px clear of the one inside it.
 const RING_GAP = 2
@@ -217,8 +217,7 @@ interface GraphCanvasProps {
   edgeStrokes: ReadonlyMap<GraphEdge, EdgeStroke>
   /** Lane offsets in screen pixels for edges that share a pair of endpoints, by edge id; absent means on the line. */
   edgeOffsets: ReadonlyMap<string, number>
-  /** The host's edge labels, by edge id: each drawn at its edge's middle from `EDGE_LABEL_SCALE`. */
-  edgeLabels: ReadonlyMap<string, string>
+  edgeLabels: ReadonlyMap<string, EdgeLabel>
   undirectedEdges: ReadonlySet<string>
   activeSection: ForceSection
   activePushBucket: string | null
@@ -266,23 +265,6 @@ function segmentOf(
   const [sx, sy] = worldToScreen(vp, src.x, src.y)
   const [tx, ty] = worldToScreen(vp, tgt.x, tgt.y)
   return laneOffset(edge, offsets.get(edge.id) ?? 0, sx, sy, tx, ty)
-}
-
-/**
- * Where along each labelled edge its label sits, as a share of the line from
- * the lower-id end: the middle, or, for labelled edges between one pair, a
- * step apart about it so their chips never overlap.
- */
-export function labelStops(edges: readonly GraphEdge[], labels: ReadonlyMap<string, string>): Map<string, number> {
-  const byPair = new Map<string, string[]>()
-  for (const e of edges) {
-    if (!labels.has(e.id)) continue
-    const key = e.sourceId < e.targetId ? `${e.sourceId}|${e.targetId}` : `${e.targetId}|${e.sourceId}`
-    byPair.set(key, [...(byPair.get(key) ?? []), e.id])
-  }
-  const stops = new Map<string, number>()
-  for (const ids of byPair.values()) ids.forEach((id, i) => stops.set(id, 0.5 + (i - (ids.length - 1) / 2) * EDGE_LABEL_STEP))
-  return stops
 }
 
 /** The edge under the pointer, and the screen point where the pointer is on it. */
@@ -344,7 +326,7 @@ interface DrawData {
   theme: Theme
   edgeStrokes: ReadonlyMap<GraphEdge, EdgeStroke>
   edgeOffsets: ReadonlyMap<string, number>
-  edgeLabels: ReadonlyMap<string, string>
+  edgeLabels: ReadonlyMap<string, EdgeLabel>
   undirectedEdges: ReadonlySet<string>
   activeSection: ForceSection
   activePushBucket: string | null
@@ -754,35 +736,32 @@ export function GraphCanvas({
         ctx.globalAlpha = 1
       }
 
-      // Edge labels, over every stroke and under the comets, which pass over
-      // them: on a chip of the badges' tokens, at the stop `labelStops` gives.
+      // Edge labels, over every stroke and under the comets.
       if (vp.scale >= EDGE_LABEL_SCALE) {
         ctx.font = textFont(EDGE_LABEL_PX, p.fontSans)
         ctx.textAlign = 'center'
         ctx.textBaseline = 'middle'
         const chipH = EDGE_LABEL_PX + EDGE_LABEL_PAD * 2
-        const stops = labelStops(d.edges, d.edgeLabels)
         for (const edge of d.edges) {
-          const text = d.edgeLabels.get(edge.id)
+          const label = d.edgeLabels.get(edge.id)
           const src = d.nodeMap.get(edge.sourceId)
           const tgt = d.nodeMap.get(edge.targetId)
-          if (!text || !src || !tgt) continue
+          if (!label || !src || !tgt) continue
           const [sx, sy, tx, ty] = segmentOf(edge, src, tgt, vp, d.edgeOffsets)
           // From the end the lane offsets are taken from, so a pair's stops agree across directions.
           const [fx, fy, gx, gy] = edge.sourceId < edge.targetId ? [sx, sy, tx, ty] : [tx, ty, sx, sy]
-          const t = stops.get(edge.id)!
-          const mx = fx + (gx - fx) * t
-          const my = fy + (gy - fy) * t
+          const mx = fx + (gx - fx) * label.stop
+          const my = fy + (gy - fy) * label.stop
           if (mx < -CULL_MARGIN || mx > w + CULL_MARGIN || my < -CULL_MARGIN || my > h + CULL_MARGIN) continue
           const alpha = edgeDimmedOf(edge) ? dimAlpha : 1
-          const chipW = ctx.measureText(text).width + EDGE_LABEL_PAD * 2
-          ctx.globalAlpha = alpha * EDGE_LABEL_BACKING_ALPHA
+          const chipW = ctx.measureText(label.text).width + EDGE_LABEL_PAD * 2
+          ctx.globalAlpha = alpha * EDGE_LABEL_CHIP_ALPHA
           roundRectPath(ctx, mx - chipW / 2, my - chipH / 2, chipW, chipH, chipH / 2)
           ctx.fillStyle = p.badgeFill
           ctx.fill()
           ctx.globalAlpha = alpha
           ctx.fillStyle = p.badgeText
-          ctx.fillText(text, mx, my + 0.5)
+          ctx.fillText(label.text, mx, my + 0.5)
         }
         ctx.globalAlpha = 1
       }
