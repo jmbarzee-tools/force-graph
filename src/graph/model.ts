@@ -287,6 +287,29 @@ export interface Graph {
   readonly edges: readonly GraphEdge[]
   /** The time window every edge's `series` is counted over. Absent, the graph draws its static strokes and shows no scrubber. */
   readonly window?: TimeWindow
+  /** The calls an execution made, one record per attempt, which playback shows on their edges. Changing only calls redraws; it never rebuilds the layout. */
+  readonly calls?: readonly Call[]
+}
+
+/** Why a call ended other than by returning: never received, failed, timed out, or cancelled. */
+export type CallOutcome = 'unreceived' | 'failed' | 'timedOut' | 'cancelled'
+
+/** One attempt of a call along an edge, its times on the graph's clock. */
+export interface Call {
+  /** The host's key, handed back on hover and click; a retry is another record with this `id` and a higher `attempt`. */
+  id: string
+  /** The host's edge the call runs along, source (caller) to target (callee). */
+  edgeId: string
+  /** When the call leaves the caller. */
+  calledAt: number
+  /** When the callee starts it; until then the call waits at the callee. Equal to `calledAt`, no wait; absent, it never started. */
+  startedAt?: number
+  /** When the callee finishes and the result returns to the caller. Absent, nothing returns and the callee is never busy: for busy to the window's end, give its `until`. */
+  endedAt?: number
+  /** Which attempt this record is. */
+  attempt?: number
+  /** Why the call ended, when not by returning; #225 draws it. */
+  outcome?: CallOutcome
 }
 
 /**
@@ -342,6 +365,7 @@ const GRAPH = {
   nodes: { on: 'layout', same: (a, b, all) => sameItems(a, b, NODE, all) },
   edges: { on: 'layout', same: (a, b, all) => sameItems(a, b, EDGE, all) },
   window: { on: 'layout', same: (a, b) => a === b || (a?.since === b?.since && a?.until === b?.until && a?.buckets === b?.buckets) },
+  calls: redraw,
 } satisfies Fields<Graph>
 
 const sameField = <T extends object>(fields: Fields<T>, a: T, b: T, all: boolean): boolean =>

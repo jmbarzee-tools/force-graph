@@ -411,6 +411,31 @@ nodes the filter shows, so their counts do not change on a seek. A pane empty
 only at the playhead says "Nothing exists at this time." An invalid span is `node-span-invalid`
 and never hides.
 
+- **Calls.** Calls play on the graph's `window`; with none, nothing plays.
+  A call's comet leaves the caller as the playhead passes `calledAt`, and a
+  reverse comet leaves the callee as it passes `endedAt`; each crosses in
+  the fixed time every comet takes. Waiting and busy are states of the
+  playhead, so a seek lands on them: from `calledAt` until `startedAt` (or,
+  never started, until `endedAt`, or for good) the call's comet waits
+  against the callee's rim, pulsing; from `startedAt` until `endedAt` the
+  callee wears an open ring, three quarters round, in the label ink. A call
+  with no `endedAt` is never busy: a host that wants it busy to the window's
+  end gives `endedAt` as the window's `until`. Equal clock values are
+  simultaneous. A seek sends the comets of the last two times it passes;
+  from the whole window or moving back, only those at the playhead.
+- **Which edges.** A call's `edgeId` names one of the host's edges; a
+  derived containment edge takes no calls. A call plays on its edge while
+  the edge is drawn as given at the playhead: not where a filter, a collapse or a span hides an
+  end. It runs on containment and undirected edges too, since a call has
+  its own direction. An edge with any call sends comets for its calls
+  alone, never for its `series`; a graduated edge whose origin has calls
+  sends neither.
+- **Pointer.** A call's comet, crossing or waiting, is hit after the nodes
+  and before any edge; hover and click hand the host the call's record.
+  Hover is tested again on each drawn frame, so it ends when its comet
+  lands, its call ends, or a seek or filter takes it away.
+- **Reduced motion.** No comet crosses, and a waiting call sits still.
+
 ## Linked views
 
 A host with a second view links them through `useLinkedViews`

@@ -4,21 +4,26 @@
 // playback's pace, so comets that leave together arrive together, and a
 // faster playback sends them more often rather than faster.
 
-import type { GraphEdge, TimeWindow } from './model'
+import type { Call, GraphEdge, TimeWindow } from './model'
 import { seriesOf } from './model'
 
 /** How long, in real milliseconds, a comet takes to cross its edge. */
 export const COMET_MS = 800
 /** The most comets one edge carries at once; a departure onto a full edge is dropped, so none in flight vanishes before it lands. */
 export const COMETS_PER_EDGE = 3
-/** The most buckets one move of the playhead sends comets for: a long seek sends the last few, not every one it passed. */
+/** The most bucket starts, or call times, one move of the playhead sends comets for: a long seek sends the last few, not every one it passed. */
 export const BUCKETS_PER_MOVE = 2
 
-/** One comet: the edge it crosses, when it left (a `performance.now()` time), and its intensity in `(0, 1]`. */
+/** Which way a comet crosses its edge: source to target, or back. */
+export type Direction = 'forward' | 'reverse'
+
+/** One comet: the edge it crosses and which way, when it left (a `performance.now()` time), its intensity in `(0, 1]`, and the call it carries, if any. */
 export interface Comet {
   readonly edgeId: string
+  readonly direction: Direction
   readonly at: number
   readonly intensity: number
+  readonly call?: Call
 }
 
 /**
@@ -47,7 +52,7 @@ export function departures(edges: readonly GraphEdge[], window: TimeWindow | und
   const out: Comet[] = []
   for (const edge of edges) {
     const count = seriesOf(edge, window)?.[bucket] ?? 0
-    if (count > 0) out.push({ edgeId: edge.id, at, intensity: Math.min(1, count / peak) })
+    if (count > 0) out.push({ edgeId: edge.id, direction: 'forward', at, intensity: Math.min(1, count / peak) })
   }
   return out
 }

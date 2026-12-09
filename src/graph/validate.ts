@@ -10,6 +10,7 @@
 
 import type { AxisId } from './axis'
 import { filterAxesOf } from '../filter/types'
+import { callTimesValid } from './calls'
 import type { Coloring } from './coloring'
 import type { Graph, GraphEdge, GraphNode } from './model'
 import { nodesById, relationOf, spanOf, seriesOf, unitWeight, windowOf, withContainmentEdges } from './model'
@@ -22,7 +23,9 @@ import { engineOf } from './taxonomy'
  * whose relation is not the edge's, a rule that threw, a parent not in the
  * graph, a cycle of parents. Warnings: an edge no type claims, an edge
  * weight outside `[0, 1]` or not finite, a window that is not one, an edge
- * series that does not read against the window, a style value the taxonomy
+ * series that does not read against the window, a call on an edge the graph
+ * does not hold (`call-edge-unknown`) or with times not finite or out of
+ * order (`call-times-invalid`), each skipped, a style value the taxonomy
  * does not declare, containment edges that contradict `parentId`,
  * containment edges derived from `parentId` that no type claims
  * (`containment-untyped`), a node span that is not one (`node-span-invalid`). The view adds its own, through
@@ -46,6 +49,8 @@ export type GraphDiagnosticCode =
   | 'window-invalid'
   | 'edge-series-invalid'
   | 'edge-label-invalid'
+  | 'call-edge-unknown'
+  | 'call-times-invalid'
   | 'parent-missing'
   | 'parent-cycle'
   | 'containment-parent-mismatch'
@@ -173,6 +178,14 @@ export function validateGraph(graph: Graph, taxonomy: Taxonomy): GraphDiagnostic
     }
     if (declared.relation !== relation) {
       out.push({ severity: 'error', code: 'edge-type-relation-mismatch', edgeId: edge.id, message: `edge ${JSON.stringify(edge.id)} is a ${relation} edge but resolves to type ${JSON.stringify(typeId)}, declared as ${declared.relation}` })
+    }
+  }
+
+  for (const call of graph.calls ?? []) {
+    if (!seenIds.has(call.edgeId)) {
+      out.push({ severity: 'warning', code: 'call-edge-unknown', message: `call ${JSON.stringify(call.id)} runs along edge ${JSON.stringify(call.edgeId)}, which is not in the graph; it is skipped` })
+    } else if (!callTimesValid(call)) {
+      out.push({ severity: 'warning', code: 'call-times-invalid', edgeId: call.edgeId, message: `call ${JSON.stringify(call.id)} has times that are not finite or not in order (calledAt, then startedAt, then endedAt); it is skipped` })
     }
   }
 

@@ -14,4 +14,10 @@ describe('graphEquals', () => {
     expect(layoutEquals(graph('2'), graph('3'))).toBe(true)
     expect(layoutEquals(graph('2'), { ...graph('2'), edges: [{ id: 'f', sourceId: 'a', targetId: 'b', label: '2' }] })).toBe(false)
   })
+
+  it('tells apart the calls, which layoutEquals does not', () => {
+    const graph: Graph = { nodes: [], edges: [], calls: [{ id: 'c', edgeId: 'e', calledAt: 0 }] }
+    expect(graphEquals(graph, { ...graph, calls: [] })).toBe(false)
+    expect(layoutEquals(graph, { ...graph, calls: [] })).toBe(true)
+  })
 })

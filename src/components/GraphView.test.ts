@@ -12,7 +12,8 @@ import type { ColorPanelProps } from './ColorPanel'
 import { createTaxonomy, engineOf } from '../graph/taxonomy'
 import { createTuning, tuningFromJSON, tuningToJSON } from '../graph/tuning'
 import type { Tuning } from '../graph/tuning'
-import type { Graph, GraphNode } from '../graph/model'
+import type { Call, Graph, GraphNode } from '../graph/model'
+import type { Comet } from '../graph/comets'
 import type { GraphDiagnostic } from '../graph/validate'
 import type { FilterState } from '../filter/types'
 import { chosenOn, withChosen } from '../filter/types'
@@ -27,7 +28,9 @@ const drawn = vi.hoisted(() => ({
   select: (_id: string | null, _additive: boolean) => {}, lasso: (_ids: string[]) => {}, selected: new Set<string>() as ReadonlySet<string>,
   ring: null as ResolvedColoring | null, glows: [] as readonly Glow[], fill: undefined as Fill | undefined,
   dimmedNodes: new Set<string>() as ReadonlySet<string>, dimmedEdges: new Set<string>() as ReadonlySet<string>,
-  comets: { current: [] as { edgeId: string }[] }, nodes: [] as { id: string }[], edges: [] as { id: string }[],
+  comets: { current: [] as Comet[] }, nodes: [] as { id: string }[], edges: [] as { id: string }[],
+  waitingCalls: [] as readonly Call[], busyNodes: new Set<string>() as ReadonlySet<string>,
+  hoverCall: (_call: Call | null) => {}, clickCall: (_call: Call) => {},
 }))
 vi.mock('./GraphCanvas', async () => {
   const { useContext } = await import('react')
@@ -37,11 +40,13 @@ vi.mock('./GraphCanvas', async () => {
     onSelectNode: typeof drawn.select; onLassoSelect: typeof drawn.lasso; selectedNodeIds: ReadonlySet<string>; ring: ResolvedColoring | null
     nodes: typeof drawn.nodes; edges: typeof drawn.edges
     glows: readonly Glow[]; comets: typeof drawn.comets; dimmedNodes: ReadonlySet<string>; dimmedEdges: ReadonlySet<string>
+    waitingCalls: readonly Call[]; busyNodes: ReadonlySet<string>; onHoverCall: typeof drawn.hoverCall; onClickCall: typeof drawn.clickCall
   }) => {
     drawn.strokes = props.edgeStrokes; drawn.hover = props.onHoverNode; drawn.hoverEdge = props.onHoverEdge; drawn.hoveredEdgeId = props.hoveredEdgeId
     drawn.select = props.onSelectNode; drawn.lasso = props.onLassoSelect; drawn.selected = props.selectedNodeIds; drawn.ring = props.ring; drawn.glows = props.glows; drawn.comets = props.comets; drawn.fill = useContext(FillContext)!
     drawn.nodes = props.nodes; drawn.edges = props.edges
     drawn.dimmedNodes = props.dimmedNodes; drawn.dimmedEdges = props.dimmedEdges
+    drawn.waitingCalls = props.waitingCalls; drawn.busyNodes = props.busyNodes; drawn.hoverCall = props.onHoverCall; drawn.clickCall = props.onClickCall
     return null
   } }
 })
@@ -348,6 +353,101 @@ describe('comets', () => {
   it('are not sent under reduced motion', async () => {
     window.matchMedia = () => ({ matches: true }) as MediaQueryList
     expect(await play()).toEqual([])
+  })
+})
+
+describe('calls', () => {
+  // n0 calls n1 along `d` twice: a first attempt that fails, and a retry that
+  // waits from 1.5 to 2 and is busy to 2.5. `e`, to n2, has only a series.
+  const tries: Call[] = [
+    { id: 'x', edgeId: 'd', calledAt: 1, startedAt: 1.2, endedAt: 1.4, attempt: 1, outcome: 'failed' },
+    { id: 'x', edgeId: 'd', calledAt: 1.5, startedAt: 2, endedAt: 2.5, attempt: 2 },
+  ]
+  const busy = [0, 4, 0]
+  const graph = (calls: Call[] = tries): Graph => ({
+    ...graphOf(['a', 'x'], ['b', 'x'], ['c', 'x']),
+    window: { since: 0, until: 3, buckets: 3 },
+    edges: [
+      { id: 'd', sourceId: 'n0', targetId: 'n1', series: busy },
+      { id: 'e', sourceId: 'n0', targetId: 'n2', series: busy },
+    ],
+    calls: [...calls, { id: 'lost', edgeId: 'z', calledAt: 0 }, { id: 'early', edgeId: 'd', calledAt: 2, startedAt: 1 }],
+  })
+  const view = async (props: Partial<React.ComponentProps<typeof GraphView>> = {}) => {
+    const root = newRoot(document.createElement('div'))
+    const render = (playhead: number, g = graph()) => act(async () => {
+      root.render(React.createElement(GraphView, { graph: g, taxonomy, playhead, ...props }))
+    })
+    return render
+  }
+  const sent = () => drawn.comets.current.map(c => [c.edgeId, c.direction, c.call?.attempt])
+
+  it('sends a comet out at each calledAt and back at each endedAt, and no bucket comet down an edge with calls', async () => {
+    const render = await view()
+    await render(0.5)
+    drawn.comets.current = []
+    await render(1.5)
+    // The seek passed 1, 1.4 and 1.5: the last two times send.
+    expect(sent()).toEqual([['e', 'forward', undefined], ['d', 'reverse', 1], ['d', 'forward', 2]])
+  })
+
+  it('shows a call waiting, then its callee busy, wherever the playhead lands', async () => {
+    const render = await view()
+    await render(1.7)
+    expect(drawn.waitingCalls).toEqual([tries[1]])
+    expect(drawn.busyNodes).toEqual(new Set())
+    await render(2.2)
+    expect(drawn.waitingCalls).toEqual([])
+    expect(drawn.busyNodes).toEqual(new Set(['n1']))
+  })
+
+  it('plays nothing on an edge whose ends are hidden', async () => {
+    const render = await view({ defaultFilter: new Map([['team', { except: new Set(['b']) }]]) })
+    await render(0.5)
+    drawn.comets.current = []
+    await render(1.7)
+    expect(drawn.waitingCalls).toEqual([])
+    expect(sent()).toEqual([])
+  })
+
+  it('plays nothing toward a callee whose span has not begun', async () => {
+    const later = graph()
+    const spanned: Graph = { ...later, nodes: later.nodes.map(n => (n.id === 'n1' ? { ...n, span: { from: 2.8 } } : n)) }
+    const render = await view()
+    await render(0.5, spanned)
+    drawn.comets.current = []
+    await render(1.7, spanned)
+    expect(drawn.waitingCalls).toEqual([])
+    expect(sent()).toEqual([['e', 'forward', undefined]])
+  })
+
+  it('plays no call on a derived containment edge, which names no host edge', async () => {
+    const contained = graph([{ id: 'y', edgeId: 'in:n1', calledAt: 1 }])
+    const render = await view()
+    await render(1.7, { ...contained, nodes: contained.nodes.map(n => (n.id === 'n1' ? { ...n, parentId: 'n0' } : n)) })
+    expect(drawn.waitingCalls).toEqual([])
+  })
+
+  it('redraws a change to the calls and keeps the simulation', async () => {
+    const render = await view()
+    await render(1.7)
+    const built = drawn.simulations.length
+    await render(1.7, graph([{ id: 'y', edgeId: 'e', calledAt: 1 }]))
+    expect(drawn.waitingCalls.map(c => c.id)).toEqual(['y'])
+    expect(drawn.simulations.length).toBe(built)
+  })
+
+  it('hands the host the record its comet stands for, on hover once and on click', async () => {
+    const onCallHover = vi.fn()
+    const onCallClick = vi.fn()
+    const render = await view({ onCallHover, onCallClick })
+    await render(1.7)
+    // A host that rebuilds its calls each step hands fresh records for one call.
+    await act(async () => { drawn.hoverCall(tries[1]!); drawn.hoverCall({ ...tries[1]! }) })
+    await act(async () => drawn.hoverCall(null))
+    expect(onCallHover.mock.calls).toEqual([[tries[1]], [null]])
+    await act(async () => drawn.clickCall(tries[1]!))
+    expect(onCallClick).toHaveBeenCalledWith(tries[1])
   })
 })
 
