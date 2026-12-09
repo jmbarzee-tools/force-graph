@@ -782,7 +782,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   const spans = React.useMemo(() => filteredNodes.map(n => spanOf(hostIndex.get(n.id) ?? n)).filter(s => s !== undefined), [filteredNodes, hostIndex])
   const quiet = (at: number) => {
     const now = performance.now()
-    return !timeWindow || comets.current.some(c => now - c.at < COMET_MS) ? null : quietUntil(timeWindow, series, shownCalls, spans, at)
+    return !timeWindow || comets.current.some(c => now - c.at < COMET_MS) ? null : quietUntil(timeWindow, series, received, spans, at)
   }
 
   // Parallel dependency edges — two or more between one pair of visible nodes,
