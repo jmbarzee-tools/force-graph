@@ -4,7 +4,7 @@
 // node by naming it (`focus`), keeps where the nodes came to rest across a
 // reload, and leaves the axes, the locks and the search to the view. It
 // supplies what only the host can know — findings, a preset of its own, and
-// what "Open details" does — and opens glowing by programme and ringed by term.
+// what "Open details" does — and opens glowing by programme and ringed by term, with what is off the Autumn term dimmed.
 
 import React from 'react'
 import {
@@ -26,6 +26,9 @@ const nodeById = nodesById(graph.nodes)
 const nodeByCode = new Map(graph.nodes.map(n => [payloadString(n, 'code') ?? n.id, n]))
 const copies = copyGroups(graph)
 const labels = { [CAMPUS]: CAMPUS_LABEL }
+/** What is not offered in the Autumn term, dimmed as context, and the edges that touch it. */
+const OFF_TERM = new Set(graph.nodes.filter(n => n.values[TERM] && n.values[TERM] !== 'Autumn').map(n => n.id))
+const OFF_TERM_EDGES = new Set(graph.edges.filter(e => OFF_TERM.has(e.sourceId) || OFF_TERM.has(e.targetId)).map(e => e.id))
 /** Opens selected: ringed by term, dashed (no department owns IDST) and a copy of PHIL 300. */
 const OPENING = [nodeByCode.get('IDST 300')!]
 
@@ -78,6 +81,8 @@ export function App({ initialTheme = 'system', initialFocus }: { initialTheme?: 
             counts="faceted"
             findings={FINDINGS.length > 0 && <Findings messages={FINDINGS} />}
             defaultColoring={DEFAULT_COLORING}
+            dimmedNodes={OFF_TERM}
+            dimmedEdges={OFF_TERM_EDGES}
             presets={PRESETS}
             nodeAction={{ label: 'Open details', onSelect: setDetails }}
             onNodeActivate={setDetails}

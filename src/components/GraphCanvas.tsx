@@ -218,6 +218,9 @@ interface GraphCanvasProps {
   ring: ResolvedColoring | null
   /** The visible edges drawn with a marking band, by id. */
   markedEdges: ReadonlySet<string>
+  /** The visible nodes and edges the host dims, by id, at the alpha the highlight and the search dim to. */
+  dimmedNodes: ReadonlySet<string>
+  dimmedEdges: ReadonlySet<string>
 }
 
 /**
@@ -292,6 +295,8 @@ interface DrawData {
   viewport: Viewport
   glows: Glow[]
   markedEdges: ReadonlySet<string>
+  dimmedNodes: ReadonlySet<string>
+  dimmedEdges: ReadonlySet<string>
   highlightedNodes: Set<string> | null
   highlightedEdges: Set<string> | null
   hoveredNodeId: string | null
@@ -330,7 +335,7 @@ export function GraphCanvas({
   highlightedNodes, highlightedEdges,
   hoveredNodeId, hoveredEdgeId, onHoverEdge, selectedNodeIds, focusedNodeId, flashNode, searchMatchIds,
   running, forceParams, resolved, overlay, theme, edgeStrokes, edgeOffsets, undirectedEdges, activeSection, activePushBucket,
-  activeGravityBucket, activePullEdge, nodeScale, glows, ring, markedEdges,
+  activeGravityBucket, activePullEdge, nodeScale, glows, ring, markedEdges, dimmedNodes, dimmedEdges,
 }: GraphCanvasProps) {
   const canvasRef = React.useRef<HTMLCanvasElement>(null)
   const containerRef = React.useRef<HTMLDivElement>(null)
@@ -375,14 +380,14 @@ export function GraphCanvas({
   // --- Ref-based draw data (updated every render, read by draw loop) ---
   const drawData = React.useRef<DrawData>({
     taxonomy, fill, ring,
-    nodes, edges, nodeMap, viewport, glows, markedEdges, highlightedNodes, highlightedEdges,
+    nodes, edges, nodeMap, viewport, glows, markedEdges, dimmedNodes, dimmedEdges, highlightedNodes, highlightedEdges,
     hoveredNodeId, hoveredEdgeId, selectedNodeIds, focusedNodeId, flashNode, searchMatchIds,
     forceParams, resolved, overlay, theme, edgeStrokes, edgeOffsets, undirectedEdges, activeSection, activePushBucket, activeGravityBucket, activePullEdge, nodeScale, running,
     dupNodeIds, activeDupDefKeys, palette,
   })
   drawData.current = {
     taxonomy, fill, ring,
-    nodes, edges, nodeMap, viewport, glows, markedEdges, highlightedNodes, highlightedEdges,
+    nodes, edges, nodeMap, viewport, glows, markedEdges, dimmedNodes, dimmedEdges, highlightedNodes, highlightedEdges,
     hoveredNodeId, hoveredEdgeId, selectedNodeIds, focusedNodeId, flashNode, searchMatchIds,
     forceParams, resolved, overlay, theme, edgeStrokes, edgeOffsets, undirectedEdges, activeSection, activePushBucket, activeGravityBucket, activePullEdge, nodeScale, running,
     dupNodeIds, activeDupDefKeys, palette,
@@ -552,7 +557,7 @@ export function GraphCanvas({
       const hasHighlight = d.highlightedNodes !== null && d.highlightedNodes.size > 0
       const dimAlpha = d.glows.length > 0 ? DIM_ALPHA_GLOW : DIM_ALPHA
       const dimmed = (id: string) =>
-        (hasHighlight && !d.highlightedNodes!.has(id)) || (d.searchMatchIds !== null && !d.searchMatchIds.has(id))
+        d.dimmedNodes.has(id) || (hasHighlight && !d.highlightedNodes!.has(id)) || (d.searchMatchIds !== null && !d.searchMatchIds.has(id))
 
       // World coordinates are anchored by hierarchical gravity, so the canvas
       // can project directly through the user's viewport — no per-frame
@@ -662,9 +667,9 @@ export function GraphCanvas({
           (!d.searchMatchIds.has(edge.sourceId) || !d.searchMatchIds.has(edge.targetId))
         // Highlights override the per-stroke alpha so the active subgraph
         // pops; dim non-highlighted/non-matching edges down to DIM_ALPHA.
-        const edgeDimmed = hasHighlight ? !edgeHighlighted : edgeSearchDimmed
+        const edgeDimmed = d.dimmedEdges.has(edge.id) || (hasHighlight ? !edgeHighlighted : edgeSearchDimmed)
         const hovered = edge.id === d.hoveredEdgeId
-        const edgeAlpha = hovered || (hasHighlight && edgeHighlighted) ? 1 : edgeDimmed ? dimAlpha : baseAlpha
+        const edgeAlpha = hovered ? 1 : edgeDimmed ? dimAlpha : hasHighlight && edgeHighlighted ? 1 : baseAlpha
 
         if (d.markedEdges.has(edge.id)) {
           ctx.globalAlpha = edgeDimmed ? dimAlpha : MARK_ALPHA

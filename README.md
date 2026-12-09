@@ -444,7 +444,11 @@ the console. Everything else is optional.
   state, children }`, its colour in the pane's theme — and
   `emphasize(value | null)`,
   `markedEdges` (edge ids drawn with a dashed band behind their stroke, a
-  graduated edge when the edge it stands for is), a `nodeAction`
+  graduated edge when the edge it stands for is), `dimmedNodes` and
+  `dimmedEdges` (node and edge ids drawn at the alpha the highlight and
+  the search dim to, a graduated edge when the edge it stands for is; a
+  dimmed node keeps its place, its edges, and its hover, selection and
+  search), a `nodeAction`
   for the hover box (`{ label, onSelect }`, or a function of the node
   answering one or null), `chrome` to turn parts of
   the pane off — `controls` (the control panel), `coloring` (the colour

@@ -144,7 +144,7 @@ describe('GraphCanvas', () => {
       edges: [], viewport: { x: 200, y: 200, scale: 1 }, nodeScale: DEFAULT_NODE_SCALE, theme: 'light',
       selectedNodeIds: new Set(), focusedNodeId: null, highlightedNodes: null, highlightedEdges: null, hoveredNodeId: null,
       hoveredEdgeId: null, flashNode: null, searchMatchIds: null, running: false, edgeStrokes: new Map(), edgeOffsets: new Map(),
-      undirectedEdges: new Set(), activeSection: null, glows: [], markedEdges: new Set(), ...props,
+      undirectedEdges: new Set(), activeSection: null, glows: [], markedEdges: new Set(), dimmedNodes: new Set(), dimmedEdges: new Set(), ...props,
     } as unknown as React.ComponentProps<typeof GraphCanvas>
     const el = document.body.appendChild(document.createElement('div'))
     const root = createRoot(el)
@@ -174,6 +174,24 @@ describe('GraphCanvas', () => {
     expect(paints.indexOf(ghosts[ghosts.length - 1])).toBeLessThan(firstEdge)
     const rings = paints.filter(p => p.width === SELECTION_WIDTH || p.dash === FOCUS_DASH)
     expect(rings.map(p => [p.x, p.y])).toEqual([[300, 200], [300, 200]])
+  })
+
+  it('draws a host-dimmed node and edge at the dim alpha, with the highlight and the search', () => {
+    const nodes = [simNode('a', 0), simNode('b', 100)]
+    const edges = [{ id: 'e', sourceId: 'a', targetId: 'b' }]
+    const strokes = new Map([[edges[0], { ...NEUTRAL_STROKE, alpha: 1 }]])
+    const alphas = (props: Partial<React.ComponentProps<typeof GraphCanvas>>) => {
+      const { paints } = paintFrame({ nodes, edges, edgeStrokes: strokes, ...props })
+      const at = (x: number) => paints.find(p => p.op === 'fill' && p.x === x)!.alpha
+      return [at(200), at(300), paints.find(p => p.radius === undefined)!.alpha]
+    }
+    expect(alphas({})).toEqual([1, 1, 1])
+    expect(alphas({ dimmedNodes: new Set(['a']), dimmedEdges: new Set(['e']) })).toEqual([0.2, 1, 0.2])
+    // A host dim holds under a highlight of the same node and edge, and under a search matching it.
+    expect(alphas({ dimmedNodes: new Set(['a']), dimmedEdges: new Set(['e']), highlightedNodes: new Set(['a', 'b']), highlightedEdges: new Set(['e']) })).toEqual([0.2, 1, 0.2])
+    expect(alphas({ dimmedNodes: new Set(['a']), searchMatchIds: new Set(['a', 'b']) })).toEqual([0.2, 1, 1])
+    // And the highlight and the search still dim what the host does not.
+    expect(alphas({ highlightedNodes: new Set(['a']), highlightedEdges: new Set() })).toEqual([1, 0.2, 0.2])
   })
 
   it('starts a flash outside the node\'s rings', () => {

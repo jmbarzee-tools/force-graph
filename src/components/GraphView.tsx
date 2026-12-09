@@ -175,6 +175,10 @@ export interface GraphViewProps {
   defaultColoring?: Coloring
   /** Edges to mark, by id, with a dashed band behind their stroke; a graduated edge is marked when the edge it stands for is. */
   markedEdges?: ReadonlySet<string>
+  /** Nodes to draw at the dim alpha, by id, as the highlight and the search dim the rest; they keep their place, their edges, and their hover, selection and search. */
+  dimmedNodes?: ReadonlySet<string>
+  /** Edges to draw at the dim alpha, by id; a graduated edge is dimmed when the edge it stands for is. */
+  dimmedEdges?: ReadonlySet<string>
   /** The host's action for a node, offered in the hover box: one for every node, or the host's answer per node (null for none). */
   nodeAction?: NodeAction | ((node: GraphNode) => NodeAction | null)
   /** Which parts of the pane's chrome are offered. Default: everything, the lock toggles only when `locks` is controlled with its callback. */
@@ -320,7 +324,7 @@ export interface GraphViewProps {
   onSettled?: (positions: ReadonlyMap<string, Position>) => void
 }
 
-const NO_SELECTION: ReadonlySet<string> = new Set()
+const NO_IDS: ReadonlySet<string> = new Set()
 
 /** The ids of `selection` the graph holds, in order: `selection` itself when it holds them all. */
 function heldBy(selection: ReadonlySet<string>, hostIndex: ReadonlyMap<string, GraphNode>): ReadonlySet<string> {
@@ -362,10 +366,12 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   legend,
   coloring: coloringProp, onColoringChange, defaultColoring,
   markedEdges,
+  dimmedNodes = NO_IDS,
+  dimmedEdges,
   nodeAction,
   chrome,
   strings,
-  selectedIds, defaultSelectedIds = NO_SELECTION,
+  selectedIds, defaultSelectedIds = NO_IDS,
   focus,
   onFocusResult,
   className,
@@ -643,12 +649,14 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   visibleNodesRef.current = visibleNodes
   const visibleEdgesRef = useLatest(visibleEdges)
 
-  // The visible edges the host marks, each through its original.
-  const visibleMarked = React.useMemo(() => {
+  // The visible edges the host marks or dims, each through its original.
+  const visibleEdgesIn = (set: ReadonlySet<string> | undefined) => {
     const out = new Set<string>()
-    if (markedEdges) for (const edge of visibleEdges) if (markedEdges.has(origins.get(edge.id)!)) out.add(edge.id)
+    if (set) for (const edge of visibleEdges) if (set.has(origins.get(edge.id)!)) out.add(edge.id)
     return out
-  }, [markedEdges, visibleEdges, origins])
+  }
+  const visibleMarked = React.useMemo(() => visibleEdgesIn(markedEdges), [markedEdges, visibleEdges, origins]) // eslint-disable-line react-hooks/exhaustive-deps
+  const visibleDimmed = React.useMemo(() => visibleEdgesIn(dimmedEdges), [dimmedEdges, visibleEdges, origins]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Every visible edge's stroke, from the type the derivation resolved on the
   // edge's ORIGINAL endpoints, once, not per frame. An edge no type claims
@@ -748,7 +756,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     if (!setsEqual(held, selectedRef.current)) onSelectionChangeRef.current?.([...held].map(id => hostIndexRef.current.get(id)!))
   }, [controlledSelection, hostIndexRef, selectedRef, onSelectionChangeRef])
   const selectOnly = React.useCallback((id: string | null) => {
-    if (id === null) requestSelect(NO_SELECTION)
+    if (id === null) requestSelect(NO_IDS)
     else if (hostIndexRef.current.has(id)) requestSelect(new Set([id]))
   }, [requestSelect, hostIndexRef])
   const handleSelectNode = React.useCallback((id: string | null, additive: boolean) => {
@@ -1188,6 +1196,8 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
             glows={glows}
             ring={ring}
             markedEdges={visibleMarked}
+            dimmedNodes={dimmedNodes}
+            dimmedEdges={visibleDimmed}
           />
         </CanvasErrorBoundary>
         <GraphHoverTooltip
