@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { computeVisibleGraph, neighborhoodOf } from './visibleGraph'
+import { computeVisibleGraph, neighborhoodOf, visibleEdgesIn } from './visibleGraph'
 import { createTaxonomy } from '../../graph/taxonomy'
 import { initialFilter, withChosen } from '../../filter/types'
 import type { ValueSpec } from '../../graph/shapes'
@@ -51,6 +51,16 @@ describe('computeVisibleGraph origins', () => {
       const vg = computeVisibleGraph({ ...sim, edges }, withChosen(initialFilter(t, graph), 'kind', new Set(['parent'])), t)
       expect(vg.visibleEdges.find(e => e.sourceId === 'p1' && e.targetId === 'p2')!.weight).toBe(weight)
     }
+  })
+})
+
+describe('visibleEdgesIn', () => {
+  it('holds a graduated edge when the edge it stands for is named, and nothing when absent', () => {
+    const vg = computeVisibleGraph(sim, withChosen(initialFilter(taxonomy, graph), 'kind', new Set(['parent'])), taxonomy)
+    const grad = vg.visibleEdges.find(e => e.sourceId === 'p1' && e.targetId === 'p2')!
+    expect(visibleEdgesIn(new Set(['call']), vg.visibleEdges, vg.origins)).toEqual(new Set([grad.id]))
+    expect(visibleEdgesIn(new Set(['in1']), vg.visibleEdges, vg.origins)).toEqual(new Set())
+    expect(visibleEdgesIn(undefined, vg.visibleEdges, vg.origins)).toEqual(new Set())
   })
 })
 
