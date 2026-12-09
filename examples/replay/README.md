@@ -1,29 +1,27 @@
 # Replay — an example host
 
-One execution of an invented order service, replayed on its graph. A
-storefront `client` starts an `order` workflow, which reserves stock, asks
-`fraud-check` in another namespace through Nexus, charges the card on the third
-attempt, runs a `payment` child, sleeps on a durable timer, then starts a
-`shipping` child that ends before its courier booking returns. The clock is
-seconds since the client's request, labelled `T+12.4s`, and plays at 4 clock
-seconds per real second at 1×.
+One execution of an invented order service, replayed on its graph: a
+storefront `client` starts an `order` workflow, which reserves stock, checks
+for fraud through Nexus, charges the card, runs a `payment` child, sleeps on a
+durable timer and then starts a `shipping` child that ends before its courier
+booking returns. The clock is seconds since the client's request, and the calls
+are in [`graph.ts`](graph.ts), one per line, grouped by the moment in the story.
 
-The calls are in [`graph.ts`](graph.ts), one per line, grouped by the moment in
-the story.
-
-| Feature | Where the example shows it |
-|---|---|
-| Comets cross in a fixed time (#216) | Every comet takes the same real time to cross, at 1×, 4× or 16×. The example has calls, not `series`. |
-| The host's clock (#217) | `window` is 0 to 600 s; `playheadLabel` writes `T+…s`; `playbackSpeed` is 4 × the speed picker. |
-| Calls (#218) | `reserve-stock` waits at its rim from T+2 to T+5, then `charge-card` wears the busy ring; `start-order` is one way; `send-receipt` never starts and waits at its rim until it times out. |
-| Lanes (#219) | `fraud-check` returns at T+18: its call and result run in two lanes on one edge, the result's head hollow. |
-| Comets per edge type (#220) | Start, signal, activity, child and Nexus edges each have their own stroke and their own forward and reverse comet colours, in both themes. |
-| Skipping (#221) | Play from T+58: the durable timer's five quiet minutes pass in half a second, and the bar says "Skipping a quiet stretch". |
-| Spans (#222) | `shipping` exists from T+380 to T+430; `order` ends at T+560. |
-| Dimming (#223) | "Dim what this run didn't touch", on by default, dims `refund`, `restock` and their edges, derived from the calls. |
-| Edge labels (#224) | Each edge the run crossed is labelled with how many times, `×3` on `charge-card`, derived from the calls. |
-| End marks (#225) | `charge-card` failed then timed out, the first `book-courier` booking is cancelled, `send-receipt` times out, and the courier's late result and the client's `change-address` signal land on an ended `shipping`. "Whole window" shows every mark at once. |
-| Host controls in the bar (#226) | "Next call" seeks to the next call after the playhead; 1×, 4× and 16× pick the speed. Hovering a comet or a mark shows its call beside the caption, through `onCallHover`. |
+| Feature | Where | When to look |
+|---|---|---|
+| Comets cross in a fixed time | every comet, at 1×, 4× or 16× | any time |
+| The host's clock | `T+…s` in the bar; 1× is 4 clock seconds per real second | any time |
+| A call waits, then the callee is busy | `reserve-stock` | T+2 to T+9 |
+| A call that never starts | `send-receipt`, waiting at its rim until it times out | T+470 to T+530 |
+| Call and result in two lanes | `charge-card`: attempt 1's result and attempt 2's call cross | T+26 |
+| Comets per edge type | start, signal, activity, child and Nexus edges, each call brighter than its edge and each result darker | any time, in both themes |
+| A quiet stretch skipped | the durable timer; the bar says "Skipping a quiet stretch" | play from T+58 |
+| A node's span | `payment` T+44 to T+56, `shipping` T+380 to T+430, `order` until T+560 | around those times |
+| Dimming | "Dim what this run didn't touch" dims `refund`, `restock` and their edges | any time |
+| Edge labels | how many calls each edge carried, `×3` on `charge-card` | any time |
+| End marks | failed and timed out on `charge-card`; cancelled on `book-courier`; timed out on `send-receipt`; the courier's late result and the client's signal never received by `shipping` | T+24, T+34, T+392, T+450, T+460, T+530, or "Whole window" for all |
+| Controls in the bar | "Next call" seeks to the next call; 1×, 4× and 16× pick the speed | any time |
+| Hover | a comet or mark fills the readout beside the caption, through `onCallHover` | any time |
 
 ## Run
 

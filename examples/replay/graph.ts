@@ -11,8 +11,8 @@ type Link = 'start' | 'signal' | 'activity' | 'child' | 'nexus'
 const hue = (light: string, dark: string) => ({ light, dark })
 const fill = (light: string, dark: string) => ({ light: { fill: light, border: light }, dark: { fill: dark, border: dark } })
 
-/** An edge type told apart by the edge's own `link`, stroked and sending comets in its own colours. */
-const linkType = (id: Link, label: string, sources: Kind, targets: Kind, stroke: Omit<EdgeStroke, 'alpha'>, reverse: ThemedHue): EdgeType => ({
+/** An edge type told apart by the edge's own `link`, stroked in its own colour, its calls brighter and its results darker. */
+const linkType = (id: Link, label: string, sources: Kind, targets: Kind, stroke: Omit<EdgeStroke, 'alpha'>, forward: ThemedHue, reverse: ThemedHue): EdgeType => ({
   id,
   label,
   sources,
@@ -20,12 +20,12 @@ const linkType = (id: Link, label: string, sources: Kind, targets: Kind, stroke:
   relation: 'dependency',
   match: { link: id },
   stroke: { ...stroke, alpha: 0.85 },
-  comets: { forward: { color: stroke.color, size: 4 }, reverse: { color: reverse, size: 4 } },
+  comets: { forward: { color: forward, size: 4 }, reverse: { color: reverse, size: 4 } },
   physics: { strength: 0.5, distance: 500 },
 })
 
 /** Each node pushes the others well apart, so the calls around `order` read one by one. */
-const SPREAD = { charge: -900 }
+const SPREAD = { charge: -1500 }
 
 export const taxonomy = createTaxonomy({
   styleAxis: 'kind',
@@ -40,11 +40,11 @@ export const taxonomy = createTaxonomy({
     ],
   }],
   edgeTypes: [
-    linkType('start', 'Start', 'client', 'workflow', { color: hue('#15803D', '#4ADE80'), dash: [], width: 2.2 }, hue('#166534', '#BBF7D0')),
-    linkType('signal', 'Signal', 'client', 'workflow', { color: hue('#B45309', '#FBBF24'), dash: [2, 4], width: 2 }, hue('#78350F', '#FDE68A')),
-    linkType('activity', 'Activity', 'workflow', 'activity', { color: hue('#2563EB', '#60A5FA'), dash: [], width: 1.4 }, hue('#0891B2', '#67E8F9')),
-    linkType('child', 'Child', 'workflow', 'workflow', { color: hue('#7C3AED', '#C4B5FD'), dash: [8, 4], width: 2 }, hue('#C026D3', '#F0ABFC')),
-    linkType('nexus', 'Nexus', 'workflow', 'nexus', { color: hue('#C2410C', '#FB923C'), dash: [10, 3, 2, 3], width: 2 }, hue('#9F1239', '#FDA4AF')),
+    linkType('start', 'Start', 'client', 'workflow', { color: hue('#15803D', '#4ADE80'), dash: [], width: 2.2 }, hue('#22C55E', '#BBF7D0'), hue('#14532D', '#86EFAC')),
+    linkType('signal', 'Signal', 'client', 'workflow', { color: hue('#B45309', '#FBBF24'), dash: [2, 4], width: 2 }, hue('#F59E0B', '#FEF3C7'), hue('#78350F', '#FCD34D')),
+    linkType('activity', 'Activity', 'workflow', 'activity', { color: hue('#2563EB', '#60A5FA'), dash: [], width: 1.4 }, hue('#3B82F6', '#DBEAFE'), hue('#1E3A8A', '#93C5FD')),
+    linkType('child', 'Child', 'workflow', 'workflow', { color: hue('#7C3AED', '#C4B5FD'), dash: [8, 4], width: 2 }, hue('#A855F7', '#F3E8FF'), hue('#581C87', '#D8B4FE')),
+    linkType('nexus', 'Nexus', 'workflow', 'nexus', { color: hue('#C2410C', '#FB923C'), dash: [10, 3, 2, 3], width: 2 }, hue('#F97316', '#FFEDD5'), hue('#7C2D12', '#FDBA74')),
   ],
 })
 
@@ -53,7 +53,7 @@ const node = (id: string, kind: Kind, span?: NodeSpan): GraphNode => ({ id, name
 const nodes: GraphNode[] = [
   node('client', 'client'),
   node('order', 'workflow', { from: 0, until: 560 }),
-  node('payment', 'workflow'),
+  node('payment', 'workflow', { from: 44, until: 56 }),
   node('shipping', 'workflow', { from: 380, until: 430 }),
   node('reserve-stock', 'activity'),
   node('charge-card', 'activity'),
@@ -91,9 +91,8 @@ const calls: Call[] = [
   { id: 'charge-card', edgeId: 'order->charge-card', calledAt: 36, startedAt: 36, endedAt: 40, attempt: 3 },
   // The payment child workflow settles it.
   { id: 'payment', edgeId: 'order->payment', calledAt: 44, startedAt: 44, endedAt: 56 },
-  // A durable timer: five quiet minutes, skipped.
-  // Shipping starts late; its first booking is cancelled, and the second
-  // returns after shipping has ended.
+  // After a durable timer's five quiet minutes, shipping starts; its first
+  // booking is cancelled, and the second returns after shipping has ended.
   { id: 'shipping', edgeId: 'order->shipping', calledAt: 380, startedAt: 380, endedAt: 430 },
   { id: 'book-courier-1', edgeId: 'shipping->book-courier', calledAt: 384, startedAt: 384, endedAt: 392, outcome: 'cancelled' },
   { id: 'book-courier-2', edgeId: 'shipping->book-courier', calledAt: 396, startedAt: 400, endedAt: 450 },
@@ -103,19 +102,26 @@ const calls: Call[] = [
   { id: 'send-receipt', edgeId: 'order->send-receipt', calledAt: 470, endedAt: 530, outcome: 'timedOut' },
 ]
 
-/** How many times the run crossed each edge. */
-const crossings = new Map<string, number>()
-for (const c of calls) crossings.set(c.edgeId, (crossings.get(c.edgeId) ?? 0) + 1)
+/** How many calls each edge carried. */
+const callCounts = new Map<string, number>()
+for (const c of calls) callCounts.set(c.edgeId, (callCounts.get(c.edgeId) ?? 0) + 1)
 
 const edges: GraphEdge[] = links.map(([sourceId, targetId, link]) => {
   const id = `${sourceId}->${targetId}`
-  const n = crossings.get(id)
+  const n = callCounts.get(id)
   return { id, sourceId, targetId, values: { link }, label: n ? `×${n}` : undefined }
 })
 
-export const graph: Graph = { nodes, edges, window: { since: 0, until: 600, buckets: 60 }, calls }
+// Each kind starts in its own row, along it from a fixed seed, so the layout
+// settles the same on every load.
+const ROW: Record<Kind, number> = { client: -250, workflow: -50, activity: 200, nexus: 200 }
+let seed = 7
+const rand = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31
+export const startPositions = new Map(nodes.map(n => [n.id, { x: (rand() - 0.5) * 600, y: ROW[n.values.kind as Kind] }]))
 
-/** What the run never touched: edges no call crossed, and nodes only those edges reach. */
-export const untouchedEdges = new Set(edges.filter(e => !crossings.has(e.id)).map(e => e.id))
-const touched = new Set(edges.filter(e => crossings.has(e.id)).flatMap(e => [e.sourceId, e.targetId]))
+export const graph: Graph ={ nodes, edges, window: { since: 0, until: 600, buckets: 60 }, calls }
+
+/** What the run never touched: edges that carried no call, and nodes only those edges reach. */
+export const untouchedEdges = new Set(edges.filter(e => !callCounts.has(e.id)).map(e => e.id))
+const touched = new Set(edges.filter(e => callCounts.has(e.id)).flatMap(e => [e.sourceId, e.targetId]))
 export const untouchedNodes = new Set(nodes.filter(n => !touched.has(n.id)).map(n => n.id))

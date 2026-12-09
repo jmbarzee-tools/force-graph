@@ -1,8 +1,8 @@
 import React from 'react'
 import { createRoot } from 'react-dom/client'
-import { DEFAULT_STRINGS, GraphView, nodesById, useScheme } from '@jmbarzee/force-graph'
-import type { Call, CallOutcome, ThemeChoice } from '@jmbarzee/force-graph'
-import { graph, taxonomy, untouchedEdges, untouchedNodes } from './graph'
+import { DEFAULT_STRINGS, GraphView, useScheme } from '@jmbarzee/force-graph'
+import type { Call, CallOutcome, GraphViewHandle, ThemeChoice } from '@jmbarzee/force-graph'
+import { graph, startPositions, taxonomy, untouchedEdges, untouchedNodes } from './graph'
 import './app.css'
 
 /** Clock seconds per real second at 1×: the busy stretches stay watchable. */
@@ -17,21 +17,11 @@ const OUTCOME: Record<CallOutcome, string> = {
   timedOut: DEFAULT_STRINGS.callTimedOut,
   cancelled: DEFAULT_STRINGS.callCancelled,
 }
-const nodeById = nodesById(graph.nodes)
-const edgeById = new Map(graph.edges.map(e => [e.id, e]))
-const existsAt = (id: string, at: number) => {
-  const span = nodeById.get(id)!.span
-  return !span || (at >= span.from && (span.until === undefined || at <= span.until))
-}
-/** The call reached a callee absent as it was called, or its result a caller present as it called and absent as it returned. */
-const landedOnNothing = (call: Call) => {
-  const edge = edgeById.get(call.edgeId)!
-  return !existsAt(edge.targetId, call.calledAt) || (call.endedAt !== undefined && existsAt(edge.sourceId, call.calledAt) && !existsAt(edge.sourceId, call.endedAt))
-}
+/** The call as its record has it; a mark's tooltip names an outcome the library inferred. */
 const describe = (call: Call) => [
   call.id,
   call.attempt && `attempt ${call.attempt}`,
-  landedOnNothing(call) ? OUTCOME.unreceived : call.outcome ? OUTCOME[call.outcome] : call.endedAt === undefined ? 'One way' : 'Returned',
+  call.outcome ? `ends: ${OUTCOME[call.outcome]}` : call.endedAt === undefined ? 'one way' : 'returns',
 ].filter(Boolean).join(' · ')
 
 function App() {
@@ -42,6 +32,9 @@ function App() {
   const [hovered, setHovered] = React.useState<Call | null>(null)
   const { scopeProps } = useScheme(taxonomy, { choice: theme })
   const next = CALL_TIMES.find(t => playhead === null || t > playhead)
+  // The view opens at rest on the seeded positions; settle from them.
+  const view = React.useRef<GraphViewHandle>(null)
+  React.useEffect(() => view.current?.setPositions(startPositions), [])
   return (
     <>
       <header className="replay-header" {...scopeProps}>
@@ -52,7 +45,9 @@ function App() {
         <output className="replay-readout">{hovered ? describe(hovered) : 'Hover a comet to read its call'}</output>
       </header>
       <GraphView
+        ref={view}
         graph={graph}
+        defaultPositions={startPositions}
         taxonomy={taxonomy}
         theme={theme}
         onThemeChange={setTheme}
