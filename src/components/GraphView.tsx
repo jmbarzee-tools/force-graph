@@ -3,6 +3,8 @@
 
 import React from 'react'
 import './GraphView.css'
+import { bucketsPassed, departures, inFlight } from '../graph/comets'
+import type { Comet } from '../graph/comets'
 import { intensityAt, nodesById, isContainment, peakOf, seriesOf, unitWeight, windowOf, withContainmentEdges } from '../graph/model'
 import type { Graph, GraphEdge, GraphNode } from '../graph/model'
 import type { FilterState, AxisLocks } from '../filter/types'
@@ -58,7 +60,7 @@ import { useViewport } from './graph-view/useViewport'
 import { useHighlight } from './graph-view/useHighlight'
 import { useSimulation } from './graph-view/useSimulation'
 import { useVisibleGraph } from './graph-view/useVisibleGraph'
-import { neighborhoodOf } from './graph-view/visibleGraph'
+import { neighborhoodOf, visibleEdgesIn } from './graph-view/visibleGraph'
 import { useSimulationLoop } from './graph-view/useSimulationLoop'
 import { useControllable, useControlledWarning, useLatest, useStable } from './graph-view/useControllable'
 import { namesNode, sameFocusRequest } from './graph-view/focus'
@@ -650,13 +652,8 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   const visibleEdgesRef = useLatest(visibleEdges)
 
   // The visible edges the host marks or dims, each through its original.
-  const visibleEdgesIn = (set: ReadonlySet<string> | undefined) => {
-    const out = new Set<string>()
-    if (set) for (const edge of visibleEdges) if (set.has(origins.get(edge.id)!)) out.add(edge.id)
-    return out
-  }
-  const visibleMarked = React.useMemo(() => visibleEdgesIn(markedEdges), [markedEdges, visibleEdges, origins]) // eslint-disable-line react-hooks/exhaustive-deps
-  const visibleDimmed = React.useMemo(() => visibleEdgesIn(dimmedEdges), [dimmedEdges, visibleEdges, origins]) // eslint-disable-line react-hooks/exhaustive-deps
+  const visibleMarked = React.useMemo(() => visibleEdgesIn(markedEdges, visibleEdges, origins), [markedEdges, visibleEdges, origins])
+  const visibleDimmed = React.useMemo(() => visibleEdgesIn(dimmedEdges, visibleEdges, origins), [dimmedEdges, visibleEdges, origins])
 
   // Every visible edge's stroke, from the type the derivation resolved on the
   // edge's ORIGINAL endpoints, once, not per frame. An edge no type claims
@@ -682,6 +679,22 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     }
     return strokes
   }, [typeStrokes, playhead, timeWindow, peak])
+
+  // Each bucket start the playhead passes sends a comet down every directed
+  // dependency edge active in that bucket. A comet crosses in real time, so
+  // the playhead's earlier position is all this needs; the canvas reads the
+  // flight each frame. Reduced motion sends none: the stroke alone plays.
+  const comets = React.useRef<Comet[]>([])
+  const lastPlayhead = React.useRef<number | null>(null)
+  React.useEffect(() => {
+    const from = lastPlayhead.current
+    lastPlayhead.current = playhead
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    const crossing = visibleEdges.filter(e => !isContainment(e) && !undirected.has(e.id))
+    const now = performance.now()
+    const sent = bucketsPassed(from, playhead).flatMap(b => departures(crossing, timeWindow, peak, b, now))
+    if (sent.length > 0) comets.current = inFlight(comets.current, sent, now)
+  }, [playhead]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Parallel dependency edges — two or more between one pair of visible nodes,
   // kept apart — take lanes a few pixels either side of the line so
@@ -1198,6 +1211,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
             markedEdges={visibleMarked}
             dimmedNodes={dimmedNodes}
             dimmedEdges={visibleDimmed}
+            comets={comets}
           />
         </CanvasErrorBoundary>
         <GraphHoverTooltip

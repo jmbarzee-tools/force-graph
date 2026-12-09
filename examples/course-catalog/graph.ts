@@ -17,12 +17,30 @@ const programmeOf = (catalog: Catalog, codes: readonly string[]): Record<string,
   return programme ? { [PROGRAMME]: programme.id } : {}
 }
 
-/** A twelve-week term, a bucket a week. */
-const TERM: TimeWindow = { since: Date.UTC(2026, 0, 5), until: Date.UTC(2026, 2, 30), buckets: 12 }
-/** How often a requirement is looked up, by week of the term. */
-const PROFILE = [2, 5, 8, 6, 4, 3, 3, 4, 6, 9, 7, 3]
-/** The profile `level` weeks later, wrapping so that every level totals the same, scaled by `credits`. */
-const lookups = (level: number, credits: number) => PROFILE.map((_, i) => PROFILE[(i - level + PROFILE.length) % PROFILE.length]! * credits)
+/** A twelve-week term, a bucket a day. */
+const DAYS = 84
+const TERM: TimeWindow = { since: Date.UTC(2026, 0, 5), until: Date.UTC(2026, 2, 30), buckets: DAYS }
+/** A small, stable hash of a string, so each requirement keeps its own days on every load. */
+const hashOf = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)
+/**
+ * When students look a requirement up, by day of the term: once while they
+ * register in the first week, in three study bursts of a few days that come
+ * later in the term the higher the course's level, and once before its exam
+ * in the last fortnight. Every requirement's days are its own, and every
+ * requirement totals the same 20 lookups, scaled by its target's credits.
+ */
+const lookups = (id: string, level: number, credits: number) => {
+  const h = hashOf(id)
+  const days = new Array<number>(DAYS).fill(0)
+  const add = (day: number, n: number) => { days[Math.min(DAYS - 1, Math.max(0, day))]! += n * credits }
+  add(h % 5, 2)
+  for (let k = 0; k < 3; k++) {
+    const centre = 7 * (1 + level + 2 * k) + ((h >>> (4 * k)) % 7)
+    add(centre - 1, 1); add(centre, 3); add(centre + 1, 1)
+  }
+  add(DAYS - 14 + ((h >>> 12) % 12), 3)
+  return days
+}
 
 export function buildGraph(catalog: Catalog): Graph {
   const nodes: GraphNode[] = []
@@ -48,7 +66,7 @@ export function buildGraph(catalog: Catalog): Graph {
       targetId: to,
       values: { [LINK]: req.kind },
       weight: weighs / heaviest,
-      series: lookups(levelOf(req.code), weighs),
+      series: lookups(`${req.kind}:${from}->${to}`, levelOf(req.code), weighs),
     })
   }
 

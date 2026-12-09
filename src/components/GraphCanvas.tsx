@@ -25,6 +25,8 @@ import { listenWheelZoom } from './graph-view/wheelZoom'
 import { lassoed, type Point } from './graph-view/lasso'
 import type { EdgeStroke, Theme } from '../graph/scheme'
 import { NEUTRAL_STROKE } from '../graph/shapes'
+import { inFlight, progressOf } from '../graph/comets'
+import type { Comet } from '../graph/comets'
 import { glyphOf, withAlpha } from '../graph/scheme'
 import type { ForceSection } from './GraphControlPanel'
 import type { GravityHover } from './GravityControls'
@@ -121,6 +123,10 @@ const ARROWHEAD_SIZE = 8
 const EDGE_HIT_PX = 4
 const CULL_MARGIN = 100
 const FLASH_MS = 600
+/** A comet's tail: this share of its run, at most `COMET_TAIL_MAX` pixels, drawn in `COMET_STEPS` fading pieces. */
+const COMET_TAIL = 0.25
+const COMET_TAIL_MAX = 60
+const COMET_STEPS = 10
 
 const LABEL_ELIDE_SCALE = 0.25    // hide name labels below this scale (except hovered/selected)
 
@@ -212,14 +218,17 @@ interface GraphCanvasProps {
   activeGravityBucket: GravityHover | null
   activePullEdge: string | null
   nodeScale: NodeScaleParams
+  /** The comets in flight, which the view sends as the playhead moves; the canvas draws and lands them. */
+  comets: React.MutableRefObject<Comet[]>
   // The glow layer (drawn behind everything). Empty = no overlay.
   glows: Glow[]
   /** The ring colouring; null rings only the nodes marked `ring: 'dashed'`, in their fill. */
   ring: ResolvedColoring | null
   /** The visible edges drawn with a marking band, by id. */
   markedEdges: ReadonlySet<string>
-  /** The visible nodes and edges the host dims, by id, at the alpha the highlight and the search dim to. */
+  /** The nodes the host dims, by id, at the alpha the highlight and the search dim to. */
   dimmedNodes: ReadonlySet<string>
+  /** The visible edges the host dims, by id, likewise. */
   dimmedEdges: ReadonlySet<string>
 }
 
@@ -326,6 +335,7 @@ interface DrawData {
   activeDupDefKeys: ReadonlySet<string>
   // The tokens the frame draws in; undefined until the canvas mounts.
   palette: Palette | undefined
+  comets: React.MutableRefObject<Comet[]>
 }
 
 export function GraphCanvas({
@@ -335,7 +345,7 @@ export function GraphCanvas({
   highlightedNodes, highlightedEdges,
   hoveredNodeId, hoveredEdgeId, onHoverEdge, selectedNodeIds, focusedNodeId, flashNode, searchMatchIds,
   running, forceParams, resolved, overlay, theme, edgeStrokes, edgeOffsets, undirectedEdges, activeSection, activePushBucket,
-  activeGravityBucket, activePullEdge, nodeScale, glows, ring, markedEdges, dimmedNodes, dimmedEdges,
+  activeGravityBucket, activePullEdge, nodeScale, glows, ring, markedEdges, dimmedNodes, dimmedEdges, comets,
 }: GraphCanvasProps) {
   const canvasRef = React.useRef<HTMLCanvasElement>(null)
   const containerRef = React.useRef<HTMLDivElement>(null)
@@ -383,14 +393,14 @@ export function GraphCanvas({
     nodes, edges, nodeMap, viewport, glows, markedEdges, dimmedNodes, dimmedEdges, highlightedNodes, highlightedEdges,
     hoveredNodeId, hoveredEdgeId, selectedNodeIds, focusedNodeId, flashNode, searchMatchIds,
     forceParams, resolved, overlay, theme, edgeStrokes, edgeOffsets, undirectedEdges, activeSection, activePushBucket, activeGravityBucket, activePullEdge, nodeScale, running,
-    dupNodeIds, activeDupDefKeys, palette,
+    dupNodeIds, activeDupDefKeys, palette, comets,
   })
   drawData.current = {
     taxonomy, fill, ring,
     nodes, edges, nodeMap, viewport, glows, markedEdges, dimmedNodes, dimmedEdges, highlightedNodes, highlightedEdges,
     hoveredNodeId, hoveredEdgeId, selectedNodeIds, focusedNodeId, flashNode, searchMatchIds,
     forceParams, resolved, overlay, theme, edgeStrokes, edgeOffsets, undirectedEdges, activeSection, activePushBucket, activeGravityBucket, activePullEdge, nodeScale, running,
-    dupNodeIds, activeDupDefKeys, palette,
+    dupNodeIds, activeDupDefKeys, palette, comets,
   }
 
   // Resize observer
@@ -558,6 +568,10 @@ export function GraphCanvas({
       const dimAlpha = d.glows.length > 0 ? DIM_ALPHA_GLOW : DIM_ALPHA
       const dimmed = (id: string) =>
         d.dimmedNodes.has(id) || (hasHighlight && !d.highlightedNodes!.has(id)) || (d.searchMatchIds !== null && !d.searchMatchIds.has(id))
+      // An edge dims with the host, else with the highlight, else with a search either end misses.
+      const edgeDimmedOf = (edge: GraphEdge) => d.dimmedEdges.has(edge.id) || (hasHighlight
+        ? !(d.highlightedEdges?.has(edge.id) ?? false)
+        : d.searchMatchIds !== null && (!d.searchMatchIds.has(edge.sourceId) || !d.searchMatchIds.has(edge.targetId)))
 
       // World coordinates are anchored by hierarchical gravity, so the canvas
       // can project directly through the user's viewport — no per-frame
@@ -660,14 +674,9 @@ export function GraphCanvas({
         const edgeHighlighted = d.highlightedEdges?.has(edge.id) ?? false
         const stroke = d.edgeStrokes.get(edge) ?? NEUTRAL_STROKE
         const baseAlpha = stroke.alpha
-        // An edge is search-dimmed if a search is active and either
-        // endpoint isn't a match — keeps the visible chain readable
-        // without showing edges to dimmed nodes.
-        const edgeSearchDimmed = d.searchMatchIds !== null &&
-          (!d.searchMatchIds.has(edge.sourceId) || !d.searchMatchIds.has(edge.targetId))
         // Highlights override the per-stroke alpha so the active subgraph
         // pops; dim non-highlighted/non-matching edges down to DIM_ALPHA.
-        const edgeDimmed = d.dimmedEdges.has(edge.id) || (hasHighlight ? !edgeHighlighted : edgeSearchDimmed)
+        const edgeDimmed = edgeDimmedOf(edge)
         const hovered = edge.id === d.hoveredEdgeId
         const edgeAlpha = hovered ? 1 : edgeDimmed ? dimAlpha : hasHighlight && edgeHighlighted ? 1 : baseAlpha
 
@@ -717,6 +726,51 @@ export function GraphCanvas({
           ctx.fill()
         }
 
+        ctx.globalAlpha = 1
+      }
+
+      // Comets: each crosses its edge from the source's rim to the target's
+      // arrowhead, a bright head with a tail fading behind it, in the edge's
+      // colour, sized and lit by its intensity.
+      if (d.comets.current.length > 0) {
+        const now = performance.now()
+        const byId = new Map(d.edges.map(e => [e.id, e]))
+        const mul = nodeSizeMul(vp.scale, d.nodeScale)
+        for (const comet of d.comets.current) {
+          const edge = byId.get(comet.edgeId)
+          const src = edge && d.nodeMap.get(edge.sourceId)
+          const tgt = edge && d.nodeMap.get(edge.targetId)
+          if (!edge || !src || !tgt) continue
+          const [sx, sy, tx, ty] = segmentOf(edge, src, tgt, vp, d.edgeOffsets)
+          const len = Math.hypot(tx - sx, ty - sy)
+          const r0 = engineOf(d.taxonomy).nodeStyleOf(src).size.r * mul
+          const run = len - r0 - (engineOf(d.taxonomy).nodeStyleOf(tgt).size.r * mul + 2)
+          if (run <= 0) continue
+          const ux = (tx - sx) / len, uy = (ty - sy) / len
+          const head = r0 + run * progressOf(comet, now)
+          const tail = Math.min(head - r0, COMET_TAIL_MAX, run * COMET_TAIL)
+          const u = comet.intensity
+          const dim = edgeDimmedOf(edge) ? dimAlpha : 1
+          const color = (d.edgeStrokes.get(edge) ?? NEUTRAL_STROKE).color[d.theme]
+          ctx.strokeStyle = color
+          ctx.fillStyle = color
+          ctx.lineCap = 'round'
+          for (let i = 0; i < COMET_STEPS; i++) {
+            const a = head - (tail * i) / COMET_STEPS, b = head - (tail * (i + 1)) / COMET_STEPS
+            const fade = 1 - i / COMET_STEPS
+            ctx.globalAlpha = dim * (0.55 + 0.45 * u) * fade
+            ctx.lineWidth = (2.5 + 4 * u) * fade
+            ctx.beginPath()
+            ctx.moveTo(sx + ux * a, sy + uy * a)
+            ctx.lineTo(sx + ux * b, sy + uy * b)
+            ctx.stroke()
+          }
+          ctx.globalAlpha = dim * (0.7 + 0.3 * u)
+          ctx.beginPath()
+          ctx.arc(sx + ux * head, sy + uy * head, 3 + 3 * u, 0, Math.PI * 2)
+          ctx.fill()
+        }
+        ctx.lineCap = 'butt'
         ctx.globalAlpha = 1
       }
 
@@ -1143,10 +1197,15 @@ export function GraphCanvas({
     const loop = () => {
       if (!active) return
       const { running: isRunning, flashNode } = drawData.current
-      const flashing = flashNode !== null && performance.now() - flashNode.at < FLASH_MS
-      if (isRunning || flashing || dirtyRef.current) {
+      const now = performance.now()
+      const flashing = flashNode !== null && now - flashNode.at < FLASH_MS
+      // Comets land on their own clock; the frame after the last lands clears it.
+      const comets = drawData.current.comets
+      const flying = comets.current.length > 0
+      if (flying) comets.current = inFlight(comets.current, [], now)
+      if (isRunning || flashing || flying || dirtyRef.current) {
         // A flash's last frame is followed by one without it.
-        dirtyRef.current = flashing
+        dirtyRef.current = flashing || comets.current.length > 0
         drawFrame()
       }
       loopId = requestAnimationFrame(loop)

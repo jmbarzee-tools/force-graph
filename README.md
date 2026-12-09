@@ -235,12 +235,20 @@ one.
   `{ since, until, buckets }` in epoch milliseconds, and an edge a `series`,
   one count per bucket. At the view's `playhead`, a fractional bucket index,
   an edge with a series strokes its count there over the heaviest bucket in
-  the whole graph, widened by it as by a weight and faded with it; at `null`,
-  the whole window, every edge strokes its `weight`. The library derives
-  neither from the other: a `weight` that reads the whole window is the
-  edge's series total over the heaviest edge's total. The pane's scrubber
-  seeks, plays from the playhead to the window's end in 10 s, and resets to
-  the whole window.
+  the whole graph, widened by it as by a weight and faded with it, to a
+  fifth of its alpha at a count of 0; at `null`, the whole window, every
+  edge strokes its `weight`. The library derives neither from the other: a
+  `weight` that reads the whole window is the edge's series total over the
+  heaviest edge's total. Each bucket start the playhead passes moving
+  forward sends a comet down every directed dependency edge counting more
+  than 0 there, sized and lit by that count. A comet crosses its edge in
+  0.8 s of real time, whatever the edge's length or the playback's pace, so
+  comets that leave together arrive together, and one a pause catches
+  finishes its crossing. An edge carries at most three at once, and a seek
+  sends the last two buckets it passed. Under `prefers-reduced-motion` no
+  comet is sent and the stroke alone plays. The pane's scrubber seeks,
+  plays from the playhead to the window's end in 10 s, and resets to the
+  whole window.
 - **Identity.** Keep one `graph` object until something in it changes: a new
   object equal to the last rebuilds the layout for nothing, and the view says
   so once. The same for the taxonomy — build it once, outside render; the
@@ -448,7 +456,7 @@ the console. Everything else is optional.
   `dimmedEdges` (node and edge ids drawn at the alpha the highlight and
   the search dim to, a graduated edge when the edge it stands for is; a
   dimmed node keeps its place, its edges, and its hover, selection and
-  search), a `nodeAction`
+  search, and its edges dim only when `dimmedEdges` names them), a `nodeAction`
   for the hover box (`{ label, onSelect }`, or a function of the node
   answering one or null), `chrome` to turn parts of
   the pane off — `controls` (the control panel), `coloring` (the colour

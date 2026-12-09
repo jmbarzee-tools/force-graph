@@ -144,7 +144,7 @@ describe('GraphCanvas', () => {
       edges: [], viewport: { x: 200, y: 200, scale: 1 }, nodeScale: DEFAULT_NODE_SCALE, theme: 'light',
       selectedNodeIds: new Set(), focusedNodeId: null, highlightedNodes: null, highlightedEdges: null, hoveredNodeId: null,
       hoveredEdgeId: null, flashNode: null, searchMatchIds: null, running: false, edgeStrokes: new Map(), edgeOffsets: new Map(),
-      undirectedEdges: new Set(), activeSection: null, glows: [], markedEdges: new Set(), dimmedNodes: new Set(), dimmedEdges: new Set(), ...props,
+      undirectedEdges: new Set(), activeSection: null, glows: [], markedEdges: new Set(), dimmedNodes: new Set(), dimmedEdges: new Set(), comets: { current: [] }, ...props,
     } as unknown as React.ComponentProps<typeof GraphCanvas>
     const el = document.body.appendChild(document.createElement('div'))
     const root = createRoot(el)
@@ -192,6 +192,22 @@ describe('GraphCanvas', () => {
     expect(alphas({ dimmedNodes: new Set(['a']), searchMatchIds: new Set(['a', 'b']) })).toEqual([0.2, 1, 1])
     // And the highlight and the search still dim what the host does not.
     expect(alphas({ highlightedNodes: new Set(['a']), highlightedEdges: new Set() })).toEqual([1, 0.2, 0.2])
+  })
+
+  it('draws a hovered dimmed edge at 1, and its marked band and comet at the dim alpha', () => {
+    vi.spyOn(performance, 'now').mockReturnValue(1000)
+    const nodes = [simNode('a', 0), simNode('b', 100)]
+    const edges = [{ id: 'e', sourceId: 'a', targetId: 'b' }]
+    const strokes = new Map([[edges[0], { ...NEUTRAL_STROKE, alpha: 0.7 }]])
+    const paths = (props: Partial<React.ComponentProps<typeof GraphCanvas>>) =>
+      paintFrame({ nodes, edges, edgeStrokes: strokes, dimmedEdges: new Set(['e']), ...props }).paints.filter(p => p.radius === undefined).map(p => p.alpha)
+    expect(new Set(paths({ hoveredEdgeId: 'e' }))).toEqual(new Set([1]))
+    const unmarked = paths({}), marked = paths({ markedEdges: new Set(['e']) })
+    expect(marked.length).toBe(unmarked.length + 1)
+    expect(new Set(marked)).toEqual(new Set([0.2]))
+    const comets = paths({ comets: { current: [{ edgeId: 'e', at: 1000, intensity: 1 }] } })
+    expect(comets.length).toBeGreaterThan(1)
+    expect(Math.max(...comets)).toBe(0.2)
   })
 
   it('starts a flash outside the node\'s rings', () => {
