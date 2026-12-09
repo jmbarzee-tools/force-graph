@@ -5,7 +5,8 @@ import React from 'react'
 import './GraphView.css'
 import { bucketsPassed, COMET_MS, departures, inFlight } from '../graph/comets'
 import type { Comet } from '../graph/comets'
-import { busyAt, callKey, crossings, playableCalls, waitingAt } from '../graph/calls'
+import { edgeOffsetsOf } from './graph-view/edgeOffsets'
+import { busyAt, callKey, crossings, playableCalls, twoWayEdges, waitingAt } from '../graph/calls'
 import { bucketAt, intensityAt, nodesById, isContainment, peakOf, presentAt, seriesOf, spanOf, unitWeight, windowOf, withContainmentEdges } from '../graph/model'
 import { quietUntil } from '../graph/quiet'
 import type { Call, Graph, GraphEdge, GraphNode } from '../graph/model'
@@ -722,6 +723,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     const drawn = new Set(visibleEdges.filter(e => origins.get(e.id) === e.id).map(e => e.id))
     return calls.filter(c => drawn.has(c.edgeId))
   }, [calls, visibleEdges, origins])
+  const twoWay = React.useMemo(() => twoWayEdges(shownCalls), [shownCalls])
   const waitingCalls = React.useMemo(() => (playhead === null ? NO_CALLS : waitingAt(shownCalls, playhead)), [shownCalls, playhead])
   const busyNodes = React.useMemo(() => new Set(playhead === null ? [] : busyAt(shownCalls, playhead).map(c => edgeIndex.get(c.edgeId)!.targetId)), [shownCalls, playhead, edgeIndex])
 
@@ -755,21 +757,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   // Parallel dependency edges — two or more between one pair of visible nodes,
   // kept apart — take lanes a few pixels either side of the line so
   // both read. One pass per visible set.
-  const edgeOffsets = React.useMemo(() => {
-    const byPair = new Map<string, string[]>()
-    for (const e of visibleEdges) {
-      if (isContainment(e)) continue
-      const key = e.sourceId < e.targetId ? `${e.sourceId}|${e.targetId}` : `${e.targetId}|${e.sourceId}`
-      const list = byPair.get(key)
-      if (list) list.push(e.id); else byPair.set(key, [e.id])
-    }
-    const out = new Map<string, number>()
-    for (const ids of byPair.values()) {
-      if (ids.length < 2) continue
-      ids.forEach((id, i) => out.set(id, (i - (ids.length - 1) / 2) * 7))
-    }
-    return out
-  }, [visibleEdges])
+  const edgeOffsets = React.useMemo(() => edgeOffsetsOf(visibleEdges, twoWay), [visibleEdges, twoWay])
 
   // Labels read the graph the host holds now, not the simulation's edges.
   const edgeLabels = React.useMemo(() => edgeLabelsOf(visibleEdges, graph.edges), [visibleEdges, graph])
@@ -1291,6 +1279,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
             dimmedEdges={visibleDimmed}
             comets={comets}
             waitingCalls={waitingCalls}
+            twoWayEdges={twoWay}
             busyNodes={busyNodes}
             onHoverCall={handleHoverCall}
             onClickCall={handleClickCall}

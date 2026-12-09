@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { busyAt, callTimesValid, crossings, playableCalls, waitingAt } from './calls'
+import { busyAt, callTimesValid, crossings, playableCalls, twoWayEdges, waitingAt } from './calls'
 import type { Call } from './model'
 
 // Called at 1, waits to 2, busy to 4.
@@ -80,5 +80,12 @@ describe('waitingAt and busyAt', () => {
     expect(attempts(waitingAt(tries, 3.5))).toEqual([2])
     expect(attempts(busyAt(tries, 4.5))).toEqual([2])
     expect(crossings(tries, 0, 9).map(c => [c.call.attempt, c.direction])).toEqual([[2, 'forward'], [2, 'reverse']])
+  })
+})
+
+describe('twoWayEdges', () => {
+  it('names the edges any of whose calls has an endedAt', () => {
+    const calls: Call[] = [{ id: 'a', edgeId: 'one', calledAt: 1 }, { id: 'b', edgeId: 'two', calledAt: 1, endedAt: 2 }, { id: 'c', edgeId: 'one', calledAt: 2 }]
+    expect([...twoWayEdges(calls)]).toEqual(['two'])
   })
 })
