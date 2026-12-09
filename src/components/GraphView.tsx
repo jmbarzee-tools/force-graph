@@ -308,7 +308,7 @@ export interface GraphViewProps {
   playheadLabel?: (at: number) => string
   /** How fast play advances, in clock units per real second: finite and positive. Absent, the window's span over 10 s. */
   playbackSpeed?: number
-  /** The host's own controls, drawn in the playback bar beside the scrubber. The bar shows for a valid `window` or for these; with `chrome.scrubber` off, these alone. */
+  /** The host's own controls, drawn in the playback bar beside the scrubber. */
   playbackControls?: React.ReactNode
 
   /**
@@ -682,6 +682,9 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   // At a playhead, an edge with a series strokes its count there over the
   // peak of the whole graph, not of what the filter shows; else its weight.
   const timeWindow = windowOf(graph)
+  // The playback bar: the scrubber over a valid window, and the host's controls.
+  const scrubbing = show.scrubber ? timeWindow : undefined
+  const hasControls = React.Children.count(playbackControls) > 0
   const peak = React.useMemo(() => peakOf(graph.edges, timeWindow), [graph, timeWindow])
   const playhead = timeWindow && rawPlayhead !== null ? Math.min(timeWindow.until, Math.max(timeWindow.since, rawPlayhead)) : null
   const bucket = timeWindow && playhead !== null ? bucketAt(timeWindow, playhead) : null
@@ -1347,9 +1350,9 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
         </>}
       </div>}
 
-      {((show.scrubber && timeWindow) || playbackControls) && <div className="gv-playbar">
-        {show.scrubber && timeWindow && <Scrubber window={timeWindow} playhead={playhead} onPlayheadChange={setPlayhead} label={playheadLabel} speed={speed} />}
-        {playbackControls && <div className="gv-playbar-controls">{playbackControls}</div>}
+      {(scrubbing || hasControls) && <div className={`gv-playbar${scrubbing ? '' : ' controls-only'}`}>
+        {scrubbing && <Scrubber window={scrubbing}playhead={playhead} onPlayheadChange={setPlayhead} label={playheadLabel} speed={speed} />}
+        {hasControls && <div className="gv-playbar-controls">{playbackControls}</div>}
       </div>}
 
       {/* Control panel */}

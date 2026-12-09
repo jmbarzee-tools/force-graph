@@ -258,8 +258,8 @@ one.
   per real second (default: the window's span over 10 s), and resets to the
   whole window. It shows the playhead, or the whole window's bounds, through
   `playheadLabel(at)`; absent, the number. A host's own controls go in the
-  same bar, beside the scrubber, as `playbackControls`; the bar shows for a
-  valid `window` or for them, and `chrome.scrubber: false` keeps them alone.
+  same bar, beside the scrubber, as `playbackControls`
+  ([SPEC § The pane's chrome](SPEC.md#the-panes-chrome) says when the bar shows).
 - **Identity.** Keep one `graph` object until something in it changes: a new
   object equal to the last rebuilds the layout for nothing, and the view says
   so once. The same for the taxonomy — build it once, outside render; the

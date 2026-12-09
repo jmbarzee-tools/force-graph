@@ -1,45 +1,11 @@
-/* The playback bar: its own slot above the transport cluster, holding the
-   scrubber and the host's controls. */
+/* The scrubber: the playback bar's left part. */
 @layer gv {
-.gv-playbar {
-  position: absolute;
-  bottom: 48px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 10;
-  width: min(520px, calc(100% - 24px));
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 8px;
-  border: 1px solid var(--gv-color-border);
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--gv-color-surface) 85%, transparent);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  pointer-events: auto;
-}
-
 .gv-scrubber {
   flex: 1;
-  min-width: 0;
+  min-width: 160px;
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-/* The host's controls take the bar's spacing and type. */
-.gv-playbar-controls {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  color: var(--gv-color-text-muted);
-}
-
-.gv-playbar-controls :is(button, input, select) {
-  font: inherit;
 }
 
 .gv-scrubber-btn {

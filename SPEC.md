@@ -149,8 +149,9 @@ At the bottom, out of the bar's way:
 Above the bottom centre sits the playback bar: the scrubber, then the host's
 `playbackControls` in the bar's own type and spacing. The bar shows for a
 valid `window` or for `playbackControls`; `chrome.scrubber: false` drops the
-scrubber (play, seek, reset and time) and keeps the bar while the host has
-content in it. With neither, no bar shows.
+scrubber and keeps the bar, hugging the controls, while the host has content
+in it. With neither, no bar shows. A host's buttons in the bar take its button
+look, which the host's own styles override.
 
 `chrome` turns each part off. Every word the pane and its bar render is one
 of `strings`, over the English `DEFAULT_STRINGS`; the control panel's

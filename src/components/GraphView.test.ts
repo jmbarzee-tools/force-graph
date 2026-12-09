@@ -356,10 +356,6 @@ describe('the playback bar', () => {
     ]) {
       expect(bar(view.el)!.querySelector('.step')).not.toBeNull()
       expect(view.el.querySelector('.gv-scrubber')).toBeNull()
-      expect(view.el.querySelector('[aria-label="Play the timeline"]')).toBeNull()
-      expect(view.el.querySelector('[aria-label="Playhead"]')).toBeNull()
-      expect(view.el.querySelector('[aria-label="Whole window"]')).toBeNull()
-      expect(view.el.querySelector('.gv-scrubber-time')).toBeNull()
     }
   })
 
