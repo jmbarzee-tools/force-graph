@@ -308,6 +308,8 @@ export interface GraphViewProps {
   playheadLabel?: (at: number) => string
   /** How fast play advances, in clock units per real second: finite and positive. Absent, the window's span over 10 s. */
   playbackSpeed?: number
+  /** The host's own controls, drawn in the playback bar beside the scrubber. The bar shows for a valid `window` or for these; with `chrome.scrubber` off, these alone. */
+  playbackControls?: React.ReactNode
 
   /**
    * The selection the user made — a click, a lasso, Enter, Escape, a search
@@ -395,7 +397,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   search: searchProp, onSearchChange, defaultSearch,
   theme: themeProp, onThemeChange, defaultTheme, systemTheme, tokens,
   tuning: tuningProp, onTuningChange, defaultTuning, presets = TUNING_PRESETS,
-  playhead: playheadProp, onPlayheadChange, defaultPlayhead, playheadLabel, playbackSpeed,
+  playhead: playheadProp, onPlayheadChange, defaultPlayhead, playheadLabel, playbackSpeed, playbackControls,
   onSelectionChange, onNodeActivate, onHover, onEdgeHover, onThemeResolved, onDiagnostics, onSettled,
 }: GraphViewProps, ref) {
   // The taxonomy: the prop, or the context. Neither is a wiring bug a
@@ -1345,7 +1347,10 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
         </>}
       </div>}
 
-      {show.scrubber && timeWindow && <Scrubber window={timeWindow} playhead={playhead} onPlayheadChange={setPlayhead} label={playheadLabel} speed={speed} />}
+      {((show.scrubber && timeWindow) || playbackControls) && <div className="gv-playbar">
+        {show.scrubber && timeWindow && <Scrubber window={timeWindow} playhead={playhead} onPlayheadChange={setPlayhead} label={playheadLabel} speed={speed} />}
+        {playbackControls && <div className="gv-playbar-controls">{playbackControls}</div>}
+      </div>}
 
       {/* Control panel */}
       {show.controls && <GraphControlPanel
