@@ -245,6 +245,8 @@ interface GraphCanvasProps {
   busyNodes: ReadonlySet<string>
   /** The marks of the calls that ended badly, showing at the playhead. */
   endMarks: readonly EndMark[]
+  /** Every mark of the graph, shown or not, which a fan's places come from. */
+  allEndMarks: readonly EndMark[]
   /** The hidden edges a shown call still plays on, to the end it lands on nothing at. */
   absentEdges: readonly GraphEdge[]
   /** The ends those edges reach, absent at the playhead, at their simulated places. */
@@ -355,29 +357,41 @@ export interface MarkHit extends CallHit {
   readonly outcome: CallOutcome
 }
 
+/** A resting place, and the direction of the track it rests on. */
+type Rest = Point & { ux: number; uy: number }
+
 /** Where a call rests `r` short of the rim `direction` reaches, once no comet of it crosses that way; null where it has no track. */
-function restingAt(call: Call, direction: Direction, r: number, d: DrawData): Point | null {
+function restingAt(call: Call, direction: Direction, r: number, d: DrawData): Rest | null {
   const key = callKey(call)
   const edge = d.edgeById.get(call.edgeId)
   const track = edge && !d.comets.current.some(c => c.direction === direction && c.call && callKey(c.call) === key) && cometTrack(edge, direction, d)
   if (!track) return null
   const at = Math.max(0, track.length - r)
-  return { x: track.x + track.ux * at, y: track.y + track.uy * at }
+  return { x: track.x + track.ux * at, y: track.y + track.uy * at, ux: track.ux, uy: track.uy }
 }
 
 /** Where each waiting call's comet sits: against its callee's rim, once the comet carrying it there has landed. */
 function waitingMarks(d: DrawData): CallHit[] {
   return d.waitingCalls.flatMap(call => {
     const at = restingAt(call, 'forward', WAIT_R, d)
-    return at ? [{ call, ...at }] : []
+    return at ? [{ call, x: at.x, y: at.y }] : []
   })
 }
 
-/** Where each end mark sits: against its end's rim, once the comet carrying its call there has landed. */
+/** Where each end mark sits, once the comet carrying its call there has landed: SPEC › Playback › Outcomes gives the order and the fan. */
 function endMarkHits(d: DrawData): MarkHit[] {
-  return d.endMarks.flatMap(({ call, outcome, end }) => {
-    const at = restingAt(call, end === 'callee' ? 'forward' : 'reverse', MARK_R, d)
-    return at ? [{ call, outcome, ...at }] : []
+  const fans = new Map<string, EndMark[]>()
+  for (const mark of d.allEndMarks) {
+    const key = `${mark.call.edgeId}\0${mark.end}`
+    fans.set(key, [...(fans.get(key) ?? []), mark])
+  }
+  for (const fan of fans.values()) fan.sort((a, b) => a.from - b.from || (a.call.attempt ?? 0) - (b.call.attempt ?? 0))
+  return d.endMarks.flatMap(mark => {
+    const at: Rest | null = restingAt(mark.call, mark.end === 'callee' ? 'forward' : 'reverse', MARK_R, d)
+    const fan = fans.get(`${mark.call.edgeId}\0${mark.end}`)
+    if (!at || !fan) return []
+    const side = (fan.indexOf(mark) - (fan.length - 1) / 2) * 2 * MARK_R
+    return [{ call: mark.call, outcome: mark.outcome, x: at.x - at.uy * side, y: at.y + at.ux * side }]
   })
 }
 
@@ -486,6 +500,7 @@ interface DrawData {
   twoWayEdges: ReadonlySet<string>
   busyNodes: ReadonlySet<string>
   endMarks: readonly EndMark[]
+  allEndMarks: readonly EndMark[]
 }
 
 export function GraphCanvas({
@@ -496,7 +511,7 @@ export function GraphCanvas({
   hoveredNodeId, hoveredEdgeId, onHoverEdge, selectedNodeIds, focusedNodeId, flashNode, searchMatchIds,
   running, forceParams, resolved, overlay, theme, edgeStrokes, edgeComets, edgeOffsets, edgeLabels, undirectedEdges, activeSection, activePushBucket,
   activeGravityBucket, activePullEdge, nodeScale, glows, ring, markedEdges, dimmedNodes, dimmedEdges, comets,
-  waitingCalls, twoWayEdges, busyNodes, endMarks, absentEdges, absentNodes, onHoverCall, onClickCall,
+  waitingCalls, twoWayEdges, busyNodes, endMarks, allEndMarks, absentEdges, absentNodes, onHoverCall, onClickCall,
 }: GraphCanvasProps) {
   const canvasRef = React.useRef<HTMLCanvasElement>(null)
   const containerRef = React.useRef<HTMLDivElement>(null)
@@ -550,14 +565,14 @@ export function GraphCanvas({
     nodes, edges, edgeById, nodeMap, trackNodes, viewport, glows, markedEdges, dimmedNodes, dimmedEdges, highlightedNodes, highlightedEdges,
     hoveredNodeId, hoveredEdgeId, selectedNodeIds, focusedNodeId, flashNode, searchMatchIds,
     forceParams, resolved, overlay, theme, edgeStrokes, edgeComets, edgeOffsets, edgeLabels, undirectedEdges, activeSection, activePushBucket, activeGravityBucket, activePullEdge, nodeScale, running,
-    dupNodeIds, activeDupDefKeys, palette, comets, waitingCalls, twoWayEdges, busyNodes, endMarks,
+    dupNodeIds, activeDupDefKeys, palette, comets, waitingCalls, twoWayEdges, busyNodes, endMarks, allEndMarks,
   })
   drawData.current = {
     taxonomy, fill, ring,
     nodes, edges, edgeById, nodeMap, trackNodes, viewport, glows, markedEdges, dimmedNodes, dimmedEdges, highlightedNodes, highlightedEdges,
     hoveredNodeId, hoveredEdgeId, selectedNodeIds, focusedNodeId, flashNode, searchMatchIds,
     forceParams, resolved, overlay, theme, edgeStrokes, edgeComets, edgeOffsets, edgeLabels, undirectedEdges, activeSection, activePushBucket, activeGravityBucket, activePullEdge, nodeScale, running,
-    dupNodeIds, activeDupDefKeys, palette, comets, waitingCalls, twoWayEdges, busyNodes, endMarks,
+    dupNodeIds, activeDupDefKeys, palette, comets, waitingCalls, twoWayEdges, busyNodes, endMarks, allEndMarks,
   }
 
   // Resize observer

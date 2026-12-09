@@ -602,7 +602,7 @@ describe('the scrubber', () => {
   describe('over a quiet stretch', () => {
     // Ten buckets of one unit, and `a` counting only in bucket 8: quiet from 0 to 8.
     const gap: Graph = { ...played, window: { since: 0, until: 10, buckets: 10 }, edges: [{ id: 'a', sourceId: 'n0', targetId: 'n1', series: [0, 0, 0, 0, 0, 0, 0, 0, 3, 0] }] }
-    const note = (el: HTMLElement) => el.querySelector('.gv-scrubber-skip')!.textContent
+    const note = (el: HTMLElement) => el.querySelector('.gv-scrubber-skip-live')!.textContent
     const open = async (defaultPlayhead: number, graph = gap) => {
       const onPlayheadChange = vi.fn()
       const view = await mount({ defaultPlayhead, onPlayheadChange, playbackSpeed: 1 }, graph)
@@ -619,12 +619,22 @@ describe('the scrubber', () => {
 
     it('passes in half a second, back at the speed a quarter-second before the next event, saying so meanwhile', async () => {
       const view = await open(0)
-      expect(view.el.querySelector('.gv-scrubber-skip')!.getAttribute('role')).toBe('status')
+      expect(view.el.querySelector('.gv-scrubber-skip-live')!.getAttribute('role')).toBe('status')
       expect(note(view.el)).toBe('')
+      const seek = view.el.querySelector('.gv-scrubber-seek')!
+      const skip = view.el.querySelector('.gv-scrubber-skip')!
+      const size = skip.querySelector('.gv-scrubber-skip-size')!
+      const shape = () => [...seek.parentElement!.querySelectorAll('*')].filter(e => !e.closest('.gv-scrubber-skip-live')).map(e => `${e.tagName}.${[...e.classList].join('.')}`).join()
+      const idle = shape()
       await view.play()
       await frame(1000)
       expect(note(view.el)).toBe('Skipping a quiet stretch')
-      expect(view.el.querySelector('.gv-scrubber-skip svg')).not.toBeNull()
+      // The notice is the same element, hidden and shown, so the track never changes.
+      expect(view.el.querySelector('.gv-scrubber-skip')).toBe(skip)
+      expect(shape()).toBe(idle)
+      expect(size.textContent).toBe('Skipping a quiet stretch')
+      expect(size.getAttribute('aria-hidden')).toBe('true')
+      expect(view.el.querySelector('.gv-scrubber-skip-live svg')).not.toBeNull()
       await frame(1250)
       expect(view.at()).toBeCloseTo(3.875)
       await frame(1500)
@@ -702,6 +712,24 @@ describe('the scrubber', () => {
       now.mockReturnValue(1800)
       await frame(1600)
       expect(note(view.el)).toBe('Skipping a quiet stretch')
+    })
+
+    it('skips after a call that lands on nothing, which never waits', async () => {
+      // n1 is gone at 1, so a signal to it at 2 with no start or end lands on nothing.
+      const gone: Graph = { ...gap, nodes: gap.nodes.map(n => (n.id === 'n1' ? { ...n, span: { from: 0, until: 1 } } : n)), calls: [{ id: 'c', edgeId: 'a', calledAt: 2 }] }
+      const view = await open(3, gone)
+      await view.play()
+      await frame(1000)
+      expect(note(view.el)).toBe('Skipping a quiet stretch')
+    })
+
+    it('lands before the departure of a call that lands on nothing', async () => {
+      const gone: Graph = { ...gap, nodes: gap.nodes.map(n => (n.id === 'n1' ? { ...n, span: { from: 0, until: 1 } } : n)), calls: [{ id: 'c', edgeId: 'a', calledAt: 6 }] }
+      const view = await open(2, gone)
+      await view.play()
+      await frame(1000)
+      await frame(1500)
+      expect(view.at()).toBeCloseTo(5.75)
     })
 
     it('stops on a seek, and a seek never skips', async () => {
