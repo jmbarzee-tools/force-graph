@@ -732,14 +732,15 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   const visibleDimmed = React.useMemo(() => visibleEdgesIn(dimmedEdges, visibleEdges, origins), [dimmedEdges, visibleEdges, origins])
 
   // The replay layer's clock runs while the scrubber plays, or always where
-  // no scrubber shows and the host moves the playhead itself. Otherwise it
-  // runs until every comet crossing lands, then holds.
+  // no scrubber shows and the host moves the playhead itself. A pause holds
+  // it at once; a move while not playing runs it until what is crossing
+  // lands.
   const [playing, setPlaying] = React.useState(false)
   React.useEffect(() => { if (!scrubbing) setPlaying(false) }, [scrubbing])
   const [clock] = React.useState(() => new LayerClock())
   const comets = React.useRef<Comet[]>([])
-  const settleLayer = () => clock.runUntil(!scrubbing || playing ? Infinity : settledAt(comets.current, clock.now()))
-  React.useEffect(settleLayer, [clock, scrubbing, playing]) // eslint-disable-line react-hooks/exhaustive-deps
+  const runLayer = (landing: readonly Comet[]) => clock.runUntil(!scrubbing || playing ? Infinity : settledAt(landing, clock.now()))
+  React.useEffect(() => runLayer([]), [clock, scrubbing, playing]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Each bucket start the playhead passes sends a comet down every directed
   // dependency edge active in that bucket and carrying no call; each call
@@ -766,7 +767,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
         .map(({ call, direction }) => ({ edgeId: call.edgeId, direction, at: now, intensity: 1, call })),
     ]
     comets.current = inFlight(seek ? [] : comets.current, sent, now)
-    settleLayer()
+    runLayer(comets.current)
   }, [playhead]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const series = React.useMemo(() => visibleEdges.map(e => seriesOf(e, timeWindow)).filter(s => s !== undefined), [visibleEdges, timeWindow])

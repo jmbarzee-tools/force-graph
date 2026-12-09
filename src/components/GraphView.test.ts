@@ -13,7 +13,7 @@ import { createTaxonomy, engineOf } from '../graph/taxonomy'
 import { createTuning, tuningFromJSON, tuningToJSON } from '../graph/tuning'
 import type { Tuning } from '../graph/tuning'
 import type { Call, Graph, GraphNode } from '../graph/model'
-import { COMET_MS } from '../graph/comets'
+import { COMET_MS, progressOf } from '../graph/comets'
 import type { Comet } from '../graph/comets'
 import type { EndMark } from '../graph/outcomes'
 import type { CallHit, MarkHit } from './GraphCanvas'
@@ -560,7 +560,7 @@ describe('the scrubber', () => {
     expect(onPlayheadChange.mock.lastCall![0]).toBeCloseTo(1.5)
   })
 
-  it('runs the replay layer while it plays, keeping what is in flight, and on a pause lands it, then holds', async () => {
+  it('runs the replay layer while it plays, keeping what is in flight, holds it on a pause, and resumes it from there', async () => {
     const real = vi.spyOn(performance, 'now').mockReturnValue(0)
     const view = await mount({ defaultPlayhead: 0, playbackSpeed: 0.5 }, busy)
     const toggle = () => act(async () => view.el.querySelector<HTMLButtonElement>('.gv-scrubber-btn')!.click())
@@ -573,13 +573,14 @@ describe('the scrubber', () => {
     await frame(1000)
     await frame(1100)
     expect(drawn.comets.current).toContain(flying)
-    real.mockReturnValue(2100)
+    // Paused mid-edge, the comet is where it was a second later, and resumes from there.
+    real.mockReturnValue(2000 + COMET_MS / 2)
     await toggle()
-    expect(drawn.clock!.running).toBe(true)
-    real.mockReturnValue(2000 + COMET_MS)
-    expect([drawn.clock!.now(), drawn.clock!.running]).toEqual([flying.at + COMET_MS, false])
-    real.mockReturnValue(5000)
-    expect(drawn.clock!.now()).toBe(flying.at + COMET_MS)
+    real.mockReturnValue(3000 + COMET_MS / 2)
+    expect([progressOf(flying, drawn.clock!.now()), drawn.clock!.running]).toEqual([0.5, false])
+    await toggle()
+    real.mockReturnValue(3000 + COMET_MS * 3 / 4)
+    expect(progressOf(flying, drawn.clock!.now())).toBe(0.75)
   })
 
   it('stops playing when the scrubber goes away', async () => {
@@ -610,6 +611,14 @@ describe('the scrubber', () => {
     const { at, el } = await playAt({ playbackSpeed: 5 })
     expect(at).toBe(2)
     expect(el.querySelector('[aria-label="Play the timeline"]')).not.toBeNull()
+  })
+
+  it('lets the comets crossing at the window\'s end land, then holds the layer', async () => {
+    const real = vi.spyOn(performance, 'now').mockReturnValue(0)
+    await playAt({ playbackSpeed: 5 })
+    expect(drawn.clock!.running).toBe(true)
+    real.mockReturnValue(COMET_MS)
+    expect(drawn.clock!.running).toBe(false)
   })
 
   describe('over a quiet stretch', () => {

@@ -429,15 +429,16 @@ nothing (Outcomes, below). An invalid span is
   from the whole window or moving back, only those at the playhead.
 - **Pause.** What playback draws runs on its own clock in real
   milliseconds: always where the pane shows no scrubber, and while the
-  scrubber plays. Otherwise it runs until every comet crossing has landed,
-  then holds, so a pause, a seek while paused, a host's own step and play
-  reaching the window's end each let their comets land. A comet crosses in
-  0.8 s of it and leaves its edge an afterglow that fades over 0.6 s once
-  it lands; a waiting comet and a busy ring pulse on it. While the clock
-  holds, every piece stays where it is, an afterglow partway through its
-  fade, and hover and click reach each. A seek, any move of the playhead
-  but play's, starting play over from the whole window or the end among
-  them, first clears every comet and afterglow.
+  scrubber plays. A pause stops it at once, so every piece holds exactly
+  where it is, a comet mid-edge included. A move of the playhead while not
+  playing, a seek, a host's own step or play reaching the window's end,
+  runs it on until every comet crossing has landed, then holds. A comet
+  crosses in 0.8 s of it and leaves its edge an afterglow that fades over
+  0.6 s once it lands; a waiting comet and a busy ring pulse on it. While
+  the clock holds, every piece stays where it is, an afterglow partway
+  through its fade, and hover and click reach each. A seek, any move of the
+  playhead but play's, starting play over from the whole window or the end
+  among them, first clears every comet and afterglow.
 - **Two-way edges.** An edge has traffic both ways when any of its calls
   has an `endedAt`. On such an edge a forward comet and a waiting call run
   3 px to the right of the edge's direction and a reverse comet 3 px to its

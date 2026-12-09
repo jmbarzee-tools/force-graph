@@ -176,7 +176,7 @@ it('hovers and clicks a node over a comet crossing from it', async () => {
   expect(props.onClickCall).not.toHaveBeenCalled()
 })
 
-it('holds a comet where the layer\'s clock stops, hits it there, and moves it on from there', async () => {
+it('holds a comet paused mid-edge where it is, hits it there a second later, and resumes it from there', async () => {
   const real = vi.spyOn(performance, 'now').mockReturnValue(0)
   const clock = new LayerClock()
   clock.runUntil(Infinity)
