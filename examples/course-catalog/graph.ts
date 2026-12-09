@@ -19,6 +19,8 @@ const programmeOf = (catalog: Catalog, codes: readonly string[]): Record<string,
 
 /** A twelve-week term, a bucket a week. */
 const TERM: TimeWindow = { since: Date.UTC(2026, 0, 5), until: Date.UTC(2026, 2, 30), buckets: 12 }
+/** A requirement at least this heavy, against the heaviest, carries its lookup count as a label. */
+const HEAVY = 0.75
 /** How often a requirement is looked up, by week of the term. */
 const PROFILE = [2, 5, 8, 6, 4, 3, 3, 4, 6, 9, 7, 3]
 /** The profile `level` weeks later, wrapping so that every level totals the same, scaled by `credits`. */
@@ -42,13 +44,16 @@ export function buildGraph(catalog: Catalog): Graph {
     const to = byCode.get(req.code)
     if (!to) return // reported as a finding by the host shell
     const weighs = credits.get(req.code)!
+    const series = lookups(levelOf(req.code), weighs)
     edges.push({
       id: `${req.kind}:${from}->${to}`,
       sourceId: from,
       targetId: to,
       values: { [LINK]: req.kind },
       weight: weighs / heaviest,
-      series: lookups(levelOf(req.code), weighs),
+      series,
+      // The heaviest requirements say how many lookups the term saw.
+      label: weighs / heaviest >= HEAVY ? String(series.reduce((a, b) => a + b, 0)) : undefined,
     })
   }
 

@@ -15,7 +15,7 @@ import type { LayoutFrame, ResolvedPhysics } from '../../graph/forces'
 import { defaultRng } from '../../graph/rng'
 import type { ForceParams, SimNode } from '../../graph/simulation'
 import type { Graph } from '../../graph/model'
-import { graphEquals, readableGraph } from '../../graph/model'
+import { graphEquals, layoutEquals, readableGraph } from '../../graph/model'
 import type { Taxonomy } from '../../graph/taxonomy'
 
 export interface SimulationController {
@@ -97,6 +97,12 @@ export function useSimulation(
     if (prev && prevGraphRef.current && prevGraphRef.current !== graph && !warnedRef.current && graphEquals(prevGraphRef.current, graph)) {
       warnedRef.current = true
       console.warn('[graph] the graph\'s identity changed but nothing in it did; the view rebuilt its simulation for nothing. Keep one graph object until its nodes or edges change.')
+    }
+    // Only labels changed: they redraw, from the graph the view holds, and the
+    // layout runs on.
+    if (prev && prevOntologyRef.current === taxonomy && prevGraphRef.current && layoutEquals(prevGraphRef.current, graph) && !graphEquals(prevGraphRef.current, graph)) {
+      prevGraphRef.current = graph
+      return
     }
     prevGraphRef.current = graph
     if (prevOntologyRef.current !== null && prevOntologyRef.current !== taxonomy && !warnedOntologyRef.current) {

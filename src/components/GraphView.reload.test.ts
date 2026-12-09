@@ -10,8 +10,9 @@ import { DEFAULT_VIEWPORT, type Viewport } from '../graph/viewport'
 import { frameView } from './graph-view/frame'
 
 let viewport: Viewport = DEFAULT_VIEWPORT
+let edgeLabels: ReadonlyMap<string, string> = new Map()
 vi.mock('./GraphCanvas', () => ({
-  GraphCanvas: (props: { viewport: Viewport }) => { viewport = props.viewport; return null },
+  GraphCanvas: (props: { viewport: Viewport; edgeLabels: ReadonlyMap<string, string> }) => { viewport = props.viewport; edgeLabels = props.edgeLabels; return null },
 }))
 
 const area = { width: 800, height: 600 }
@@ -87,6 +88,22 @@ it('keeps the positions, the viewport and its selection over a reload', async ()
 
   await view.render(graphOf('b', 'c'))
   expect(view.selections).toEqual(['a', ''])
+})
+
+it('redraws a label change and leaves the settled layout alone', async () => {
+  const labelled = (label?: string): Graph => ({ ...first, edges: first.edges.map((e, i) => (i === 0 ? { ...e, label } : e)) })
+  const view = await mount(labelled('2'))
+  await tick()
+  expect(edgeLabels).toEqual(new Map([['a-b', '2']]))
+  const settled = view.ref.current!.getPositions()
+
+  await view.render(labelled('3'))
+  await tick(1)
+  expect(edgeLabels).toEqual(new Map([['a-b', '3']]))
+  expect(view.ref.current!.getPositions()).toEqual(settled)
+
+  await view.render(labelled(''))
+  expect(edgeLabels.size).toBe(0)
 })
 
 it('carries a held frame over a reload, on the new graph\'s nodes among its ids', async () => {

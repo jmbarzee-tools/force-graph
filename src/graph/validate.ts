@@ -44,6 +44,7 @@ export type GraphDiagnosticCode =
   | 'edge-weight-invalid'
   | 'window-invalid'
   | 'edge-series-invalid'
+  | 'edge-label-invalid'
   | 'parent-missing'
   | 'parent-cycle'
   | 'containment-parent-mismatch'
@@ -147,6 +148,9 @@ export function validateGraph(graph: Graph, taxonomy: Taxonomy): GraphDiagnostic
     if (edge.series !== undefined && !seriesOf(edge, window)) {
       const why = window ? `one finite count of at least 0 for each of the window's ${window.buckets} buckets` : 'a valid window on the graph'
       out.push({ severity: 'warning', code: 'edge-series-invalid', edgeId: edge.id, message: `edge ${JSON.stringify(edge.id)} has a series that needs ${why}; it draws as having none` })
+    }
+    if (edge.label !== undefined && typeof edge.label !== 'string') {
+      out.push({ severity: 'warning', code: 'edge-label-invalid', edgeId: edge.id, message: `edge ${JSON.stringify(edge.id)} has a label that is not a string; it draws none` })
     }
     let typeId: string | undefined
     try {

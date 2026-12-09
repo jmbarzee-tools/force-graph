@@ -661,6 +661,12 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     }
     return strokes
   }, [visibleEdges, edgeTypes, taxonomy])
+  // The host's edge labels, read from the graph it holds now: a label change
+  // redraws without rebuilding the simulation, whose own edges keep the old.
+  const edgeLabels = React.useMemo(
+    () => new Map(graph.edges.flatMap(e => typeof e.label === 'string' && e.label !== '' ? [[e.id, e.label] as const] : [])),
+    [graph],
+  )
   // At a playhead, an edge with a series strokes its count there over the
   // peak of the whole graph, not of what the filter shows; else its weight.
   const timeWindow = windowOf(graph)
@@ -1179,6 +1185,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
             theme={theme}
             edgeStrokes={edgeStrokes}
             edgeOffsets={edgeOffsets}
+            edgeLabels={edgeLabels}
             undirectedEdges={undirected}
             activeSection={activeSection}
             activePushBucket={activePushBucket}

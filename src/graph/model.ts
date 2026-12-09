@@ -142,6 +142,8 @@ export interface GraphEdge {
   weight?: number
   /** One count per bucket of the graph's `window`, which the playhead plays the stroke through. Absent, the edge draws its static stroke at every playhead. */
   series?: readonly number[]
+  /** A short text drawn on a backing at the edge's middle, such as how many times a run crossed it; shown from a mid zoom. Absent or empty, none. Changing only labels redraws; it never rebuilds the layout. */
+  label?: string
 }
 
 /** The edge's weight as drawn: absent or not finite, 0; else clamped to `[0, 1]`. A weight out of range is `validateGraph`'s to name. */
@@ -282,11 +284,16 @@ const sameList = <T>(a: readonly T[] | undefined, b: readonly T[] | undefined): 
 /**
  * Whether two graphs say the same thing: the same nodes in the same order
  * with the same fields, the same edges and the same window — values,
- * weights, series and the window compared, payloads by identity. A new graph object equal to
+ * weights, series, labels and the window compared, payloads by identity. A new graph object equal to
  * the last is the sign of a host rebuilding what it could have kept; the
  * view says so once.
  */
 export function graphEquals(a: Graph, b: Graph): boolean {
+  return layoutEquals(a, b) && a.edges.every((x, i) => x.label === b.edges[i].label)
+}
+
+/** Whether two graphs differ at most in edge labels, which only redraw: what the simulation builds from is the same. */
+export function layoutEquals(a: Graph, b: Graph): boolean {
   if (a === b) return true
   if (a.window !== b.window && (a.window?.since !== b.window?.since || a.window?.until !== b.window?.until || a.window?.buckets !== b.window?.buckets)) return false
   if (a.nodes.length !== b.nodes.length || a.edges.length !== b.edges.length) return false
