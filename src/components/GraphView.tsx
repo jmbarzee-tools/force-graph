@@ -1318,6 +1318,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
             twoWayEdges={twoWay}
             busyNodes={busyNodes}
             endMarks={endMarks}
+            allEndMarks={marks}
             absentEdges={absentEdges}
             absentNodes={absentNodes}
             onHoverCall={handleHoverCall}

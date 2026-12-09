@@ -724,12 +724,12 @@ describe('the scrubber', () => {
     })
 
     it('lands before the departure of a call that lands on nothing', async () => {
-      const gone: Graph = { ...gap, nodes: gap.nodes.map(n => (n.id === 'n1' ? { ...n, span: { from: 0, until: 1 } } : n)), calls: [{ id: 'c', edgeId: 'a', calledAt: 8 }] }
+      const gone: Graph = { ...gap, nodes: gap.nodes.map(n => (n.id === 'n1' ? { ...n, span: { from: 0, until: 1 } } : n)), calls: [{ id: 'c', edgeId: 'a', calledAt: 6 }] }
       const view = await open(2, gone)
       await view.play()
       await frame(1000)
       await frame(1500)
-      expect(view.at()).toBeCloseTo(7.75)
+      expect(view.at()).toBeCloseTo(5.75)
     })
 
     it('stops on a seek, and a seek never skips', async () => {
