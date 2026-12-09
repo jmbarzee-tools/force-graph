@@ -38,6 +38,10 @@ describe('crossings', () => {
   it('sends nothing back for a call with no endedAt', () => {
     expect(sent(0, 9, [{ id: 'signal', edgeId: 'e', calledAt: 1, startedAt: 1 }])).toEqual(['signal forward'])
   })
+  it('sends nothing back for a call that does not return, which takes none of a seek\'s times', () => {
+    const other: Call = { id: 'other', edgeId: 'e', calledAt: 0.5 }
+    expect(crossings([full, other], 0, 5, c => c !== full).map(c => `${c.call.id} ${c.direction}`)).toEqual(['full forward', 'other forward'])
+  })
   it('from the whole window or moving back, sends only what is at the playhead; to the whole window, nothing', () => {
     expect(sent(null, 1)).toEqual(['full forward'])
     expect(sent(null, 2)).toEqual([])

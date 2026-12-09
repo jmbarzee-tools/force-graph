@@ -266,10 +266,8 @@ one.
   give `calls`, one `Call` per attempt: `{ id, edgeId, calledAt,
   startedAt?, endedAt?, attempt?, outcome? }`, its times on the clock, each
   played as a comet out, a wait at the callee, a busy callee and the result
-  back ([SPEC § Playback](SPEC.md#playback) has the rules). A call's
-  `outcome`, or a call that lands on an absent node, marks the end it
-  ended at, one shape per outcome, named on hover by `strings.callFailed`,
-  `callTimedOut`, `callCancelled` or `callUnreceived`. A comet of a
+  back ([SPEC § Playback](SPEC.md#playback) has the rules), and one that
+  ended badly or landed on an absent node as a mark where it ended. A comet of a
   call, crossing or waiting, or its mark, hands its record to `onCallHover` and
   `onCallClick`. Changing only `calls` keeps the layout running. Under `prefers-reduced-motion` no
   comet is sent, a waiting call sits still, and the stroke alone plays.

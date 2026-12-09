@@ -436,22 +436,25 @@ and never hides.
   its own direction. An edge with any call sends comets for its calls
   alone, never for its `series`; a graduated edge whose origin has calls
   sends neither.
-- **Outcomes.** A call that ended badly draws one mark, in its edge's
-  stroke colour on a chip of the badge tokens, each outcome its own shape:
-  `failed` a cross, `timedOut` an hourglass, `cancelled` a bar,
-  `unreceived` a slashed circle. A call lands on nothing when its callee is
-  absent at `calledAt`, or else its caller is absent at `endedAt`; it is
-  then `unreceived`, whatever the host says, and its mark sits at that
-  end's rim, showing from `calledAt` or `endedAt` once its comet arrives.
-  Its edge is hidden, but its comet runs the edge's path to the absent
-  end's simulated place. A call landing on nothing at its callee never
-  waits, keeps it busy, or sends a result back. Otherwise a call's
+- **Outcomes.** A mark draws in its edge's stroke colour on a chip of the
+  badge tokens, each outcome its own shape: `failed` a cross, `timedOut` an
+  hourglass, `cancelled` a bar, `unreceived` a slashed circle. A call's
   `outcome` marks its callee's rim from its end on: `endedAt`, else
-  `startedAt`, else `calledAt`. At `null`, the whole window, every mark
-  shows.
-- **Pointer.** A call's comet, crossing or waiting, or its mark, is hit after the nodes
-  and before any edge; hover and click hand the host the call's record, and
-  hovering a mark names its outcome in a tooltip.
+  `startedAt`, else `calledAt`. A call lands on nothing at its callee when
+  the callee is absent at `calledAt`: it draws one mark, `unreceived` at
+  the callee from `calledAt`, whatever the host gave, and never waits,
+  keeps the callee busy, or sends a result back. Its result lands on
+  nothing at its caller when the caller, present at `calledAt`, is absent
+  at `endedAt`: the host's `outcome`, if any, marks the callee as above,
+  and `unreceived` marks the caller from `endedAt`. Where a call lands on
+  nothing its edge is hidden, but its comet runs the edge's path to the
+  absent end's simulated place, and the edge keeps the host's dimming and
+  marking. A mark shows once the comet carrying its call there arrives; at
+  `null`, the whole window, every mark shows.
+- **Pointer.** A waiting call's comet and a mark are hit before the nodes,
+  so they stay reachable at any zoom; a crossing comet after the nodes; all
+  before any edge. Hover and click hand the host the call's record, and
+  hovering a mark names its outcome in a tooltip that follows it.
   Hover is tested again on each drawn frame, so it ends when its comet
   lands, its call ends, or a seek or filter takes it away.
 - **Skipping.** A stretch is quiet while nothing the filter shows is in

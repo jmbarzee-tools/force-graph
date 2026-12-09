@@ -243,7 +243,6 @@
   box-shadow: var(--gv-tooltip-shadow);
 }
 
-/* A call mark's tooltip: its outcome, out of the pointer's way. */
 .gv-graph-mark-tooltip {
   min-width: 0;
   pointer-events: none;

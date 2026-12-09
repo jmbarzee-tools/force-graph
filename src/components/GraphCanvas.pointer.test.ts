@@ -117,6 +117,22 @@ it('hovers and clicks a call\'s mark, naming its outcome', async () => {
   expect(props.onClickCall).toHaveBeenCalledWith(call)
 })
 
+it('hovers and clicks a mark before the node it overlaps', async () => {
+  // b sits so close that the mark rests on a's rim, overlapping a.
+  const r = engineOf(taxonomy).nodeStyleOf(node).size.r * nodeSizeMul(1, DEFAULT_NODE_SCALE)
+  const b: SimNode = { ...node, id: 'b', x: 2 * r + 5 }
+  const call = { id: 'c', edgeId: 'e', calledAt: 0 }
+  await render({ nodes: [node, b], edges: [{ id: 'e', sourceId: 'a', targetId: 'b' }], endMarks: [{ call, outcome: 'failed', end: 'callee', from: 0 }] })
+  await fire('pointermove', 100 + r - 2, 100)
+  expect(props.onHoverCall).toHaveBeenLastCalledWith(expect.objectContaining({ call, outcome: 'failed' }))
+  expect(props.onHoverNode).toHaveBeenLastCalledWith(null)
+  await fire('pointerdown', 100 + r - 2, 100)
+  await fire('pointerup', 100 + r - 2, 100)
+  expect(props.onClickCall).toHaveBeenCalledWith(call)
+  expect(props.onSelectNode).not.toHaveBeenCalled()
+  expect(props.onNodeDragStart).not.toHaveBeenCalled()
+})
+
 it('hovers and clicks a node over a comet crossing from it', async () => {
   // A comet just leaving a's rim, inside a's reach.
   vi.spyOn(performance, 'now').mockReturnValue(1000)

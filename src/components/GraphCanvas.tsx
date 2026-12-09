@@ -248,7 +248,7 @@ interface GraphCanvasProps {
   /** The ends those edges reach, absent at the playhead, at their simulated places. */
   absentNodes: readonly SimNode[]
   /** The call whose comet or mark is under the pointer, or null. */
-  onHoverCall: (hit: CallHit | null) => void
+  onHoverCall: (hit: CallHit | MarkHit | null) => void
   /** A click on a call's comet or mark. */
   onClickCall: (call: Call) => void
   // The glow layer (drawn behind everything). Empty = no overlay.
@@ -341,12 +341,16 @@ function cometTrack(edge: GraphEdge, direction: Direction, d: DrawData): { x: nu
   return { x: ax + ux * ar, y: ay + uy * ar, ux, uy, length }
 }
 
-/** A call's comet or mark on screen, and the outcome a mark names. */
+/** A call on screen. */
 export interface CallHit {
   readonly call: Call
   readonly x: number
   readonly y: number
-  readonly outcome?: CallOutcome
+}
+
+/** A call's end mark on screen, and its outcome. */
+export interface MarkHit extends CallHit {
+  readonly outcome: CallOutcome
 }
 
 /** Where a call rests `r` short of the rim `direction` reaches, once no comet of it crosses that way; null where it has no track. */
@@ -368,29 +372,38 @@ function waitingMarks(d: DrawData): CallHit[] {
 }
 
 /** Where each end mark sits: against its end's rim, once the comet carrying its call there has landed. */
-function endMarkHits(d: DrawData): CallHit[] {
+function endMarkHits(d: DrawData): MarkHit[] {
   return d.endMarks.flatMap(({ call, outcome, end }) => {
     const at = restingAt(call, end === 'callee' ? 'forward' : 'reverse', MARK_R, d)
     return at ? [{ call, outcome, ...at }] : []
   })
 }
 
-/** The call whose comet, crossing or waiting, or mark is within `COMET_HIT_PX` of a screen point: the nearest. */
-function callAt(px: number, py: number, d: DrawData, now: number): CallHit | null {
-  const heads = d.comets.current.flatMap(comet => {
+/** The hit within `COMET_HIT_PX` of a screen point: the nearest. */
+function nearestHit<T extends CallHit>(px: number, py: number, hits: readonly T[]): T | null {
+  let hit: T | null = null
+  let nearest = COMET_HIT_PX
+  for (const candidate of hits) {
+    const dist = Math.hypot(px - candidate.x, py - candidate.y)
+    if (dist <= nearest) { hit = candidate; nearest = dist }
+  }
+  return hit
+}
+
+/** The resting call at a screen point, a waiting comet or an end mark, which is hit before any node. */
+function restingCallAt(px: number, py: number, d: DrawData): CallHit | MarkHit | null {
+  return nearestHit<CallHit | MarkHit>(px, py, [...waitingMarks(d), ...endMarkHits(d)])
+}
+
+/** The call whose comet is crossing at a screen point. */
+function cometAt(px: number, py: number, d: DrawData, now: number): CallHit | null {
+  return nearestHit(px, py, d.comets.current.flatMap(comet => {
     const edge = d.edgeById.get(comet.edgeId)
     const track = comet.call && edge && cometTrack(edge, comet.direction, d)
     if (!track) return []
     const head = track.length * progressOf(comet, now)
     return [{ call: comet.call!, x: track.x + track.ux * head, y: track.y + track.uy * head }]
-  })
-  let hit: CallHit | null = null
-  let nearest = COMET_HIT_PX
-  for (const candidate of [...heads, ...waitingMarks(d), ...endMarkHits(d)]) {
-    const dist = Math.hypot(px - candidate.x, py - candidate.y)
-    if (dist <= nearest) { hit = candidate; nearest = dist }
-  }
-  return hit
+  }))
 }
 
 /** Traces an outcome's glyph within radius `r` of (x, y): a cross, an hourglass, a bar, a slashed circle. */
@@ -588,7 +601,8 @@ export function GraphCanvas({
   // lands, the call ends, or a seek or filter takes it away.
   const pointerAt = React.useRef<Point | null>(null)
   const hoverCallAt = useLatest((at: Point) => {
-    const hit = hitTest(at.x, at.y) ? null : callAt(at.x, at.y, drawData.current, performance.now())
+    const d = drawData.current
+    const hit = restingCallAt(at.x, at.y, d) ?? (hitTest(at.x, at.y) ? null : cometAt(at.x, at.y, d, performance.now()))
     onHoverCall(hit)
     return hit
   })
@@ -597,7 +611,7 @@ export function GraphCanvas({
     const rect = e.currentTarget.getBoundingClientRect()
     const sx = e.clientX - rect.left
     const sy = e.clientY - rect.top
-    const node = hitTest(sx, sy)
+    const node = restingCallAt(sx, sy, drawData.current) ? null : hitTest(sx, sy)
 
     if (node) {
       dragState.current = { type: 'node', sx, sy, moved: false }
@@ -620,10 +634,10 @@ export function GraphCanvas({
 
     if (!dragState.current) {
       // Hover detection
-      const node = hitTest(cx, cy)
-      onHoverNode(node?.id ?? null)
       pointerAt.current = { x: cx, y: cy }
       const call = hoverCallAt.current(pointerAt.current)
+      const node = call ? null : hitTest(cx, cy)
+      onHoverNode(node?.id ?? null)
       const edge = node || call ? null : edgeAt(cx, cy, edges, nodeMap, viewport, edgeOffsets, edgeStrokes)
       onHoverEdge(edge && { id: edge.id, x: cx, y: cy })
       return
@@ -661,9 +675,10 @@ export function GraphCanvas({
         if (node) onSelectNode(node.id, e.ctrlKey || e.metaKey)
       }
     } else if (ds?.type === 'pan' && !ds.moved) {
-      // Click on a call's comet → the call; on background → deselect
+      // Click on a call's comet or mark → the call; on background → deselect
       const rect = e.currentTarget.getBoundingClientRect()
-      const hit = callAt(e.clientX - rect.left, e.clientY - rect.top, drawData.current, performance.now())
+      const [x, y] = [e.clientX - rect.left, e.clientY - rect.top]
+      const hit = restingCallAt(x, y, drawData.current) ?? cometAt(x, y, drawData.current, performance.now())
       if (hit) onClickCall(hit.call)
       else onSelectNode(null, false)
     } else if (ds?.type === 'lasso' && ds.moved) {
@@ -970,7 +985,7 @@ export function GraphCanvas({
           ctx.beginPath()
           ctx.arc(x, y, MARK_R, 0, Math.PI * 2)
           ctx.fill()
-          traceOutcome(ctx, outcome!, x, y, MARK_R)
+          traceOutcome(ctx, outcome, x, y, MARK_R)
           ctx.strokeStyle = p.badgeText
           ctx.lineWidth = 3.5
           ctx.stroke()

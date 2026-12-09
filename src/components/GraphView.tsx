@@ -7,7 +7,7 @@ import { bucketsPassed, COMET_MS, departures, inFlight } from '../graph/comets'
 import type { Comet } from '../graph/comets'
 import { edgeOffsetsOf } from './graph-view/edgeOffsets'
 import { busyAt, callKey, crossings, playableCalls, twoWayEdges, waitingAt } from '../graph/calls'
-import { endMarkOf, landingOf, marksAt } from '../graph/outcomes'
+import { endMarksOf, landingOf, marksAt } from '../graph/outcomes'
 import type { EndMark } from '../graph/outcomes'
 import { bucketAt, intensityAt, nodesById, isContainment, peakOf, presentAt, seriesOf, spanOf, unitWeight, windowOf, withContainmentEdges } from '../graph/model'
 import { quietUntil } from '../graph/quiet'
@@ -50,7 +50,7 @@ import { worldToScreen } from '../graph/viewport'
 import type { Viewport } from '../graph/viewport'
 import { zoomAt } from '../graph/viewport'
 import { GraphCanvas } from './GraphCanvas'
-import type { CallHit, EdgeHover } from './GraphCanvas'
+import type { CallHit, EdgeHover, MarkHit } from './GraphCanvas'
 import { CanvasErrorBoundary } from './CanvasErrorBoundary'
 import { StringsContext, stringsOf, useStrings } from './graph-view/strings'
 import type { GraphViewStrings } from './graph-view/strings'
@@ -689,10 +689,6 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   visibleNodesRef.current = visibleNodes
   const visibleEdgesRef = useLatest(visibleEdges)
 
-  // The visible edges the host marks or dims, each through its original.
-  const visibleMarked = React.useMemo(() => visibleEdgesIn(markedEdges, visibleEdges, origins), [markedEdges, visibleEdges, origins])
-  const visibleDimmed = React.useMemo(() => visibleEdgesIn(dimmedEdges, visibleEdges, origins), [dimmedEdges, visibleEdges, origins])
-
   // Every filtered edge's stroke, a call's to an absent end included, from
   // the type the derivation resolved on the edge's ORIGINAL endpoints, once,
   // not per frame. An edge no type claims draws in its relation's default
@@ -741,13 +737,17 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     const absent = new Set(absentEdges.flatMap(e => [e.sourceId, e.targetId]).filter(id => !visibleIds.has(id)))
     return { shownCalls, absentEdges, absentNodes: filteredNodes.filter(n => absent.has(n.id)) }
   }, [calls, landings, filteredEdges, filteredNodes, origins, visibleIds])
-  const twoWay = React.useMemo(() => twoWayEdges(shownCalls), [shownCalls])
-  // A call landing on nothing at its callee neither waits, nor keeps it busy, nor returns.
   const received = React.useMemo(() => shownCalls.filter(c => landings.get(c) !== 'callee'), [shownCalls, landings])
+  const twoWay = React.useMemo(() => twoWayEdges(received), [received])
   const waitingCalls = React.useMemo(() => (playhead === null ? NO_CALLS : waitingAt(received, playhead)), [received, playhead])
   const busyNodes = React.useMemo(() => new Set(playhead === null ? [] : busyAt(received, playhead).map(c => edgeIndex.get(c.edgeId)!.targetId)), [received, playhead, edgeIndex])
-  const marks = React.useMemo(() => shownCalls.flatMap(c => endMarkOf(c, landings.get(c)!) ?? []), [shownCalls, landings])
+  const marks = React.useMemo(() => shownCalls.flatMap(c => endMarksOf(c, landings.get(c)!)), [shownCalls, landings])
   const endMarks = React.useMemo(() => (timeWindow ? marksAt(marks, playhead) : NO_MARKS), [marks, timeWindow, playhead])
+
+  // The edges the host marks or dims, each through its original: the visible ones, and those a call plays on to an absent end.
+  const playedEdges = React.useMemo(() => (absentEdges.length === 0 ? visibleEdges : [...visibleEdges, ...absentEdges]), [visibleEdges, absentEdges])
+  const visibleMarked = React.useMemo(() => visibleEdgesIn(markedEdges, playedEdges, origins), [markedEdges, playedEdges, origins])
+  const visibleDimmed = React.useMemo(() => visibleEdgesIn(dimmedEdges, playedEdges, origins), [dimmedEdges, playedEdges, origins])
 
   // Each bucket start the playhead passes sends a comet down every directed
   // dependency edge active in that bucket and carrying no call; each call
@@ -762,8 +762,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     const now = performance.now()
     const sent = [
       ...bucketsPassed(timeWindow, from, playhead).flatMap(b => departures(crossing, timeWindow, peak, b, now)),
-      ...crossings(shownCalls, from, playhead)
-        .filter(({ call, direction }) => direction === 'forward' || landings.get(call) !== 'callee')
+      ...crossings(shownCalls, from, playhead, call => landings.get(call) !== 'callee')
         .map(({ call, direction }) => ({ edgeId: call.edgeId, direction, at: now, intensity: 1, call })),
     ]
     if (sent.length > 0) comets.current = inFlight(comets.current, sent, now)
@@ -955,13 +954,11 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   const onCallClickRef = useLatest(onCallClick)
   const onCallHoverRef = useLatest(onCallHover)
   const hoveredCall = React.useRef<string | null>(null)
-  // The mark under the pointer, which a tooltip names.
-  const [hoveredMark, setHoveredMark] = React.useState<CallHit | null>(null)
-  const handleHoverCall = React.useCallback((hit: CallHit | null) => {
+  const [hoveredMark, setHoveredMark] = React.useState<MarkHit | null>(null)
+  const handleHoverCall = React.useCallback((hit: CallHit | MarkHit | null) => {
     const call = hit?.call ?? null
     const key = call && callKey(call)
-    const mark = hit?.outcome ? hit : null
-    setHoveredMark(prev => (prev?.call === mark?.call && prev?.outcome === mark?.outcome ? prev : mark))
+    setHoveredMark(hit && 'outcome' in hit ? hit : null)
     if (key === hoveredCall.current) return
     hoveredCall.current = key
     onCallHoverRef.current?.(call)
@@ -1339,7 +1336,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
         {nodeCount === 0 && (simRef.current?.nodes.length ?? 0) > 0 && <p className="gv-graph-empty">{filteredNodes.length > 0 ? s.paneEmptyAtPlayhead : s.paneEmpty}</p>}
         {hoveredMark && (
           <div className="gv-graph-hover-tooltip gv-graph-mark-tooltip" role="tooltip" style={{ left: hoveredMark.x, top: hoveredMark.y }}>
-            <span className="gv-tooltip-name">{s[OUTCOME_STRINGS[hoveredMark.outcome!]]}</span>
+            <span className="gv-tooltip-name">{s[OUTCOME_STRINGS[hoveredMark.outcome]]}</span>
           </div>
         )}
         {shownEdge && shownOrigin && (
