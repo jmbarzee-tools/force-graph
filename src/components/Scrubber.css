@@ -1,8 +1,7 @@
 /* The scrubber: the playback bar's left part. */
 @layer gv {
 .gv-scrubber {
-  flex: 1;
-  min-width: 160px;
+  flex: 1 1 auto;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -31,7 +30,7 @@
 
 .gv-scrubber-seek {
   flex: 1;
-  min-width: 0;
+  min-width: 160px;
   accent-color: var(--gv-accent);
 }
 
