@@ -363,10 +363,11 @@ describe('GraphCanvas', () => {
         const drawn = paintFrame({ nodes, edges, clock: { now: () => now } }).paints.length
         const ours = paintFrame({ nodes, edges, clock: { now: () => now }, bursts: { current: [{ mishap, at: 0 }] } }).paints.slice(drawn)
         expect(ours.every(p => p.x === undefined || (p.x === x && p.y === 200))).toBe(true)
-        return {
-          x, flash: ours.find(p => p.op === 'fill' && p.radius !== undefined), rings: ours.filter(p => p.op === 'stroke' && p.radius! >= 10),
-          shards: ours.filter(p => p.op === 'fill' && p.radius === undefined), glyph: ours.filter(p => p.op === 'stroke' && p.radius === undefined),
-        }
+        const flash = ours.find(p => p.op === 'fill' && p.radius !== undefined)
+        const rings = ours.filter(p => p.op === 'stroke' && p.radius! >= 10)
+        const shards = ours.filter(p => p.op === 'fill' && p.radius === undefined)
+        expect(ours.length).toBe((flash ? 1 : 0) + rings.length + shards.length)
+        return { x, flash, rings, shards }
       }
 
       it('shatters at the callee\'s rim from its first frame, the shards just breaking, and is gone after its fade', () => {
@@ -375,7 +376,7 @@ describe('GraphCanvas', () => {
         const later = burst(failed, BURST_MS / 2)
         expect(later.shards.length).toBe(8)
         expect(Math.max(...later.shards.map(s => Math.hypot(s.line![0] - later.x, s.line![1] - 200)))).toBeGreaterThan(Math.max(...start.shards.map(s => Math.hypot(s.line![0] - start.x, s.line![1] - 200))))
-        expect(burst(failed, BURST_MS)).toEqual({ x: start.x, flash: undefined, rings: [], shards: [], glyph: [] })
+        expect(burst(failed, BURST_MS)).toEqual({ x: start.x, flash: undefined, rings: [], shards: [] })
       })
 
       it('ripples at the rim of the node a missed message failed to reach, its rings spreading', () => {
@@ -396,15 +397,6 @@ describe('GraphCanvas', () => {
         expect([ring.length, faded.length, faded[0]!.radius]).toEqual([1, 1, ring[0]!.radius])
         expect(faded[0]!.alpha).toBeLessThan(ring[0]!.alpha)
         expect(burst(lost, BURST_MS / 2).flash!.radius).toBe(start.flash!.radius)
-      })
-
-      it('draws no glyph, moving or still, for any outcome at any age', () => {
-        const outcomes = ['failed', 'timedOut', 'cancelled'] as const
-        const ages = [0, BURST_MS / 2]
-        const glyphs = () => [...outcomes.map(outcome => ({ ...failed, outcome })), lost].flatMap(m => ages.flatMap(age => burst(m, age).glyph))
-        expect(glyphs()).toEqual([])
-        vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce') }))
-        expect(glyphs()).toEqual([])
       })
 
       it('sits on the callee\'s rim on the line between the centres where the bodies meet', () => {
