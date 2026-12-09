@@ -42,7 +42,7 @@ function App() {
         <label>
           <input type="checkbox" checked={dim} onChange={e => setDim(e.target.checked)} /> Dim what this run didn't touch
         </label>
-        <output className="replay-readout">{hovered ? describe(hovered) : 'Hover a comet to read its call'}</output>
+        <output className="replay-readout">{hovered ? describe(hovered) : 'Hover a comet, shatter or ripple to read its call'}</output>
       </header>
       <GraphView
         ref={view}
