@@ -410,8 +410,8 @@ The playhead never hides or restyles a node or an edge: the graph shows as
 the filter says, and playback draws over it. A seek never rebuilds or
 reheats the layout. A node's `span` is the stretch of the playback clock it
 exists over, `from` to `until` both included; with no `until` it never ends.
-It decides only where a call lands on nothing (Outcomes, below); a node is
-absent at a clock value outside its span. An invalid span is
+Outside it the node is absent, which decides only where a call lands on
+nothing (Outcomes, below). An invalid span is
 `node-span-invalid`, and the node exists at every clock value.
 
 - **Calls.** Calls play on the graph's `window`; with none, nothing plays.

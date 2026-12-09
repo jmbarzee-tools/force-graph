@@ -681,8 +681,9 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   const visibleEdgesRef = useLatest(visibleEdges)
 
   // Every visible edge's stroke, from the type the derivation resolved on
-  // the edge's ORIGINAL endpoints, once, not per frame. An edge no type claims draws in its relation's default
-  // stroke; the diagnostics have named it.
+  // the edge's ORIGINAL endpoints, once, not per frame. An edge no type
+  // claims draws in its relation's default stroke; the diagnostics have
+  // named it.
   const typeStrokes = React.useMemo(() => {
     const strokes = new Map<GraphEdge, EdgeStroke>()
     for (const edge of visibleEdges) {
@@ -708,7 +709,6 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   const peak = React.useMemo(() => peakOf(graph.edges, timeWindow), [graph, timeWindow])
   const edgeStrokes = React.useMemo(() => new Map([...typeStrokes].map(([edge, base]) => [edge, weighted(base, unitWeight(edge))])), [typeStrokes])
 
-  // Calls play only on visible edges drawn as given.
   const calls = React.useMemo(() => playableCalls(hostGraph), [hostGraph])
   const calledEdges = React.useMemo(() => new Set(calls.map(c => c.edgeId)), [calls])
   const landings = React.useMemo(() => new Map(calls.map(c => {

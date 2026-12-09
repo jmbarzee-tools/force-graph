@@ -245,8 +245,10 @@ one.
   count per bucket. `playhead`, `defaultPlayhead` and `onPlayheadChange`
   carry a clock value in `[since, until]`, clamped; a host wanting dates
   writes them with `playheadLabel`. The playhead never hides or restyles a
-  node or an edge: every edge strokes its `weight` at every playhead, and a
-  seek never rebuilds or reheats the layout. A node with a `span` exists
+  node or an edge, and a seek never rebuilds or reheats the layout. A
+  `series` never sets an edge's stroke: a host whose `weight` should read
+  the whole window gives the edge's series total over the heaviest edge's
+  total. A node with a `span` exists
   from `from` to `until`, both included; no `until` never ends. An invalid
   span is `'node-span-invalid'`, a warning. Each bucket start the playhead passes moving
   forward sends a comet down every directed dependency edge counting more

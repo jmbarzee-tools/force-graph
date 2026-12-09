@@ -276,8 +276,7 @@ describe('a node span', () => {
 
   it('selects a node a focus request names outside its span', async () => {
     const events: string[] = []
-    const render = await open({ playhead: 0.5, defaultSelectedIds: new Set(), focus: { id: 'a', key: 'k' }, onFocusResult: (r, shown) => events.push(`${r.key}:${shown}`), onSelectionChange: n => events.push(`select:${n.map(x => x.id)}`) })
-    await render(0.5)
+    await open({ playhead: 0.5, defaultSelectedIds: new Set(), focus: { id: 'a', key: 'k' }, onFocusResult: (r, shown) => events.push(`${r.key}:${shown}`), onSelectionChange: n => events.push(`select:${n.map(x => x.id)}`) })
     expect(events).toEqual(['k:true', 'select:a'])
   })
 })
@@ -398,6 +397,16 @@ describe('calls', () => {
     const render = await view()
     await render(2.6, spanned('n0', { from: 0, until: 2.2 }))
     expect(marked()).toEqual([[1, 'failed', 'callee'], [2, 'unreceived', 'caller']])
+  })
+
+  it('redraws the marks of a changed span without rebuilding the simulation', async () => {
+    const render = await view()
+    await render(1.7)
+    const built = drawn.simulations.length
+    expect(marked()).toEqual([[1, 'failed', 'callee']])
+    await render(1.7, spanned('n1', { from: 2.8 }))
+    expect(marked()).toEqual([[1, 'unreceived', 'callee'], [2, 'unreceived', 'callee']])
+    expect(drawn.simulations.length).toBe(built)
   })
 
   it('shows a mark from the call\'s end on, and every mark over the whole window', async () => {

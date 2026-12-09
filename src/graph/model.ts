@@ -68,7 +68,7 @@ export interface GraphNode {
    */
   stack?: boolean
 
-  /** When the node exists on the clock, both ends included; absent, always. It decides only where a call lands on nothing (SPEC › Playback › Outcomes): the node is drawn at every playhead. Changing only spans redraws. */
+  /** When the node exists on the clock, both ends included; absent, always. Outside it the node is absent, which decides only where a call lands on nothing (SPEC › Playback › Outcomes); it is drawn at every playhead. Changing only spans redraws. */
   span?: NodeSpan
 }
 
@@ -164,7 +164,7 @@ export interface GraphEdge {
   payload?: Readonly<Record<string, unknown>>
   /** How heavy the edge is, in `[0, 1]`: its stroke is drawn up to twice as wide. Absent, 0. The spring does not read it. */
   weight?: number
-  /** One count per bucket of the graph's `window`: each bucket start the playhead passes sends a comet down the edge, sized by its count. Absent, none. */
+  /** One count per bucket of the graph's `window`. On a directed dependency edge with no calls, each bucket start the playhead passes counting more than 0 sends a comet down it, sized by that count over the graph's peak (SPEC › Playback). It never sets the stroke. Absent, none. */
   series?: readonly number[]
   /** A short text drawn on a chip at the edge's middle, such as how many times a run crossed it; shown from a mid zoom. Absent or empty, none. Changing only labels redraws; it never rebuilds the layout. */
   label?: string
