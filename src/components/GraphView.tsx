@@ -12,7 +12,7 @@ import { NO_OVERRIDES } from '../filter/linked'
 import type { LinkedViewState } from '../filter/linked'
 import type { ForceParams, SimNode, Simulation } from '../graph/simulation'
 import { bandOverlay, resolvePhysics } from '../graph/forces'
-import { countsOn, leavesOn } from '../graph/axis'
+import { OTHER, countsOn, leavesOn } from '../graph/axis'
 import type { AxisId, AxisLabels, AxisValue } from '../graph/axis'
 import { fillOf, glowOf, ringOf, styleTier, tierTree, tiersEqual } from '../graph/coloring'
 import type { Coloring, TierColoring } from '../graph/coloring'
@@ -20,13 +20,13 @@ import { ColorPanel } from './ColorPanel'
 import type { ColorPanelProps } from './ColorPanel'
 import { FillContext, useFill } from './graph-view/useFill'
 import type { PresentSets } from './graph-view/present'
-import { presentSetsOf } from './graph-view/present'
+import { presentSetsOf, sprungOriginsOf } from './graph-view/present'
 import type { EdgeStroke, Theme } from '../graph/scheme'
 import { scopeStyle } from '../styles/tokens'
 import type { ThemeTokens } from '../styles/tokens'
 import { useResolvedTheme, THEME_CHOICES } from './graph-view/useTheme'
 import type { ThemeChoice } from './graph-view/useTheme'
-import { axisOptions, labelledParams, layoutAxisOptions, styleLabelFor, sprungEdges } from '../graph/simulation'
+import { axisOptions, labelledParams, layoutAxisOptions, styleLabelFor } from '../graph/simulation'
 import { copyGroups, copyKeyOf } from '../graph/model'
 import type { NodeScaleParams } from '../graph/node-scale'
 import { CONTAINMENT_STROKE, NEUTRAL_STROKE, played, weighted } from '../graph/shapes'
@@ -106,6 +106,8 @@ export interface GraphViewChrome {
   themeToggle?: boolean
   /** The "dependencies / dependents" line in the hover box. */
   directionLine?: boolean
+  /** The hover box's line of the node's value on each axis, less the catch-all and any axis the fill row names. */
+  axisValues?: boolean
   /** Centre and zoom to a node's neighbours on double-click. */
   activateZoom?: boolean
   /** The scrubber that plays the graph's `window` back, shown only when the graph declares a valid one. */
@@ -273,7 +275,7 @@ export interface GraphViewProps {
    * `defaultTuning`, else the taxonomy's defaults.
    */
   tuning?: Tuning
-  /** Every change to the tuning — the user's in the control panel and the view's retune for the graph and taxonomy it faces, the first included: a tuning the first graph does not fit is reported on mount. */
+  /** Every change to the tuning — the user's in the control panel and the view's retune for the graph and taxonomy it faces. A tuning the first graph does not fit is retuned on mount, so the host learns the tuning in effect. */
   onTuningChange?: (next: Tuning) => void
   /** Where the view's own tuning starts when the host does not control it — `createTuning`'s or `tuningFromJSON`'s answer, say. Read once. */
   defaultTuning?: Tuning
@@ -453,6 +455,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     diagnostics: chrome?.diagnostics ?? true,
     shortcuts: chrome?.shortcuts ?? true,
     directionLine: chrome?.directionLine ?? true,
+    axisValues: chrome?.axisValues ?? true,
     activateZoom: chrome?.activateZoom ?? true,
     controls: chrome?.controls ?? true,
     coloring: chrome?.coloring ?? true,
@@ -693,13 +696,16 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
 
   // What the controls offer: only what the post-filter visible set holds —
   // `presentSetsOf`.
-  // The pull half is read over the edges the simulation springs (the graph's
-  // own, both ends visible), not over the graduated edges it draws.
-  const sprung = React.useMemo(() => sprungEdges(graph.edges, visibleIds), [graph, visibleIds])
+  // The pull half is read over the edges the simulation springs: the ones
+  // the canvas draws, each classified as the host edge it stands for.
+  const sprungOrigins = React.useMemo(
+    () => sprungOriginsOf(visibleEdges, origins, id => edgeIndex.get(id)),
+    [visibleEdges, origins, edgeIndex],
+  )
   // Glow cohesion: settled when the glow, the visible set or the multiplier
   // change, never per tick; a new glow tier or multiplier warms the layout it
   // retunes, a tier only while the multiplier is not 1.
-  const cohesion = React.useMemo(() => cohesionOf(glow, sprung, glowCohesion), [glow, sprung, glowCohesion])
+  const cohesion = React.useMemo(() => cohesionOf(glow, visibleEdges, glowCohesion), [glow, visibleEdges, glowCohesion])
   React.useEffect(() => simRef.current?.setCohesion(cohesion), [cohesion, simVersion, simRef])
   const cohesionWarmed = React.useRef({ glowTier, glowCohesion })
   React.useEffect(() => {
@@ -708,8 +714,8 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     if (was.glowCohesion !== glowCohesion || (was.glowTier !== glowTier && glowCohesion !== 1)) handleForceAdjust()
   }, [glowTier, glowCohesion, handleForceAdjust])
   const present = React.useMemo<PresentSets>(
-    () => presentSetsOf(visibleNodes, sprung, resolved, getSimNode),
-    [visibleNodes, sprung, resolved, taxonomy, getSimNode],
+    () => presentSetsOf(visibleNodes, sprungOrigins, resolved, getSimNode),
+    [visibleNodes, sprungOrigins, resolved, taxonomy, getSimNode],
   )
 
   const controlledSelection = selectedIds !== undefined
@@ -825,7 +831,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   const { fps } = useSimulationLoop({
     simRef, running, setRunning,
     onSettled: () => onSettledRef.current?.(positions()),
-    visibleIds,
+    visibleIds, visibleEdges, origins,
     filter, axes: filterAxes,
     hoveredNodeId,
     requestFrame, tickFrame, settleFrame,
@@ -1193,6 +1199,8 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
           viewport={viewport}
           shiftHeld={shiftHeld}
           directionLine={show.directionLine}
+          axisValues={show.axisValues}
+          labels={labels}
           copies={copies}
           nodeSummaries={nodeSummaries}
           nodeAction={actionFor}
@@ -1377,6 +1385,8 @@ interface GraphHoverTooltipProps {
   shiftHeld: boolean
   /** Whether the "dependencies / dependents" line is shown. */
   directionLine: boolean
+  axisValues: boolean
+  labels: AxisLabels | undefined
   /** Every node's copies by their shared key, over the whole graph. */
   copies: ReadonlyMap<string, ReadonlySet<string>>
   nodeSummaries: Map<string, string>
@@ -1389,7 +1399,7 @@ interface GraphHoverTooltipProps {
   onMouseLeave: () => void
 }
 
-function GraphHoverTooltip({ nodeId, simRef, visibleEdges, undirected, visibleIds, viewport, shiftHeld, directionLine, copies, nodeSummaries, nodeAction, contextOf, onMouseEnter, onMouseLeave }: GraphHoverTooltipProps) {
+function GraphHoverTooltip({ nodeId, simRef, visibleEdges, undirected, visibleIds, viewport, shiftHeld, directionLine, axisValues, labels, copies, nodeSummaries, nodeAction, contextOf, onMouseEnter, onMouseLeave }: GraphHoverTooltipProps) {
   // Before the early returns: this is a hook, and the component bails out four
   // different ways below.
   const taxonomy = useTaxonomy()
@@ -1406,6 +1416,13 @@ function GraphHoverTooltip({ nodeId, simRef, visibleEdges, undirected, visibleId
   const action = nodeAction(node)
   const icon = engine.nodeStyleOf(node).icon
   const fillKey = fill.of.get(node.id)
+
+  const valuesLine = axisValues
+    ? taxonomy.axes()
+        .filter(a => fillKey === undefined || a.id !== fill.axis)
+        .flatMap(a => { const v = a.leafOf(node); return v === OTHER ? [] : [a.value(v, labels).label] })
+        .join(' · ')
+    : ''
 
   // The composition line for a node that summarises its children (counted
   // per style value, named by its abbreviation). Degree nodes are covered by
@@ -1460,6 +1477,7 @@ function GraphHoverTooltip({ nodeId, simRef, visibleEdges, undirected, visibleId
           {fill.keys.get(fillKey)!.label}
         </div>
       )}
+      {valuesLine && <div className="gv-tooltip-values">{valuesLine}</div>}
       {contextLines.map((line, i) => <div key={i} className="gv-tooltip-parent">{line}</div>)}
       {compositionLine && <div className="gv-tooltip-summary">{compositionLine}</div>}
       {badgesLine && <div className="gv-tooltip-summary">{badgesLine}</div>}

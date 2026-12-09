@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { fillOf } from './coloring'
-import { hueOf, keyVars, pairOf, PALETTE, schemeVars } from './scheme'
+import { glyphOf, hueOf, keyVars, pairOf, PALETTE, schemeVars } from './scheme'
 import { createTaxonomy } from './taxonomy'
 import { scopeStyle } from '../styles/tokens'
 
@@ -55,5 +55,12 @@ describe('pairOf', () => {
       light: { fill: '#ff8000', border: '#994d00' },
       dark: { fill: 'rgb(100, 200, 50)', border: '#3c781e' },
     })
+  })
+})
+
+describe('glyphOf', () => {
+  it('is the pair\'s glyph, else white', () => {
+    expect(glyphOf({ fill: '#eee', border: '#999', glyph: '#111' })).toBe('#111')
+    expect(glyphOf({ fill: '#222', border: '#000' })).toBe('white')
   })
 })

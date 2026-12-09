@@ -11,7 +11,7 @@ const taxonomy = createTaxonomy({
     label: 'kind',
     values: [
       { id: 'harbour', label: 'Harbour', icon: '⚓', summaryKind: 'children',
-        color: { light: { fill: '#0B4F6C', border: '#062F40' }, dark: { fill: '#5FB3D4', border: '#0B4F6C' } }, size: { r: 18 } },
+        color: { light: { fill: '#0B4F6C', border: '#062F40' }, dark: { fill: '#5FB3D4', border: '#0B4F6C', glyph: '#062F40' } }, size: { r: 18 } },
       { id: 'berth', label: 'Berth', icon: '▬',
         color: { light: { fill: '#E4572E', border: '#9C3415' }, dark: { fill: '#F08A6C', border: '#E4572E' } } },
     ],

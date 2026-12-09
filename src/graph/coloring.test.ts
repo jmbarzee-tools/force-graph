@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NEUTRAL_FILL, coloringFromJSON, fillOf, glowOf, hueFor, nextState, pairFor, ringOf, tierTree, tiersEqual, withState } from './coloring'
+import { NEUTRAL_FILL, coloringFromJSON, fillOf, glowOf, hueFor, nextState, pairFor, ringOf, styleTier, tierTree, tiersEqual, withState } from './coloring'
 import type { Coloring, TierColoring, TierRow } from './coloring'
 import { OTHER } from './axis'
 import type { GraphEdge, GraphNode } from './model'
@@ -200,6 +200,14 @@ describe('tierTree', () => {
       expect(colors(tree.rows)).toEqual({ blue: PALETTE[0][theme], green: PALETTE[1][theme], red: PALETTE[2][theme], [OTHER]: NEUTRAL_FILL[theme].fill })
     }
     expect(colors(tierTree('fill', { axis: 'hue' }, hueGraph, taxonomy, undefined, new Set(), 'dark')!.rows)[OTHER]).toBe('#999999')
+  })
+
+  it('draws each value\'s icon in its glyph colour for the theme, white where it sets none', () => {
+    const glyphs = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind', values: [
+      { id: 'pale', icon: '*', color: { light: { fill: '#222', border: '#000' }, dark: { fill: '#eee', border: '#999', glyph: '#111' } } },
+    ] }] })
+    const rowOf = (theme: 'light' | 'dark') => tierTree('fill', styleTier(glyphs), { nodes: [{ id: 'a', name: 'a', values: { kind: 'pale' } }], edges: [] }, glyphs, undefined, new Set(['a']), theme)!.rows[0]!
+    expect([rowOf('light'), rowOf('dark')].map(r => [r.icon, r.glyph])).toEqual([['*', 'white'], ['*', '#111']])
   })
 
   it('colours the glow by its own slots', () => {

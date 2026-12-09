@@ -24,8 +24,8 @@ the energy (alpha) cools, and ticking pauses below a threshold.
 - **Push and pull key on the style axis**, one bucket per value, each
   starting from its value's declared physics. The spring categories are the
   declared edge types, and one untyped category per relation for an edge no
-  type claims. A sprung edge is an original edge with both ends visible; a
-  graduated edge is drawn and never sprung.
+  type claims. Every edge drawn is sprung: a graduated edge acts on the pair
+  it is drawn between, with the spring of the edge it stands for.
 - **Two layout axes**, X and Y, each keyed on a node axis — every bucket rests
   in a band — or on a computed scalar, read across a span from where 0 rests to
   where 1 rests (built in: reach, degree, depth; the catalog adds credits and
@@ -110,16 +110,20 @@ The filter bar floats over the top of the canvas, which fills the pane behind
 it: translucent, blurred and capped in height, its controls alone taking the
 pointer, so zoomed content bleeds visibly under it. The bar is one row of chips
 per axis shown, each with its lock and a `×` on hover that removes it; a `+`
-adds a declared axis not shown; then the search. A sub-group's chip leads its
-children's on one ground and turns them together, reading mixed while only
-some are on; the catch-all's chip, "Other (n)", comes last. The host's
+adds a declared axis not shown; then the search. A sub-group is a box around
+its name and its children's chips; the name turns them together, and the box
+reads mixed while only some are on; a chip with a fill colour draws its icon on
+a disc of that fill, in its glyph colour; Alt-click on a chip, or Alt+Enter or
+Alt+Space focused on it, keeps only its values, and again brings every value
+back; the catch-all's chip, "Other (n)", comes last. The host's
 `findings` fill a slot at its bottom, and the bar can flash on a host's
 refresh. The colour panel, or a host's `legend` in its place, anchors under
 it at `--gv-toolbar-height`, at the left. The panel ends above the pane's foot: a
 tab per tier, Fill, Ring and Glow, styled as the control panel's, each an axis
 picker over a value tree that scrolls. A row is a caret on a sub-group, which
 only shows or hides its children, collapsed at first, and an empty space on
-a leaf; then a box, the value's swatch in its colour on the tier, its label,
+a leaf; then a box, the value's swatch in its colour on the tier, carrying its icon in the glyph
+colour, its label,
 and its count of visible nodes, muted at 0. A leaf's box is on or off; a
 sub-group's runs on, off, split (mixed), and under a sub-group on or off a
 child's box rests. Off draws a value's nodes neutral and keeps them shown.
@@ -299,15 +303,19 @@ contains and what they require.
 The hover box, beside the node, holds:
 
 1. the value's icon and the name;
-2. the context line (`contextLine`; default the parent's name);
-3. for a `children` value, its visible children counted per style value in
+2. the node's value on each axis, by label, in the taxonomy's axis order
+   and joined by ` · `, leaving out the catch-all and the axis whose
+   value the box already names beside the fill's swatch (`chrome.axisValues`;
+   on by default);
+3. the context line (`contextLine`; default the parent's name);
+4. for a `children` value, its visible children counted per style value in
    the taxonomy's order (`1 Dp · 4 Co`);
-4. the node's badges;
-5. `copy N of M`, when more than one copy of it is visible;
-6. its visible dependency degree (`→3 ←2`), when it has any and its
+5. the node's badges;
+6. `copy N of M`, when more than one copy of it is visible;
+7. its visible dependency degree (`→3 ←2`), when it has any and its
    `summaryKind` is not `none`;
-7. `dependencies` or `dependents`, the walk's direction;
-8. the host's `nodeAction` button.
+8. `dependencies` or `dependents`, the walk's direction;
+9. the host's `nodeAction` button.
 
 The box stays open while the pointer travels onto it and over it, so its
 button can be clicked.
@@ -352,7 +360,8 @@ axis.
 ## Appearance
 
 - **Nodes.** A disc of the value's `size.r` in its fill and border for the
-  resolved theme, its icon inside and its name below, in
+  resolved theme, its icon inside in the fill's `glyph` colour (white where it
+  sets none) and its name below, in
   `--gv-color-graph-label`, semibold and slightly translucent. Names over 15
   characters show 12 and an ellipsis. Badges sit above the node. A `stack`
   node draws two fading copies of its body up and to its right, behind

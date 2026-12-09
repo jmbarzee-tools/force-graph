@@ -208,20 +208,21 @@
   min-width: 0;
 }
 
-/* A sub-group's chip and its children's, on one tinted ground. */
+/* A sub-group: a box around its name and its children's chips. */
 .gv-chip-subgroup {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   min-width: 0;
-  padding: 2px;
-  border-radius: calc(var(--gv-radius) + 2px);
-  background: color-mix(in srgb, var(--gv-color-border) 45%, transparent);
+  padding: 3px;
+  border: 1px solid var(--gv-color-border);
+  border-radius: calc(var(--gv-radius) + 3px);
+  transition: border-color 0.15s ease;
 }
 
 /* A first sub-group too wide to sit whole beside the axis name wraps within
-   its ground on the name's line, its basis the room the bar measured there. */
+   its box on the name's line, its basis the room the bar measured there. */
 .gv-chip-subgroup[data-breaks] {
   box-sizing: border-box;
   min-width: min-content;
@@ -247,6 +248,15 @@
 .gv-chip-icon {
   font-size: 12px;
   line-height: 1;
+}
+
+/* An icon on its value's fill, as its node draws it. */
+.gv-chip-icon-on-fill {
+  display: grid;
+  place-items: center;
+  width: 1.5em;
+  height: 1.5em;
+  border-radius: 50%;
 }
 
 .gv-chip-label {
@@ -476,11 +486,31 @@
   background: color-mix(in srgb, var(--gv-color-text-muted) 28%, var(--gv-color-surface));
 }
 
-/* A sub-group with some of its leaves chosen, not all: dashed, unfilled. */
+/* A sub-group's head with some of its leaves chosen, not all: unfilled. */
 .gv-chip.active[aria-pressed='mixed'],
 .gv-tag.selected[aria-pressed='mixed'] {
-  border-style: dashed;
-  border-color: var(--gv-chip-tint, var(--gv-color-text-muted));
   background: transparent;
+}
+
+/* Last, to outrank every look's state: the head's state is worn by the box. */
+.gv-chip-subgroup > [aria-pressed]:first-child {
+  border-color: transparent;
+}
+.gv-chip-subgroup:has(> :first-child:hover),
+.gv-chip-subgroup:has(> .gv-chip.active:first-child) {
+  border-color: var(--gv-chip-tint, var(--gv-color-text-muted));
+}
+.gv-chip-subgroup:has(> .gv-tag:first-child:hover),
+.gv-chip-subgroup:has(> .gv-tag.selected:first-child) {
+  border-color: var(--gv-accent);
+}
+.gv-chip-subgroup:has(> .all-included:first-child) {
+  border-color: color-mix(in srgb, var(--gv-accent) var(--gv-accent-tint-ring), transparent);
+}
+.gv-chip-subgroup:has(> .all-included:first-child:hover) {
+  border-color: var(--gv-accent);
+}
+.gv-chip-subgroup:has(> [aria-pressed='mixed']:first-child) {
+  border-style: dashed;
 }
 }

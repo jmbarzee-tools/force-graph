@@ -92,7 +92,10 @@ spreading the built object.
   `Value` needs only its `id`; it may give a `label` (default the id), an
   `abbreviation` (default the label's first two characters), an `icon`, a
   `tooltip`, a `color` (one colour, a hue per theme `{ light, dark }`, or a
-  fill and border per theme; hex, `rgb()` or `hsl()`), a `weight` in 0..1,
+  fill and border per theme, whose pair may add a `glyph`, the colour its
+  icon is drawn in on that fill; a bare or per-theme hue gets white; hex,
+  `rgb()` or `hsl()`),
+  a `weight` in 0..1,
   and a `parent`: the sub-group on the same axis it sits under. A node sits
   on the leaf its `values[axis]` names, declared or not; one naming nothing,
   or a sub-group, lands in the catch-all, `OTHER` (`'@other'`), labelled by
@@ -148,13 +151,16 @@ spreading the built object.
   may be overridden. The bar offers a chip per leaf the data presents and
   per sub-group above one, the declared values first, in tree order, the
   rest in first-encounter order, the catch-all last, each named, adorned and
-  titled by its value. A sub-group's chip sits with its children's and
-  turns its leaves off while any is on, else on; it reads mixed while only
-  some are. A chip on the axis the fill follows wears the key of its value
-  or its nearest sub-group that has one. `initialChosen(leaves)` is what the
-  first open chooses (default every leaf on an allow-list, the catch-all's
-  among them, none on a narrowing axis), `presentation` is `'chip'` or
-  `'tag'`.
+  titled by its value. A sub-group's chip is a box around its name and its
+  children's chips; the name turns its leaves off while any is on, else on,
+  and the box reads mixed while only some are. Alt-click (Alt+Enter or
+  Alt+Space on a focused chip) keeps only that chip's leaves, as an
+  inclusion, and on a chip already alone brings every value back. A chip on
+  the axis the fill follows wears the key of its value or its nearest
+  sub-group that has one.
+  `initialChosen(leaves)` is what the first open chooses (default every leaf
+  on an allow-list, the catch-all's among them, none on a narrowing axis),
+  `presentation` is `'chip'` or `'tag'`.
 - **Scalars and hooks.** `scalars` adds computed scalars (`id`, `label` and
   `tooltip` — defaults the id and the label — and `compute(graph, settings)`
   answering a number per node; `settings` lists the sliders its Settings button
@@ -446,8 +452,9 @@ the console. Everything else is optional.
   button), `search`, `locks` (the lock toggles; off until the host controls
   `locks` with `onLocksChange`), `transport` (the Fit / Play / count
   cluster), `diagnostics`,
-  `shortcuts`, `directionLine` (the hover box's), `activateZoom` (the
-  double-click zoom) and `scrubber` (shown only for a valid `window`) —
+  `shortcuts`, `directionLine` and `axisValues` (the hover box's lines),
+  `activateZoom` (the double-click zoom) and `scrubber` (shown only for a
+  valid `window`) —
   `strings` for the host's own words (every string the pane and its bar
   render, titles and `aria-label`s included, over the English
   `DEFAULT_STRINGS`; `FilterBar` takes it too),
@@ -502,7 +509,7 @@ When each output fires. Every node handed out is the host's own object.
 | `onSearchChange(next)` | the search opened, typed in or closed | no |
 | `onThemeChange(next)` | the theme button | no |
 | `onThemeResolved(theme)` | the resolved theme changing — for the host's own chrome; a host that writes it as an ancestor's `data-theme` passes `systemTheme` too, so `'system'` follows the host and not the pane's echo | yes |
-| `onTuningChange(next)` | the control panel, a preset, and the view's retune for a new graph or taxonomy | when the tuning it opens with does not fit the first graph |
+| `onTuningChange(next)` | the control panel, a preset, and the view's retune for a new graph or taxonomy | when the tuning it opens with does not fit the first graph, so the host learns the tuning in effect |
 | `onPlayheadChange(next)` | the scrubber's seek, play and reset | no |
 | `onDiagnostics(diagnostics)` | the defects recomputed — a new graph, taxonomy, colouring, forces' tuning, `presets` or `selectedIds` — an empty list included | yes |
 | `onHover(node \| null)` | the pointer reaching a node; null 150 ms after it leaves, so a tooltip can be reached | no |

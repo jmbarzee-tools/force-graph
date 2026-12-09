@@ -173,6 +173,17 @@ it("runs a layout scalar's compute once per edit, for the panel, the overlay and
   expect(computed).toBe(1)
 })
 
+it('reports the retuned tuning on mount when the opening one names an axis the graph lacks', async () => {
+  const onTuningChange = vi.fn()
+  const noTeam: Graph = { nodes: [{ id: 'n0', name: 'a', values: { site: 'x' } }], edges: [] }
+  const defaultTuning = createTuning({ forces: { bandX: { axis: 'team' } } }, taxonomy)
+  await act(async () => {
+    newRoot(document.createElement('div')).render(React.createElement(GraphView, { graph: noTeam, taxonomy, defaultTuning, onTuningChange }))
+  })
+  expect(onTuningChange).toHaveBeenCalledTimes(1)
+  expect(tuningToJSON(onTuningChange.mock.calls[0]![0]).forces!.bandX).toEqual({ axis: 'kind' })
+})
+
 // Two edges over two buckets: `a` peaks the graph at 4; `b` has no series.
 const played: Graph = {
   ...graphOf(['a', 'x'], ['b', 'y']),
@@ -291,6 +302,34 @@ describe('coloring.fill', () => {
     const row = view.el.querySelector('.gv-tooltip-fill')!
     expect(row.textContent).toBe('red')
     expect(row.querySelector<HTMLElement>('.gv-tooltip-swatch')!.style.background).toBe('var(--gv-node-red)')
+  })
+
+  it("lists the hovered node's other axis values in axis order, without the fill's axis or a catch-all", async () => {
+    const wide = createTaxonomy({
+      styleAxis: 'kind', axes: [
+        { id: 'kind', label: 'kind', values: [{ id: 'svc', label: 'Service' }] },
+        { id: 'team', label: 'team', values: [{ id: 'red', label: 'Red team' }] },
+        { id: 'zone', label: 'zone' },
+        { id: 'tier', label: 'tier' },
+      ],
+    })
+    const sparse: Graph = { nodes: [{ id: 'n0', name: 'zero', values: { kind: 'svc', team: 'red', zone: 'east' } }], edges: [] }
+    const view = await mount({ taxonomy: wide, coloring: { fill: { axis: 'team' } } }, sparse)
+    await act(async () => drawn.hover('n0'))
+    expect(view.el.querySelector('.gv-tooltip-values')!.textContent).toBe('Service · east')
+  })
+
+  it("lists the fill's axis too where the node has no fill row", async () => {
+    const view = await mountFilled({ fill: { axis: 'team', values: { red: 'off' } } })
+    await act(async () => drawn.hover('n0'))
+    expect(view.el.querySelector('.gv-tooltip-fill')).toBeNull()
+    expect(view.el.querySelector('.gv-tooltip-values')!.textContent).toBe('Service · red')
+  })
+
+  it('drops the axis values line when chrome.axisValues is off', async () => {
+    const view = await mount({ taxonomy: filled, chrome: { axisValues: false } }, graph)
+    await act(async () => drawn.hover('n0'))
+    expect(view.el.querySelector('.gv-tooltip-values')).toBeNull()
   })
 
   it('neither repaints nor re-reports a colouring rebuilt equal to the last', async () => {

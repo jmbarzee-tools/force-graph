@@ -10,6 +10,9 @@ import type { EdgeStroke } from '../graph/scheme'
 import { NEUTRAL_STROKE } from '../graph/shapes'
 import { DEFAULT_NODE_SCALE } from '../graph/node-scale'
 import type { SimNode } from '../graph/simulation'
+import { fillOf } from '../graph/coloring'
+import type { Fill } from '../graph/coloring'
+import { FillContext } from './graph-view/useFill'
 
 const at = new Map([['a', { x: 0, y: 0 }], ['b', { x: 100, y: 0 }], ['c', { x: 0, y: 10 }], ['d', { x: 100, y: 10 }]])
 const vp = { x: 0, y: 0, scale: 1 }
@@ -54,6 +57,7 @@ interface Paint { op: 'fill' | 'stroke'; x?: number; y?: number; radius?: number
 /** A context that records each fill and stroke, with its arc (none for a path) and the state it was drawn in; every other call does nothing. */
 function recordingCtx() {
   const paints: Paint[] = []
+  const texts: { text: string; color: unknown }[] = []
   let arc: { x: number; y: number; radius: number } | undefined, dash: number[] = []
   const state: Record<string | symbol, unknown> = { lineWidth: 1, globalAlpha: 1 }
   const paint = (op: Paint['op']) => () => {
@@ -66,12 +70,13 @@ function recordingCtx() {
     fill: paint('fill'),
     stroke: paint('stroke'),
     measureText: () => ({ width: 0 }),
+    fillText: (text: string) => { texts.push({ text, color: state.fillStyle }) },
   }
   const ctx = new Proxy(state, {
     get: (t, k) => calls[k as string] ?? (k in t ? t[k] : () => {}),
     set: (t, k, v) => { t[k] = v; return true },
   })
-  return { ctx: ctx as unknown as CanvasRenderingContext2D, paints }
+  return { ctx: ctx as unknown as CanvasRenderingContext2D, paints, texts }
 }
 
 describe('drawRing', () => {
@@ -124,8 +129,8 @@ describe('GraphCanvas', () => {
   })
 
   /** Paints one frame of a canvas over `props`, its viewport at (200, 200), and answers what it painted. */
-  function paintFrame(props: Partial<React.ComponentProps<typeof GraphCanvas>>) {
-    const { ctx, paints } = recordingCtx()
+  function paintFrame(props: Partial<React.ComponentProps<typeof GraphCanvas>>, taxonomy = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind' }] }), fill: Fill | null = null) {
+    const { ctx, paints, texts } = recordingCtx()
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx)
     vi.stubGlobal('ResizeObserver', class {
       constructor(private cb: (entries: unknown[]) => void) {}
@@ -143,11 +148,11 @@ describe('GraphCanvas', () => {
     } as unknown as React.ComponentProps<typeof GraphCanvas>
     const el = document.body.appendChild(document.createElement('div'))
     const root = createRoot(el)
-    act(() => root.render(React.createElement(TaxonomyContext.Provider, { value: createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind' }] }) },
-      React.createElement(GraphCanvas, all))))
+    act(() => root.render(React.createElement(TaxonomyContext.Provider, { value: taxonomy },
+      React.createElement(FillContext.Provider, { value: fill }, React.createElement(GraphCanvas, all)))))
     act(() => frame!(0))
     act(() => root.unmount())
-    return paints
+    return { paints, texts }
   }
 
   const simNode = (id: string, x: number, extra: Partial<SimNode> = {}): SimNode =>
@@ -155,7 +160,7 @@ describe('GraphCanvas', () => {
 
   it('paints stacked nodes\' ghosts behind every edge, and rings only the body', () => {
     // A stacked course at screen (200, 200), and its stacked lab at (300, 200), selected and focused.
-    const paints = paintFrame({
+    const { paints } = paintFrame({
       nodes: [simNode('course', 0, { stack: true }), simNode('lab', 100, { stack: true, parentId: 'course' })],
       edges: [{ id: 'e', sourceId: 'lab', targetId: 'course' }], selectedNodeIds: new Set(['lab']), focusedNodeId: 'lab',
     })
@@ -174,7 +179,7 @@ describe('GraphCanvas', () => {
   it('starts a flash outside the node\'s rings', () => {
     vi.spyOn(performance, 'now').mockReturnValue(1000)
     // Two copies of one entity, the first dashed, hovered and flashing.
-    const paints = paintFrame({
+    const { paints } = paintFrame({
       nodes: [simNode('a', 0, { copyKey: 'k', ring: 'dashed' }), simNode('b', 100, { copyKey: 'k' })],
       hoveredNodeId: 'a', flashNode: { id: 'a', at: 1000 },
     })
@@ -182,5 +187,16 @@ describe('GraphCanvas', () => {
     const halo = paints.find(p => p.op === 'stroke' && p.alpha === 0.55 && p.x === 200)!
     const flash = paints.find(p => p.op === 'stroke' && p.width === 3)!
     expect(flash.radius! - flash.width / 2).toBeGreaterThan(halo.radius! + halo.width / 2)
+  })
+
+  it('draws a node\'s icon in the glyph of the colour that fills it', () => {
+    const pale = { light: { fill: '#eee', border: '#999', glyph: '#111' }, dark: { fill: '#111', border: '#000' } }
+    const taxonomy = createTaxonomy({ styleAxis: 'kind', axes: [
+      { id: 'kind', label: 'kind', values: [{ id: 'svc', icon: '*', color: pale }] },
+      { id: 'team', label: 'team', values: [{ id: 'red', color: { light: { fill: '#c00', border: '#800' }, dark: pale.dark } }] },
+    ] })
+    const nodes = [simNode('n', 0, { values: { kind: 'svc', team: 'red' } })]
+    const glyph = (axis?: string) => paintFrame({ nodes }, taxonomy, fillOf(axis ? { axis } : undefined, { nodes, edges: [] }, taxonomy)).texts.find(t => t.text === '*')!.color
+    expect([glyph(), glyph('team')]).toEqual(['#111', 'white'])
   })
 })

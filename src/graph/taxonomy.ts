@@ -261,6 +261,7 @@ export function createTaxonomy(spec: TaxonomySpec): Taxonomy {
         else {
           colour(`${where}.color.${theme}.fill`, t.fill)
           colour(`${where}.color.${theme}.border`, t.border)
+          if (t.glyph !== undefined) colour(`${where}.color.${theme}.glyph`, t.glyph)
         }
       }
     }

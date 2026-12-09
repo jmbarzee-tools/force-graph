@@ -19,6 +19,7 @@ import { useTheme } from './graph-view/useTheme'
 import type { ThemeChoice } from './graph-view/useTheme'
 import { scopeStyle } from '../styles/tokens'
 import type { ThemeTokens } from '../styles/tokens'
+import { glyphOf } from '../graph/scheme'
 import type { Theme } from '../graph/scheme'
 import { useRecentlyChanged } from './graph-view/useRecentlyChanged'
 import type { RecentlyChanged } from './graph-view/useRecentlyChanged'
@@ -74,7 +75,7 @@ import { NO_OVERRIDES } from '../filter/linked'
 import type { LinkedViewState } from '../filter/linked'
 import React from 'react'
 import './FilterBar.css'
-import { changedAxes, filterAxesOf, filterStatesEqual, isEmptyChosen, listEqual, lockedFor, locksEqual, seedChosen, selects, chosenEqual, withLock, withChosen, withValues } from '../filter/types'
+import { changedAxes, filterAxesOf, filterStatesEqual, isEmptyChosen, isOnly, listEqual, lockedFor, locksEqual, seedChosen, selects, chosenEqual, withLock, withChosen, withValues, onlyValues } from '../filter/types'
 import type { AxisChosen, FilterAxis, FilterState, AxisLocks, HiddenMatches } from '../filter/types'
 import { LockToggle } from './LockToggle'
 import { SearchIcon } from './icons/SearchIcon'
@@ -186,7 +187,7 @@ export function firstLine(items: readonly { top: number; bottom: number }[]): nu
   return onIt.length ? Math.max(...onIt.map(i => i.bottom)) : 0
 }
 
-/** A row's first line of chips, down to the foot of any ground that ends before the next line starts, and how many of its chips lie below it. */
+/** A row's first line of chips, down to the foot of any sub-group that ends before the next line starts, and how many of its chips lie below it. */
 export function rowLine(items: readonly { top: number; bottom: number }[], chips: readonly { top: number; bottom: number }[]): { height: number; rest: number } {
   const line = firstLine(chips)
   const next = Math.min(...chips.filter(c => c.top >= line).map(c => c.top))
@@ -221,14 +222,14 @@ function ChipRow({ className, open, onOpenChange, children }: {
   // change widths, and again whenever the pane's width moves the wrap.
   const measure = React.useCallback(() => {
     const row = ref.current!
-    const ground = row.querySelector<HTMLElement>(':scope > .gv-header-axis-label + .gv-chip-subgroup')
-    if (ground) {
-      delete ground.dataset.breaks
-      ground.style.flexBasis = ''
-      const label = ground.previousElementSibling as HTMLElement
-      if (ground.offsetTop > label.offsetTop + label.offsetHeight) {
-        ground.dataset.breaks = ''
-        ground.style.flexBasis = `${row.offsetLeft + row.offsetWidth - label.offsetLeft - label.offsetWidth - parseFloat(getComputedStyle(row).columnGap)}px`
+    const group = row.querySelector<HTMLElement>(':scope > .gv-header-axis-label + .gv-chip-subgroup')
+    if (group) {
+      delete group.dataset.breaks
+      group.style.flexBasis = ''
+      const label = group.previousElementSibling as HTMLElement
+      if (group.offsetTop > label.offsetTop + label.offsetHeight) {
+        group.dataset.breaks = ''
+        group.style.flexBasis = `${row.offsetLeft + row.offsetWidth - label.offsetLeft - label.offsetWidth - parseFloat(getComputedStyle(row).columnGap)}px`
       }
     }
     const at = (items: Iterable<Element>) => [...items].map(item => {
@@ -463,7 +464,8 @@ export function FilterBar<R extends SearchRecord = SearchRecord>({
         // An `emptyMeans: 'all'` axis with nothing chosen is not "off" — it is
         // matching everything, and the chips say so rather than reading as a
         // filter that hides the lot.
-        const allIncluded = isEmptyChosen(chosen) && filtering?.filter.emptyMeans === 'all'
+        const emptyAll = filtering?.filter.emptyMeans === 'all'
+        const allIncluded = emptyAll && isEmptyChosen(chosen)
         const sum = (chip: FilterChip, of: ReadonlyMap<AxisValue, number> | undefined) => chip.leaves.reduce((n, v) => n + (of?.get(v) ?? 0), 0)
         const render = (chip: FilterChip): React.ReactNode => {
           const pressed = pressedOf(chip, chosen)
@@ -471,6 +473,9 @@ export function FilterBar<R extends SearchRecord = SearchRecord>({
           const hiddenCount = sum(chip, look.hidden)
           const count = look.counts && sum(chip, look.counts)
           const tint = filtering && tintOf(chip, filtering, fill)
+          const style = tint === undefined ? undefined : ({ ['--gv-chip-tint' as string]: `var(${fill.keys.get(tint)!.cssVar})` } as React.CSSProperties)
+          const pair = tint === undefined ? undefined : fill.keys.get(tint)!.color[theme]
+          const disc = pair && { background: pair.fill, color: glyphOf(pair) }
           const cls = [
             look.chipClass,
             allIncluded ? 'all-included' : (pressed ? look.activeClass : ''),
@@ -478,17 +483,24 @@ export function FilterBar<R extends SearchRecord = SearchRecord>({
             look.chipClass === 'gv-chip' && tint === undefined ? 'untinted' : '',
             isChanged ? 'recently-changed' : '',
           ].filter(Boolean).join(' ')
+          const offersOnly = chip.leaves.length > 0 && look.leaves.some(v => !chip.leaves.includes(v))
+          const only = () => change(withChosen(filter, axis, onlyValues(chosen, chip.leaves, look.leaves, emptyAll)), axis)
+          const hint = offersOnly && (isOnly(chosen, chip.leaves, look.leaves, emptyAll) ? s.chipAll : s.chipOnly(chip.label))
+          // A keyboard click may not carry Alt, so Alt+Enter/Space act on keydown and the key's own click is withheld.
+          const onlyKey = (e: React.KeyboardEvent) => offersOnly && e.altKey && (e.key === 'Enter' || e.key === ' ')
           const button = (
             <button
               key={chip.id}
               type="button"
               aria-pressed={pressed}
               className={cls}
-              style={tint === undefined ? undefined : ({ ['--gv-chip-tint' as string]: `var(${fill.keys.get(tint)!.cssVar})` } as React.CSSProperties)}
-              onClick={() => change(withChosen(filter, axis, withValues(chosen, chip.leaves, pressed === false)), axis)}
-              title={chip.tooltip ?? (pressed ? s.chipHide(chip.label) : s.chipShow(chip.label))}
+              style={style}
+              onClick={e => (e.altKey && offersOnly ? only() : change(withChosen(filter, axis, withValues(chosen, chip.leaves, pressed === false)), axis))}
+              onKeyDown={e => { if (onlyKey(e)) { e.preventDefault(); only() } }}
+              onKeyUp={e => { if (onlyKey(e)) e.preventDefault() }}
+              title={[chip.tooltip ?? (pressed ? s.chipHide(chip.label) : s.chipShow(chip.label)), hint].filter(Boolean).join(' · ')}
             >
-              {chip.icon && <span className={look.iconClass}>{chip.icon}</span>}
+              {chip.icon && <span className={look.iconClass + (disc ? ' gv-chip-icon-on-fill' : '')} style={disc}>{chip.icon}</span>}
               <span className={look.labelClass}>{chip.label}</span>
               {count !== undefined && <span className="gv-header-chip-count">{count}</span>}
               {hiddenCount > 0 && (
@@ -499,7 +511,7 @@ export function FilterBar<R extends SearchRecord = SearchRecord>({
             </button>
           )
           return chip.children.length === 0 ? button : (
-            <span key={chip.id} className="gv-chip-subgroup" role="group" aria-label={chip.label}>
+            <span key={chip.id} className="gv-chip-subgroup" role="group" aria-label={chip.label} style={style}>
               {button}
               {chip.children.map(render)}
             </span>

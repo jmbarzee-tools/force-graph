@@ -29,21 +29,21 @@ describe('firstLine', () => {
 })
 
 describe('rowLine', () => {
-  // A label, then a sub-group's ground 2 px proud of its chips.
+  // A label, then a sub-group's box proud of its chips.
   const label = { top: 4, bottom: 21 }
 
-  it('takes its height from a ground taller than its chips', () => {
-    const ground = { top: 0, bottom: 29 }
-    expect(rowLine([label, ground, { top: 35, bottom: 60 }], [label, { top: 2, bottom: 27 }, { top: 35, bottom: 60 }])).toEqual({ height: 29, rest: 1 })
+  it('takes its height from a box taller than its chips', () => {
+    const box = { top: 0, bottom: 29 }
+    expect(rowLine([label, box, { top: 35, bottom: 60 }], [label, { top: 2, bottom: 27 }, { top: 35, bottom: 60 }])).toEqual({ height: 29, rest: 1 })
   })
 
-  it('breaks a ground that wraps at the first line, and counts its chips below it', () => {
+  it('breaks a box that wraps at the first line, and counts its chips below it', () => {
     const wrapped = { top: 0, bottom: 60 }
     const chips = [label, { top: 2, bottom: 27 }, { top: 33, bottom: 58 }, { top: 66, bottom: 91 }]
     expect(rowLine([label, wrapped, { top: 66, bottom: 91 }], chips)).toEqual({ height: 27, rest: 2 })
   })
 
-  it('keeps whole a ground beside one that wraps', () => {
+  it('keeps whole a box beside one that wraps', () => {
     const chips = [label, { top: 2, bottom: 27 }, { top: 33, bottom: 58 }, { top: 2, bottom: 27 }]
     expect(rowLine([label, { top: 0, bottom: 60 }, { top: 0, bottom: 29 }], chips)).toEqual({ height: 29, rest: 1 })
   })
@@ -213,6 +213,83 @@ describe('FilterBar', () => {
     expect(changes.map(f => [...(f.get('team') as Set<string>)])).toEqual([['a', 'b']])
   })
 
+  describe('Alt on a chip', () => {
+    const nested = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind' }, { id: 'team', label: 'team', filter: true, values: [{ id: 'warm', label: 'Warm' }, { id: 'red', parent: 'warm' }, { id: 'amber', parent: 'warm' }] }] })
+    const available = new Map([['team', ['red', 'amber', 'blue']]])
+    async function bar(filter: FilterState, over: { taxonomy?: typeof nested; available?: typeof available } = {}) {
+      const changes: FilterState[] = []
+      const host = document.body.appendChild(document.createElement('div'))
+      const shown = over.available ?? available
+      const [axis] = shown.keys()
+      await act(async () => {
+        createRoot(host).render(React.createElement(FilterBar, { taxonomy: over.taxonomy ?? nested, axes: [axis!], available: shown, filter, onFilterChange: next => { changes.push(next) } }))
+      })
+      const chip = (label: string) => [...host.querySelectorAll<HTMLElement>('.gv-chip')].find(c => c.querySelector('.gv-chip-label')?.textContent === label)!
+      const sent = (el: HTMLElement, init: KeyboardEventInit) => act(async () => { el.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })) })
+      return { chip, changes, sent, chosen: () => changes.map(f => f.get(axis!)) }
+    }
+    const all: FilterState = new Map([['team', { except: new Set<string>() }]])
+    const alt = { altKey: true, bubbles: true } as MouseEventInit
+
+    it('keeps only that chip\'s values, as an inclusion', async () => {
+      const { chip, chosen } = await bar(all)
+      await act(async () => { chip('blue').dispatchEvent(new MouseEvent('click', alt)) })
+      expect(chosen()).toEqual([new Set(['blue'])])
+    })
+
+    it('keeps only a sub-group\'s children from its label', async () => {
+      const { chip, chosen } = await bar(all)
+      await act(async () => { chip('Warm').dispatchEvent(new MouseEvent('click', alt)) })
+      expect(chosen()).toEqual([new Set(['red', 'amber'])])
+    })
+
+    it('brings every value back from a chip already alone, and says so in its title', async () => {
+      const { chip, chosen } = await bar(new Map([['team', new Set(['blue'])]]))
+      expect(chip('blue').title).toMatch(/Alt-click: show all$/)
+      expect(chip('red').title).toMatch(/Alt-click: only red$/)
+      await act(async () => { chip('blue').dispatchEvent(new MouseEvent('click', alt)) })
+      expect(chosen()).toEqual([{ except: new Set() }])
+    })
+
+    const narrowing = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind' }, { id: 'site', label: 'site', filter: { emptyMeans: 'all' } }] })
+    const sites = { taxonomy: narrowing, available: new Map([['site', ['x', 'y']]]) }
+
+    it('restores an emptyMeans \'all\' axis to its empty inclusion', async () => {
+      const { chip, chosen } = await bar(new Map([['site', new Set(['x'])]]), sites)
+      await act(async () => { chip('x').dispatchEvent(new MouseEvent('click', alt)) })
+      expect(chosen()).toEqual([new Set()])
+    })
+
+    it('gives a chip standing for every value no only: no hint, a plain click', async () => {
+      const { chip, chosen } = await bar(new Map([['team', new Set(['a'])]]), { taxonomy, available: new Map([['team', ['a']]]) })
+      expect(chip('a').title).toBe('Hide a')
+      await act(async () => { chip('a').dispatchEvent(new MouseEvent('click', alt)) })
+      expect(chosen()).toEqual([new Set()])
+    })
+
+    it('reads an empty inclusion on an emptyMeans \'all\' axis as every value shown', async () => {
+      const { chip } = await bar(new Map(), sites)
+      expect(chip('x').title).toMatch(/Alt-click: only x$/)
+    })
+
+    it('leaves the Space keyup after Alt+Space from toggling the chip back', async () => {
+      const { chip, chosen, sent } = await bar(all)
+      await sent(chip('red'), { key: ' ', altKey: true })
+      const up = new KeyboardEvent('keyup', { key: ' ', altKey: true, bubbles: true, cancelable: true })
+      await act(async () => { chip('red').dispatchEvent(up) })
+      expect(up.defaultPrevented).toBe(true)
+      expect(chosen()).toEqual([new Set(['red'])])
+    })
+
+    it('takes Alt+Enter and Alt+Space from the keyboard, and leaves a plain Enter to the click', async () => {
+      const { chip, chosen, sent } = await bar(all)
+      await sent(chip('red'), { key: 'Enter', altKey: true })
+      await sent(chip('amber'), { key: ' ', altKey: true })
+      await sent(chip('blue'), { key: 'Enter' })
+      expect(chosen()).toEqual([new Set(['red']), new Set(['amber'])])
+    })
+  })
+
   it('badges chips with faceted counts: each axis under the other\'s choice', async () => {
     const faceted = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind' }, { id: 'team', label: 'team', filter: true }, { id: 'site', label: 'site', filter: { emptyMeans: 'all' } }] })
     const graph = { nodes: [['a', 'x'], ['a', 'y'], ['b', 'y']].map(([team, site], i) => ({ id: `${i}`, name: team, values: { team, site } })), edges: [] }
@@ -246,6 +323,18 @@ describe('FilterBar', () => {
       expect(['Warm', 'red', 'amber', 'Other'].map(l => chip(l).getAttribute('aria-pressed'))).toEqual(['mixed', 'true', 'false', 'true'])
     })
 
+    it('lends its box its own tint, for the border that wears its state', async () => {
+      const warm = fillOf({ axis: 'team' }, { nodes: ['red', 'amber'].map(team => ({ id: team, name: team, values: { team } })), edges: [] }, nested)
+      const host = document.createElement('div')
+      await act(async () => {
+        createRoot(host).render(React.createElement(FillContext.Provider, { value: warm },
+          React.createElement(FilterBar, { taxonomy: nested, axes: ['team'], available: leaves, filter: new Map(), onFilterChange: () => {} })))
+      })
+      const group = host.querySelector<HTMLElement>('.gv-chip-subgroup')!
+      const tint = group.style.getPropertyValue('--gv-chip-tint')
+      expect([tint, (group.firstElementChild as HTMLElement).style.getPropertyValue('--gv-chip-tint')]).toEqual([expect.stringMatching(/^var\(--gv-node-/), tint])
+    })
+
     it('turns every leaf off while any is on, then every one on', async () => {
       const some = await bar(new Map([['team', { except: new Set(['amber']) }]]))
       await act(async () => { some.chip('Warm').click() })
@@ -256,7 +345,7 @@ describe('FilterBar', () => {
     })
 
     it('breaks on the name\'s line, across the room left there, only while it would wrap below the name', async () => {
-      // A 400 px row with a 6 px gap and a 50 px name; the ground drops to the second line while it wraps.
+      // A 400 px row with a 6 px gap and a 50 px name; the box drops to the second line while it wraps.
       let wraps = true
       const box = (e: HTMLElement) => e.classList.contains('gv-chip-row') ? { left: 0, width: 400, top: 0, height: 60 }
         : e.classList.contains('gv-header-axis-label') ? { left: 0, width: 50, top: 4, height: 17 }
@@ -274,11 +363,11 @@ describe('FilterBar', () => {
           root.render(React.createElement(FilterBar, { taxonomy: nested, axes: ['team'], available: leaves, filter: new Map(), onFilterChange: () => {} }))
         })
         await render()
-        const ground = host.querySelector<HTMLElement>('.gv-chip-subgroup')!
-        expect([ground.dataset.breaks, ground.style.flexBasis]).toEqual(['', '344px'])
+        const group = host.querySelector<HTMLElement>('.gv-chip-subgroup')!
+        expect([group.dataset.breaks, group.style.flexBasis]).toEqual(['', '344px'])
         wraps = false
         await render()
-        expect([ground.dataset.breaks, ground.style.flexBasis]).toEqual([undefined, ''])
+        expect([group.dataset.breaks, group.style.flexBasis]).toEqual([undefined, ''])
       } finally {
         style.remove()
         for (const [k, d] of saved) Object.defineProperty(HTMLElement.prototype, k, d)

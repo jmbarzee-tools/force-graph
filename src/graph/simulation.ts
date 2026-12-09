@@ -491,16 +491,6 @@ const MAX_POSITION = 1e6
 // *further* within the same window rather than dragging the tail out *longer*.
 const REHEAT_TICKS = 200
 
-/**
- * The edges a visible set springs: the graph's own, with both ends visible.
- * A graduated edge (re-pointed for drawing across a hidden node) is never
- * sprung — so the controls read this same predicate to offer pull tokens
- * (`components/graph-view/present.ts`), and nothing else restates it.
- */
-export function sprungEdges(edges: readonly GraphEdge[], visibleIds: ReadonlySet<string>): GraphEdge[] {
-  return edges.filter(e => visibleIds.has(e.sourceId) && visibleIds.has(e.targetId))
-}
-
 /** The force parameters, the tables they resolve to, and the frame those place the simulation's graph in. */
 export interface Layout {
   readonly params: ForceParams
@@ -531,11 +521,18 @@ export class Simulation {
   // params (`Layout`).
   private resolved: ResolvedPhysics
   private frame: LayoutFrame
-  // Each edge's spring category, classified once per (edges, resolved) rather
-  // than per tick: an edge's category depends on the edge, its endpoints'
-  // style values and the declared table, none of which change between ticks. Built on
-  // first use and dropped whenever the tables are re-resolved.
+  // Each sprung edge's spring category, classified once per (edges, resolved)
+  // rather than per tick: an edge's category depends on the edge, its
+  // endpoints' style values and the declared table, none of which change
+  // between ticks. Built on first use, and dropped whenever the tables are
+  // re-resolved or a tick springs a different edge list.
   private springByEdge: Map<string, EdgeCategory> | null = null
+  // The edge list `springByEdge` classifies: the graph's own, or the edges a
+  // tick's visible subgraph draws, graduated ones among them, with the host
+  // edge each stands for (by drawn id; an edge absent stands for itself).
+  private sprung: readonly GraphEdge[]
+  private sprungOrigins: ReadonlyMap<string, string> | undefined
+  private edgeById: Map<string, GraphEdge>
   // The multiplier on each edge's stiffness the view's glow cohesion asks
   // for, by edge id; an edge absent is unchanged. Folded into the
   // classification above, so it costs nothing per tick.
@@ -593,6 +590,8 @@ export class Simulation {
     }
 
     this.edges = graph.edges
+    this.sprung = graph.edges
+    this.edgeById = new Map(graph.edges.map(e => [e.id, e]))
   }
 
   getNode(id: string): SimNode | undefined {
@@ -621,14 +620,30 @@ export class Simulation {
     ]
   }
 
-  tick(visibleIds?: Set<string>): void {
+  /**
+   * Step the forces once. A `visible` subgraph limits them to its nodes and
+   * springs exactly the edges it draws: a graduated edge (re-pointed across a
+   * hidden node) acts on the pair it is drawn between, with the spring of the
+   * host edge it stands for (`origins`). Without one, every node and edge of
+   * the graph acts.
+   */
+  tick(visible?: {
+    readonly ids: ReadonlySet<string>
+    readonly edges: readonly GraphEdge[]
+    readonly origins?: ReadonlyMap<string, string>
+  }): void {
     if (this.isStable()) return
 
-    const active = visibleIds
-      ? this.nodes.filter(n => visibleIds.has(n.id))
+    const active = visible
+      ? this.nodes.filter(n => visible.ids.has(n.id))
       : this.nodes
 
-    const activeEdges = visibleIds ? sprungEdges(this.edges, visibleIds) : this.edges
+    const activeEdges = visible ? visible.edges : this.edges
+    if (activeEdges !== this.sprung) {
+      this.sprung = activeEdges
+      this.sprungOrigins = visible?.origins
+      this.springByEdge = null
+    }
 
     // Forces — each scaled by the current alpha, mutating node velocities.
     // (Implemented in ./forces, one function per category.) Center gravity is
@@ -752,19 +767,20 @@ export class Simulation {
 
   private classifyEdges(): Map<string, EdgeCategory> {
     const byEdge = new Map<string, EdgeCategory>()
-    for (const edge of this.edges) {
-      const src = this.nodeMap.get(edge.sourceId)
-      const tgt = this.nodeMap.get(edge.targetId)
+    for (const edge of this.sprung) {
+      const origin = this.edgeById.get(this.sprungOrigins?.get(edge.id) ?? edge.id) ?? edge
+      const src = this.nodeMap.get(origin.sourceId)
+      const tgt = this.nodeMap.get(origin.targetId)
       if (!src || !tgt) continue
-      const cat = springFor(this.resolved.spring, edge, src, tgt)
+      const cat = springFor(this.resolved.spring, origin, src, tgt)
       const k = this.cohesion.get(edge.id)
       byEdge.set(edge.id, k === undefined ? cat : { ...cat, strength: cat.strength * k })
     }
     return byEdge
   }
 
-  // Loud on a miss: every edge the simulation owns is classified above, so an
-  // absent entry means the cache and the edge list have come apart.
+  // Loud on a miss: every edge the simulation springs is classified above, so
+  // an absent entry means the cache and the edge list have come apart.
   private edgeCategory = (edge: GraphEdge): EdgeCategory => {
     const cats = this.springByEdge ?? (this.springByEdge = this.classifyEdges())
     const cat = cats.get(edge.id)
