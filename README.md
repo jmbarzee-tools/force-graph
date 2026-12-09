@@ -255,9 +255,11 @@ one.
   than 0 there, sized and lit by that count over the heaviest bucket in the
   whole graph. A comet crosses its edge in
   0.8 s of real time, whatever the edge's length or the playback's pace, so
-  comets that leave together arrive together, and one a pause catches
-  finishes its crossing. An edge carries at most three at once, and a seek
-  sends the last two buckets it passed. A graph with a `window` may also
+  comets that leave together arrive together, and leaves the edge a glow
+  that fades. A pause holds every comet, glow and pulse where it is, to be
+  hovered and clicked, until play resumes or a seek clears it. An edge
+  carries at most three at once, and a seek sends the last two buckets it
+  passed. A graph with a `window` may also
   give `calls`, one `Call` per attempt: `{ id, edgeId, calledAt,
   startedAt?, endedAt?, attempt?, outcome? }`, its times on the clock, each
   played as a comet out, a wait at the callee, a busy callee and the result
@@ -265,7 +267,7 @@ one.
   ended badly or landed on a node outside its span as a mark where it ended. A comet of a
   call, crossing or waiting, or its mark, hands its record to `onCallHover` and
   `onCallClick`. Changing only `calls` keeps the layout running. Under `prefers-reduced-motion` no
-  comet is sent and a waiting call sits still.
+  comet is sent, and a waiting call and a busy callee sit still.
   The pane's scrubber seeks,
   plays from the playhead to the window's end at `playbackSpeed` clock units
   per real second (default: the window's span over 10 s), skipping a quiet

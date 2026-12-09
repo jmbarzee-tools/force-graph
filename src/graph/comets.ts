@@ -9,6 +9,8 @@ import { seriesOf } from './model'
 
 /** How long, in real milliseconds, a comet takes to cross its edge. */
 export const COMET_MS = 800
+/** How long, in real milliseconds, a comet's edge keeps the glow its passage leaves, fading, once the comet lands. */
+export const GLOW_MS = 600
 /** The most comets one edge carries at once; a departure onto a full edge is dropped, so none in flight vanishes before it lands. */
 export const COMETS_PER_EDGE = 3
 /** The most bucket starts, or call times, one move of the playhead sends comets for: a long seek sends the last few, not every one it passed. */
@@ -17,7 +19,7 @@ export const BUCKETS_PER_MOVE = 2
 /** Which way a comet crosses its edge: source to target, or back. */
 export type Direction = 'forward' | 'reverse'
 
-/** One comet: the edge it crosses and which way, when it left (a `performance.now()` time), its intensity in `(0, 1]`, and the call it carries, if any. */
+/** One comet: the edge it crosses and which way, when it left (a time on the replay layer's clock), its intensity in `(0, 1]`, and the call it carries, if any. */
 export interface Comet {
   readonly edgeId: string
   readonly direction: Direction
@@ -57,12 +59,16 @@ export function departures(edges: readonly GraphEdge[], window: TimeWindow | und
   return out
 }
 
-/** The comets still crossing at `now`, with `sent` added where its edge has room: each edge holds `COMETS_PER_EDGE`, the earliest to leave. */
+/** Whether `comet` is still crossing its edge at `now`. */
+export const crossing = (comet: Comet, now: number): boolean => now - comet.at < COMET_MS
+
+/** The comets still crossing or glowing at `now`, with `sent` added where its edge has room: each edge carries `COMETS_PER_EDGE` crossing, the earliest to leave. */
 export function inFlight(comets: readonly Comet[], sent: readonly Comet[], now: number): Comet[] {
   const perEdge = new Map<string, number>()
   return [...comets, ...sent].filter(c => {
+    if (!crossing(c, now)) return now - c.at < COMET_MS + GLOW_MS
     const n = perEdge.get(c.edgeId) ?? 0
-    if (now - c.at >= COMET_MS || n >= COMETS_PER_EDGE) return false
+    if (n >= COMETS_PER_EDGE) return false
     perEdge.set(c.edgeId, n + 1)
     return true
   })
@@ -71,4 +77,9 @@ export function inFlight(comets: readonly Comet[], sent: readonly Comet[], now: 
 /** How far along its edge a comet is at `now`, in `[0, 1]`. */
 export function progressOf(comet: Comet, now: number): number {
   return Math.min(1, Math.max(0, (now - comet.at) / COMET_MS))
+}
+
+/** How bright the glow a comet leaves on its edge is at `now`, in `[0, 1]`: whole while it crosses, fading out over `GLOW_MS` once it lands. */
+export function glowOf(comet: Comet, now: number): number {
+  return Math.min(1, Math.max(0, 1 - (now - comet.at - COMET_MS) / GLOW_MS))
 }

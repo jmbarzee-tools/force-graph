@@ -7,6 +7,8 @@ import { TaxonomyContext } from './graph-view/useTaxonomy'
 import { createTaxonomy, engineOf } from '../graph/taxonomy'
 import { DEFAULT_NODE_SCALE, nodeSizeMul } from '../graph/node-scale'
 import type { SimNode } from '../graph/simulation'
+import { COMET_MS } from '../graph/comets'
+import { LayerClock } from './graph-view/layerClock'
 
 // One node at world (0, 0), drawn at screen (100, 100); (300, 300) is empty.
 const node: SimNode = { id: 'a', name: 'a', values: {}, x: 0, y: 0, vx: 0, vy: 0, pinned: false }
@@ -24,7 +26,7 @@ const render = (extra: Record<string, unknown> = {}) => act(async () => root.ren
     focusedNodeId: null, flashNode: null, searchMatchIds: null, running: false, edgeStrokes: new Map(), edgeComets: new Map(), edgeOffsets: new Map(), edgeLabels: new Map(),
     undirectedEdges: new Set(), activeSection: null, activePushBucket: null, activeGravityBucket: null, activePullEdge: null,
     glows: [], markedEdges: new Set(), dimmedNodes: new Set(), dimmedEdges: new Set(),
-    comets: { current: [] }, waitingCalls: [], twoWayEdges: new Set(), busyNodes: new Set(), endMarks: [],
+    comets: { current: [] }, clock: new LayerClock(), waitingCalls: [], twoWayEdges: new Set(), busyNodes: new Set(), endMarks: [],
     // No forceParams, resolved, overlay or theme: only the draw loop reads
     // them, and a canvas with no context never runs it.
     allEndMarks: extra.endMarks ?? [],
@@ -44,7 +46,10 @@ beforeEach(async () => {
   await render()
   canvas = el.querySelector('canvas')!
 })
-afterEach(() => act(() => root.unmount()))
+afterEach(() => {
+  vi.restoreAllMocks()
+  return act(() => root.unmount())
+})
 
 const fire = (type: string, x: number, y: number, ctrlKey = false) =>
   act(async () => { canvas.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, ctrlKey })) })
@@ -158,10 +163,9 @@ it('hovers and clicks a mark before the node it overlaps', async () => {
 
 it('hovers and clicks a node over a comet crossing from it', async () => {
   // A comet just leaving a's rim, inside a's reach.
-  vi.spyOn(performance, 'now').mockReturnValue(1000)
   const b: SimNode = { ...node, id: 'b', x: 200 }
   const call = { id: 'c', edgeId: 'e', calledAt: 0 }
-  await render({ nodes: [node, b], edges: [{ id: 'e', sourceId: 'a', targetId: 'b' }], comets: { current: [{ edgeId: 'e', direction: 'forward', at: 1000, intensity: 1, call }] } })
+  await render({ nodes: [node, b], edges: [{ id: 'e', sourceId: 'a', targetId: 'b' }], comets: { current: [{ edgeId: 'e', direction: 'forward', at: 0, intensity: 1, call }] } })
   const r = engineOf(taxonomy).nodeStyleOf(node).size.r * nodeSizeMul(1, DEFAULT_NODE_SCALE)
   await fire('pointermove', 100 + r, 100)
   expect(props.onHoverNode).toHaveBeenLastCalledWith('a')
@@ -170,6 +174,33 @@ it('hovers and clicks a node over a comet crossing from it', async () => {
   await fire('pointerup', 100 + r, 100)
   expect(props.onSelectNode).toHaveBeenCalledWith('a', false)
   expect(props.onClickCall).not.toHaveBeenCalled()
+})
+
+it('holds a comet paused mid-edge where it is, hits it there, and resumes it from there', async () => {
+  const real = vi.spyOn(performance, 'now').mockReturnValue(0)
+  const clock = new LayerClock()
+  clock.run(true)
+  const b: SimNode = { ...node, id: 'b', x: 200 }
+  const call = { id: 'c', edgeId: 'e', calledAt: 0 }
+  await render({ nodes: [node, b], edges: [{ id: 'e', sourceId: 'a', targetId: 'b' }], clock, comets: { current: [{ edgeId: 'e', direction: 'forward', at: 0, intensity: 1, call }] } })
+  // The comet runs from a's rim to 2 px short of b's, a at screen (100, 100) and b at (300, 100).
+  const r = engineOf(taxonomy).nodeStyleOf(node).size.r * nodeSizeMul(1, DEFAULT_NODE_SCALE)
+  const x = (progress: number) => 100 + r + progress * (198 - 2 * r)
+  const hit = (progress: number) => expect.objectContaining({ call, x: expect.closeTo(x(progress)), y: 100 })
+
+  real.mockReturnValue(COMET_MS / 2)
+  clock.run(false)
+  real.mockReturnValue(COMET_MS / 2 + 1000)
+  await fire('pointermove', x(0.5), 100)
+  expect(props.onHoverCall).toHaveBeenLastCalledWith(hit(0.5))
+  await fire('pointerdown', x(0.5), 100)
+  await fire('pointerup', x(0.5), 100)
+  expect(props.onClickCall).toHaveBeenCalledWith(call)
+
+  clock.run(true)
+  real.mockReturnValue(COMET_MS / 2 + 1000 + COMET_MS / 4)
+  await fire('pointermove', x(0.75), 100)
+  expect(props.onHoverCall).toHaveBeenLastCalledWith(hit(0.75))
 })
 
 it('keeps the context menu shut on Ctrl+click only', () => {

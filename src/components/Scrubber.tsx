@@ -19,7 +19,10 @@ interface ScrubberProps {
   window: TimeWindow
   /** A clock value in `[since, until]`, or null for the whole window. */
   playhead: number | null
-  onPlayheadChange: (next: number | null) => void
+  /** Each move of the playhead: a seek's, or play's own step. */
+  onPlayheadChange: (next: number | null, seek: boolean) => void
+  playing: boolean
+  onPlayingChange: (playing: boolean) => void
   label?: (at: number) => string
   /** Clock units per real second. */
   speed?: number
@@ -27,11 +30,10 @@ interface ScrubberProps {
   quietUntil: (at: number) => number | null
 }
 
-export function Scrubber({ window: span, playhead, onPlayheadChange, label = NUMBER.format, speed = (span.until - span.since) / PLAY_S, quietUntil }: ScrubberProps) {
+export function Scrubber({ window: span, playhead, onPlayheadChange, playing, onPlayingChange, label = NUMBER.format, speed = (span.until - span.since) / PLAY_S, quietUntil }: ScrubberProps) {
   const s = useStrings()
-  const [playing, setPlaying] = React.useState(false)
   const [skipping, setSkipping] = React.useState(false)
-  const latest = useLatest({ playhead, onPlayheadChange, quietUntil })
+  const latest = useLatest({ playhead, onPlayheadChange, onPlayingChange, quietUntil })
 
   // Play runs from the playhead (the start, from the whole window or the
   // end) to the end at `speed`, then pauses.
@@ -57,9 +59,9 @@ export function Scrubber({ window: span, playhead, onPlayheadChange, label = NUM
       }
       passed = end !== null && at >= end
       setSkipping(skip !== undefined)
-      latest.current.onPlayheadChange(at)
+      latest.current.onPlayheadChange(at, false)
       if (at < span.until) id = requestAnimationFrame(step)
-      else setPlaying(false)
+      else latest.current.onPlayingChange(false)
     })
     return () => {
       cancelAnimationFrame(id)
@@ -69,8 +71,8 @@ export function Scrubber({ window: span, playhead, onPlayheadChange, label = NUM
 
   const text = playhead === null ? `${label(span.since)} – ${label(span.until)}` : label(playhead)
   const seek = (next: number | null) => {
-    setPlaying(false)
-    onPlayheadChange(next)
+    onPlayingChange(false)
+    onPlayheadChange(next, true)
   }
 
   const notice = <>
@@ -84,7 +86,7 @@ export function Scrubber({ window: span, playhead, onPlayheadChange, label = NUM
     <div className="gv-scrubber">
       <button
         className="gv-scrubber-btn"
-        onClick={() => setPlaying(p => !p)}
+        onClick={() => onPlayingChange(!playing)}
         aria-label={playing ? s.scrubberPause : s.scrubberPlay}
         title={playing ? s.scrubberPause : s.scrubberPlay}
       >

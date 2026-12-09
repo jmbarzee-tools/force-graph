@@ -30,7 +30,7 @@ const drawn = vi.hoisted(() => ({
   select: (_id: string | null, _additive: boolean) => {}, lasso: (_ids: string[]) => {}, selected: new Set<string>() as ReadonlySet<string>,
   ring: null as ResolvedColoring | null, glows: [] as readonly Glow[], fill: undefined as Fill | undefined,
   dimmedNodes: new Set<string>() as ReadonlySet<string>, dimmedEdges: new Set<string>() as ReadonlySet<string>,
-  comets: { current: [] as Comet[] }, nodes: [] as { id: string }[], edges: [] as { id: string }[],
+  comets: { current: [] as Comet[] }, clock: undefined as { running: boolean } | undefined, nodes: [] as { id: string }[], edges: [] as { id: string }[],
   waitingCalls: [] as readonly Call[], busyNodes: new Set<string>() as ReadonlySet<string>,
   twoWayEdges: new Set<string>() as ReadonlySet<string>, endMarks: [] as readonly EndMark[],
   hoverCall: (_hit: CallHit | MarkHit | null) => {}, clickCall: (_call: Call) => {},
@@ -42,12 +42,12 @@ vi.mock('./GraphCanvas', async () => {
     edgeStrokes: typeof drawn.strokes; onHoverNode: typeof drawn.hover; onHoverEdge: typeof drawn.hoverEdge; hoveredEdgeId: string | null
     onSelectNode: typeof drawn.select; onLassoSelect: typeof drawn.lasso; selectedNodeIds: ReadonlySet<string>; ring: ResolvedColoring | null
     nodes: typeof drawn.nodes; edges: typeof drawn.edges
-    glows: readonly Glow[]; comets: typeof drawn.comets; dimmedNodes: ReadonlySet<string>; dimmedEdges: ReadonlySet<string>
+    glows: readonly Glow[]; comets: typeof drawn.comets; clock: typeof drawn.clock; dimmedNodes: ReadonlySet<string>; dimmedEdges: ReadonlySet<string>
     waitingCalls: readonly Call[]; busyNodes: ReadonlySet<string>; onHoverCall: typeof drawn.hoverCall; onClickCall: typeof drawn.clickCall
     twoWayEdges: ReadonlySet<string>; endMarks: typeof drawn.endMarks
   }) => {
     drawn.strokes = props.edgeStrokes; drawn.hover = props.onHoverNode; drawn.hoverEdge = props.onHoverEdge; drawn.hoveredEdgeId = props.hoveredEdgeId
-    drawn.select = props.onSelectNode; drawn.lasso = props.onLassoSelect; drawn.selected = props.selectedNodeIds; drawn.ring = props.ring; drawn.glows = props.glows; drawn.comets = props.comets; drawn.fill = useContext(FillContext)!
+    drawn.select = props.onSelectNode; drawn.lasso = props.onLassoSelect; drawn.selected = props.selectedNodeIds; drawn.ring = props.ring; drawn.glows = props.glows; drawn.comets = props.comets; drawn.clock = props.clock; drawn.fill = useContext(FillContext)!
     drawn.nodes = props.nodes; drawn.edges = props.edges
     drawn.dimmedNodes = props.dimmedNodes; drawn.dimmedEdges = props.dimmedEdges
     drawn.waitingCalls = props.waitingCalls; drawn.busyNodes = props.busyNodes; drawn.hoverCall = props.onHoverCall; drawn.clickCall = props.onClickCall
@@ -348,9 +348,9 @@ describe('calls', () => {
   it('sends a comet out at each calledAt and back at each endedAt, and no bucket comet down an edge with calls', async () => {
     const render = await view()
     await render(0.5)
-    drawn.comets.current = []
+    drawn.comets.current = [{ edgeId: 'e', direction: 'forward', at: 0, intensity: 1 }]
     await render(1.5)
-    // The seek passed 1, 1.4 and 1.5: the last two times send.
+    // The seek clears what was in flight, and passed 1, 1.4 and 1.5: the last two times send.
     expect(sent()).toEqual([['e', 'forward', undefined], ['d', 'reverse', 1], ['d', 'forward', 2]])
   })
 
@@ -542,6 +542,21 @@ describe('the scrubber', () => {
     await frame(3000)
     await frame(4000)
     expect(onPlayheadChange.mock.lastCall![0]).toBeCloseTo(1.5)
+  })
+
+  it('runs the replay layer while it plays, keeping what is in flight, and holds it while paused', async () => {
+    const view = await mount({ defaultPlayhead: 0, playbackSpeed: 0.5 }, busy)
+    const toggle = () => act(async () => view.el.querySelector<HTMLButtonElement>('.gv-scrubber-btn')!.click())
+    expect(drawn.clock!.running).toBe(false)
+    await toggle()
+    expect(drawn.clock!.running).toBe(true)
+    const flying: Comet = { edgeId: 'b', direction: 'forward', at: 0, intensity: 1 }
+    drawn.comets.current = [flying]
+    await frame(1000)
+    await frame(1100)
+    expect(drawn.comets.current).toContain(flying)
+    await toggle()
+    expect(drawn.clock!.running).toBe(false)
   })
 
   it('pauses at the window\'s end', async () => {

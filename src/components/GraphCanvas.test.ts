@@ -8,7 +8,8 @@ import { createTaxonomy, engineOf } from '../graph/taxonomy'
 import type { Call, GraphEdge } from '../graph/model'
 import type { EndMark } from '../graph/outcomes'
 import type { EdgeStroke } from '../graph/scheme'
-import { NEUTRAL_STROKE } from '../graph/shapes'
+import { COMET_SIZE, NEUTRAL_STROKE } from '../graph/shapes'
+import { COMET_MS, GLOW_MS } from '../graph/comets'
 import { DEFAULT_NODE_SCALE, nodeSizeMul } from '../graph/node-scale'
 import type { SimNode } from '../graph/simulation'
 import { fillOf } from '../graph/coloring'
@@ -21,6 +22,8 @@ const ab: GraphEdge = { id: 'ab', sourceId: 'a', targetId: 'b' }
 const cd: GraphEdge = { id: 'cd', sourceId: 'c', targetId: 'd' }
 const none = new Map<string, number>()
 const drawn = new Map<GraphEdge, EdgeStroke>()
+// The replay layer reads the real time each test fixes.
+const realClock = { running: false, now: () => performance.now() }
 
 describe('edgeAt', () => {
   it('takes the nearest of the edges in reach', () => {
@@ -149,7 +152,7 @@ describe('GraphCanvas', () => {
       edges: [], viewport: { x: 200, y: 200, scale: 1 }, nodeScale: DEFAULT_NODE_SCALE, theme: 'light',
       selectedNodeIds: new Set(), focusedNodeId: null, highlightedNodes: null, highlightedEdges: null, hoveredNodeId: null,
       hoveredEdgeId: null, flashNode: null, searchMatchIds: null, running: false, edgeStrokes: new Map(), edgeComets: new Map(), edgeOffsets: new Map(), edgeLabels: new Map(),
-      undirectedEdges: new Set(), activeSection: null, glows: [], markedEdges: new Set(), dimmedNodes: new Set(), dimmedEdges: new Set(), comets: { current: [] },
+      undirectedEdges: new Set(), activeSection: null, glows: [], markedEdges: new Set(), dimmedNodes: new Set(), dimmedEdges: new Set(), comets: { current: [] }, clock: realClock,
       waitingCalls: [], twoWayEdges: new Set(), busyNodes: new Set(), endMarks: [], ...props,
     }
     const all = { allEndMarks: base.endMarks, ...base } as unknown as React.ComponentProps<typeof GraphCanvas>
@@ -251,7 +254,7 @@ describe('GraphCanvas', () => {
       const edgeComets = new Map([[edges[0]!, { forward: stroke, reverse: stroke }]])
       const { paints } = paintFrame({ nodes, edges, edgeComets, twoWayEdges: new Set(['e']), comets: { current: [{ edgeId: 'e', direction: 'reverse', at: 600, intensity: 1, call }] } })
       const ring = paints.find(p => p.op === 'stroke' && p.radius === 2 * size && p.x! > 200 && p.x! < 300)!
-      const tail = paints.filter(p => p.line && p.line[1] === 197)
+      const tail = paints.filter(p => p.line && p.line[1] === 197 && p.width !== (2 * size) / COMET_SIZE)
       expect(tail.length).toBeGreaterThan(0)
       // Each tail stroke, with its round caps, lies behind the ring: right of its trailing edge, as the comet moves left.
       for (const { line, width } of tail) expect(Math.min(line![0], line![2]) - width / 2).toBeGreaterThanOrEqual(ring.x! + ring.radius!)
@@ -264,7 +267,7 @@ describe('GraphCanvas', () => {
           nodes: [simNode('a', 0), simNode('b', far)], edges, twoWayEdges: new Set(['e']),
           comets: { current: [{ edgeId: 'e', direction: 'reverse', at: 600, intensity: 1, call }] },
         })
-        const xs = paints.filter(p => p.line && p.line[1] === 197).flatMap(p => [p.line![0], p.line![2]])
+        const xs = paints.filter(p => p.line && p.line[1] === 197 && p.width !== 2).flatMap(p => [p.line![0], p.line![2]])
         return Math.max(...xs) - Math.min(...xs)
       }
       expect(span(1000)).toBeCloseTo(60)
@@ -310,7 +313,7 @@ describe('GraphCanvas', () => {
         nodes, edges, viewport: { x: 200, y: 200, scale: 1 }, nodeScale: DEFAULT_NODE_SCALE, theme: 'light',
         selectedNodeIds: new Set(), focusedNodeId: null, highlightedNodes: null, highlightedEdges: null, hoveredNodeId: null,
         hoveredEdgeId: null, flashNode: null, searchMatchIds: null, running: false, edgeStrokes: new Map(), edgeComets: new Map(), edgeOffsets: new Map(), edgeLabels: new Map(),
-        undirectedEdges: new Set(), activeSection: null, glows: [], markedEdges: new Set(), dimmedNodes: new Set(), dimmedEdges: new Set(), comets: { current: [] },
+        undirectedEdges: new Set(), activeSection: null, glows: [], markedEdges: new Set(), dimmedNodes: new Set(), dimmedEdges: new Set(), comets: { current: [] }, clock: realClock,
         waitingCalls, twoWayEdges: new Set(), busyNodes: new Set(), endMarks: [], allEndMarks: [], onHoverNode: () => {}, onHoverEdge: () => {}, onHoverCall,
       }) as unknown as React.ComponentProps<typeof GraphCanvas>
       const el = document.body.appendChild(document.createElement('div'))
@@ -326,9 +329,22 @@ describe('GraphCanvas', () => {
       act(() => root.unmount())
     })
 
-    it('marks its callee busy with one more ring', () => {
-      const rings = (busyNodes: Set<string>) => paintFrame({ nodes, edges, busyNodes }).paints.filter(p => p.op === 'stroke' && p.x === 300).length
-      expect(rings(new Set(['b']))).toBe(rings(new Set()) + 1)
+    it('leaves its edge a glow that fades once it lands', () => {
+      const glow = (now: number) => paintFrame({ nodes, edges, clock: { running: false, now: () => now }, comets: { current: [{ edgeId: 'e', direction: 'forward', at: 0, intensity: 1, call }] } })
+        .paints.filter(p => p.line && p.line[1] === 200 && p.width === 2)
+      expect(glow(COMET_MS / 2).map(p => p.alpha)).toEqual([0.3])
+      const [faded, ...rest] = glow(COMET_MS + GLOW_MS / 2)
+      expect([rest, faded!.alpha]).toEqual([[], 0.15])
+      expect(heads({ clock: { running: false, now: () => COMET_MS + GLOW_MS / 2 }, comets: { current: [{ edgeId: 'e', direction: 'forward', at: 0, intensity: 1, call }] } })).toEqual([])
+    })
+
+    it('marks its callee busy with one more ring, pulsing, and still under reduced motion', () => {
+      const busy = (busyNodes: Set<string>, now = 0) => paintFrame({ nodes, edges, busyNodes, clock: { running: false, now: () => now } }).paints.filter(p => p.op === 'stroke' && p.x === 300)
+      expect(busy(new Set(['b'])).length).toBe(busy(new Set()).length + 1)
+      const alpha = (now: number) => busy(new Set(['b']), now).slice(-1)[0]!.alpha
+      expect([alpha(0), alpha(600)]).toEqual([1, 0.5])
+      vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce') }))
+      expect(alpha(600)).toBe(1)
     })
 
     describe('that ended badly', () => {

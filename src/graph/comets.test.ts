@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { COMET_MS, COMETS_PER_EDGE, bucketsPassed, departures, inFlight, progressOf } from './comets'
+import { COMET_MS, COMETS_PER_EDGE, GLOW_MS, bucketsPassed, departures, glowOf, inFlight, progressOf } from './comets'
 import type { GraphEdge, TimeWindow } from './model'
 
 const window: TimeWindow = { since: 0, until: 4, buckets: 4 }
@@ -50,9 +50,14 @@ describe('a comet', () => {
     expect(progressOf(c, 1000 + COMET_MS / 2)).toBe(0.5)
     expect(progressOf(c, 1000 + COMET_MS * 2)).toBe(1)
   })
-  it('lands and leaves the flight; an edge holds the first few and drops the rest', () => {
+  it('leaves its edge a glow that fades once it lands, then leaves the flight', () => {
     const old = { edgeId: 'e', direction: 'forward' as const, at: 0, intensity: 1 }
-    expect(inFlight([old], [], COMET_MS)).toEqual([])
+    expect(glowOf(old, COMET_MS / 2)).toBe(1)
+    expect(glowOf(old, COMET_MS + GLOW_MS / 2)).toBe(0.5)
+    expect(inFlight([old], [], COMET_MS)).toEqual([old])
+    expect(inFlight([old], [], COMET_MS + GLOW_MS)).toEqual([])
+  })
+  it('holds the first few crossing an edge and drops the rest, whatever glows there', () => {
     const burst = Array.from({ length: COMETS_PER_EDGE + 2 }, (_, i) => ({ edgeId: 'e', direction: 'forward' as const, at: i, intensity: 1 }))
     const kept = inFlight([], burst, 10)
     expect(kept).toHaveLength(COMETS_PER_EDGE)
@@ -60,5 +65,7 @@ describe('a comet', () => {
     const late = [{ edgeId: 'e', direction: 'forward' as const, at: 9, intensity: 1 }]
     expect(inFlight(kept, late, 10)).toEqual(kept)
     expect(inFlight(kept.slice(0, 1), late, 10)).toHaveLength(2)
+    const landed = { edgeId: 'e', direction: 'forward' as const, at: 10 - COMET_MS, intensity: 1 }
+    expect(inFlight([landed, ...kept.slice(1)], late, 10)).toHaveLength(COMETS_PER_EDGE + 1)
   })
 })

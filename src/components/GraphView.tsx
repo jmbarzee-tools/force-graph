@@ -3,7 +3,7 @@
 
 import React from 'react'
 import './GraphView.css'
-import { bucketsPassed, COMET_MS, departures, inFlight } from '../graph/comets'
+import { bucketsPassed, crossing, departures, inFlight } from '../graph/comets'
 import type { Comet } from '../graph/comets'
 import { edgeOffsetsOf } from './graph-view/edgeOffsets'
 import { busyAt, callKey, crossings, playableCalls, twoWayEdges, waitingAt } from '../graph/calls'
@@ -76,6 +76,7 @@ export type { FocusRequest } from './graph-view/focus'
 import { useIsomorphicLayoutEffect } from './graph-view/useIsomorphicLayoutEffect'
 import { useHoverGrace } from './graph-view/useHoverGrace'
 import { reducedMotion } from './graph-view/motion'
+import { LayerClock } from './graph-view/layerClock'
 import { coloringDiagnostics, filterDiagnostics, validateGraph, dropInvalid } from '../graph/validate'
 import type { GraphDiagnostic } from '../graph/validate'
 
@@ -730,29 +731,44 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   const visibleMarked = React.useMemo(() => visibleEdgesIn(markedEdges, visibleEdges, origins), [markedEdges, visibleEdges, origins])
   const visibleDimmed = React.useMemo(() => visibleEdgesIn(dimmedEdges, visibleEdges, origins), [dimmedEdges, visibleEdges, origins])
 
+  // The replay layer runs on its own clock while the scrubber plays, or
+  // always where no scrubber shows and the host moves the playhead itself.
+  const [playing, setPlaying] = React.useState(false)
+  const [clock] = React.useState(() => new LayerClock())
+  React.useEffect(() => clock.run(!scrubbing || playing), [clock, scrubbing, playing])
+
   // Each bucket start the playhead passes sends a comet down every directed
   // dependency edge active in that bucket and carrying no call; each call
-  // time it passes, a comet down the call's edge, forward or back.
+  // time it passes, a comet down the call's edge, forward or back. Where the
+  // scrubber shows, a move that is not its play is a seek: it clears the
+  // layer first.
   const comets = React.useRef<Comet[]>([])
   const lastPlayhead = React.useRef<number | null>(null)
+  const seeking = React.useRef(true)
+  const movePlayhead = (next: number | null, seek: boolean) => {
+    seeking.current = seek
+    setPlayhead(next)
+  }
   React.useEffect(() => {
     const from = lastPlayhead.current
     lastPlayhead.current = playhead
+    const seek = scrubbing !== undefined && seeking.current
+    seeking.current = true
     if (!timeWindow || reducedMotion()) return
-    const crossing = visibleEdges.filter(e => !isContainment(e) && !undirected.has(e.id) && !calledEdges.has(origins.get(e.id)!))
-    const now = performance.now()
+    const bucketEdges = visibleEdges.filter(e => !isContainment(e) && !undirected.has(e.id) && !calledEdges.has(origins.get(e.id)!))
+    const now = clock.now()
     const sent = [
-      ...bucketsPassed(timeWindow, from, playhead).flatMap(b => departures(crossing, timeWindow, peak, b, now)),
+      ...bucketsPassed(timeWindow, from, playhead).flatMap(b => departures(bucketEdges, timeWindow, peak, b, now)),
       ...crossings(shownCalls, from, playhead, call => landings.get(call) !== 'callee')
         .map(({ call, direction }) => ({ edgeId: call.edgeId, direction, at: now, intensity: 1, call })),
     ]
-    if (sent.length > 0) comets.current = inFlight(comets.current, sent, now)
+    comets.current = inFlight(seek ? [] : comets.current, sent, now)
   }, [playhead]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const series = React.useMemo(() => visibleEdges.map(e => seriesOf(e, timeWindow)).filter(s => s !== undefined), [visibleEdges, timeWindow])
   const quiet = (at: number) => {
-    const now = performance.now()
-    return !timeWindow || comets.current.some(c => now - c.at < COMET_MS) ? null : quietUntil(timeWindow, series, shownCalls, at, received)
+    const now = clock.now()
+    return !timeWindow || comets.current.some(c => crossing(c, now)) ? null : quietUntil(timeWindow, series, shownCalls, at, received)
   }
 
   // Parallel dependency edges — two or more between one pair of visible nodes,
@@ -1277,6 +1293,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
             dimmedNodes={dimmedNodes}
             dimmedEdges={visibleDimmed}
             comets={comets}
+            clock={clock}
             waitingCalls={waitingCalls}
             twoWayEdges={twoWay}
             busyNodes={busyNodes}
@@ -1408,7 +1425,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
 
       {/* The playback bar: the scrubber over a valid window, and the host's controls. */}
       {(scrubbing || hasControls) && <div className={`gv-playbar${!scrubbing ? ' controls-only' : hasControls ? ' with-controls' : ''}`}>
-        {scrubbing && <Scrubber window={scrubbing} playhead={playhead} onPlayheadChange={setPlayhead} label={playheadLabel} speed={speed} quietUntil={quiet} />}
+        {scrubbing && <Scrubber window={scrubbing} playhead={playhead} onPlayheadChange={movePlayhead} playing={playing} onPlayingChange={setPlaying} label={playheadLabel} speed={speed} quietUntil={quiet} />}
         {hasControls && <div className="gv-playbar-controls">{playbackControls}</div>}
       </div>}
 
