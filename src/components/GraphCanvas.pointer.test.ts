@@ -105,6 +105,22 @@ it('hovers and clicks a waiting call\'s comet before the edge it sits on', async
   expect(props.onSelectNode).not.toHaveBeenCalled()
 })
 
+it('hovers and clicks a node over a comet crossing from it', async () => {
+  // A comet just leaving a's rim, inside a's reach.
+  vi.spyOn(performance, 'now').mockReturnValue(1000)
+  const b: SimNode = { ...node, id: 'b', x: 200 }
+  const call = { id: 'c', edgeId: 'e', calledAt: 0 }
+  await render({ nodes: [node, b], edges: [{ id: 'e', sourceId: 'a', targetId: 'b' }], comets: { current: [{ edgeId: 'e', direction: 'forward', at: 1000, intensity: 1, call }] } })
+  const r = engineOf(taxonomy).nodeStyleOf(node).size.r * nodeSizeMul(1, DEFAULT_NODE_SCALE)
+  await fire('pointermove', 100 + r, 100)
+  expect(props.onHoverNode).toHaveBeenLastCalledWith('a')
+  expect(props.onHoverCall).toHaveBeenLastCalledWith(null)
+  await fire('pointerdown', 100 + r, 100)
+  await fire('pointerup', 100 + r, 100)
+  expect(props.onSelectNode).toHaveBeenCalledWith('a', false)
+  expect(props.onClickCall).not.toHaveBeenCalled()
+})
+
 it('keeps the context menu shut on Ctrl+click only', () => {
   const menu = (ctrlKey: boolean) => !canvas.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, ctrlKey }))
   expect(menu(true)).toBe(true)

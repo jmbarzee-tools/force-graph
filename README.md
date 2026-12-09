@@ -233,7 +233,8 @@ one.
   read it, and a `label`, a short text such as a crossing count, drawn on a
   chip at its middle from a mid zoom. Changing only labels keeps the layout
   running. A label that is not a string is
-  `'edge-label-invalid'`, a warning.
+  `'edge-label-invalid'`, a warning. A node's `span`, `{ from, until? }` on the
+  playback clock, says when it exists (see Playback).
 - **Playback.** Playback runs on a clock: a monotonic number in the host's
   own units (a day, a step, a sequence row, a millisecond), where equal
   values are simultaneous. A graph may declare a `window`, a `TimeWindow` of
@@ -246,29 +247,43 @@ one.
   fifth of its alpha at a count of 0; at `null`, the whole window, every
   edge strokes its `weight`. The library derives neither from the other: a
   `weight` that reads the whole window is the edge's series total over the
-  heaviest edge's total. Each bucket start the playhead passes moving
+  heaviest edge's total. A node with a `span` exists from `from` to `until`,
+  both included; no `until` never ends. At a playhead outside it the node and
+  its edges are not drawn and cannot be hovered, clicked, selected or
+  focused, while the simulation keeps it, so a seek never rebuilds or
+  reheats the layout; at `null` every node shows. A selected node that
+  disappears stays selected, undrawn; keyboard focus on one moves to its
+  nearest drawn container, and a focus request for it reports `shown: false`.
+  Search, the colour panel and the controls count what the filter shows,
+  whatever the playhead. An invalid span is
+  `'node-span-invalid'`, a warning, and never hides. Each bucket start the playhead passes moving
   forward sends a comet down every directed dependency edge counting more
   than 0 there, sized and lit by that count. A comet crosses its edge in
   0.8 s of real time, whatever the edge's length or the playback's pace, so
   comets that leave together arrive together, and one a pause catches
   finishes its crossing. An edge carries at most three at once, and a seek
-  sends the last two buckets it passed. A graph may also give `calls`, one
-  `Call` per attempt: `{ id, edgeId, calledAt, startedAt?, endedAt?,
-  attempt?, outcome? }`, its times on the clock. As the playhead passes
+  sends the last two buckets it passed. A graph with a `window` may also
+  give `calls`, one `Call` per attempt: `{ id, edgeId, calledAt,
+  startedAt?, endedAt?, attempt?, outcome? }`, its times on the clock;
+  without a window, nothing plays them. As the playhead passes
   `calledAt` a comet leaves the caller, the edge's source; until `startedAt`
   it waits, pulsing, against the callee's rim (`startedAt` equal to
   `calledAt`, no wait; absent, the call never started and waits until
   `endedAt`, or for good); from `startedAt` to `endedAt` the callee wears an
-  open ring, busy; and as the playhead passes `endedAt` a comet carries the
-  result back. A retry is another record with the same `id` and a higher
+  open ring, busy (a call with no `endedAt` never is: give the window's
+  `until` for one busy to the end); and as the playhead passes `endedAt` a
+  comet carries the result back. A retry is another record with the same `id` and a higher
   `attempt`; `outcome`, a `CallOutcome`, says why a call ended other than by
   returning. An edge with any call takes its comets from its calls alone. A
-  call plays only on an edge drawn as given: not where a filter or collapse
-  hides an end, nor on a graduated edge. A comet of a call, crossing or
-  waiting, hands its record to `onCallHover` and `onCallClick`. Changing
+  call plays only on an edge drawn as given, containment and undirected
+  ones included, since a call has its own direction: not where a filter, a
+  collapse or a span hides an end, nor on a graduated edge, which sends no
+  bucket comets either while its origin has calls. A comet of a call,
+  crossing or waiting, hands its record to `onCallHover` and `onCallClick`. Changing
   only `calls` keeps the layout running. Under `prefers-reduced-motion` no
   comet is sent, a waiting call sits still, and the stroke alone plays.
-  The pane's scrubber seeks, plays from the playhead to the window's end at `playbackSpeed` clock units
+  The pane's scrubber seeks,
+  plays from the playhead to the window's end at `playbackSpeed` clock units
   per real second (default: the window's span over 10 s), and resets to the
   whole window. It shows the playhead, or the whole window's bounds, through
   `playheadLabel(at)`; absent, the number. A host's own controls go in the

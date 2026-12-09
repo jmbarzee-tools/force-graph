@@ -4,11 +4,11 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { drawGhosts, drawRing, edgeAt, FOCUS_DASH, GraphCanvas, SELECTION_WIDTH } from './GraphCanvas'
 import { TaxonomyContext } from './graph-view/useTaxonomy'
-import { createTaxonomy } from '../graph/taxonomy'
-import type { GraphEdge } from '../graph/model'
+import { createTaxonomy, engineOf } from '../graph/taxonomy'
+import type { Call, GraphEdge } from '../graph/model'
 import type { EdgeStroke } from '../graph/scheme'
 import { NEUTRAL_STROKE } from '../graph/shapes'
-import { DEFAULT_NODE_SCALE } from '../graph/node-scale'
+import { DEFAULT_NODE_SCALE, nodeSizeMul } from '../graph/node-scale'
 import type { SimNode } from '../graph/simulation'
 import { fillOf } from '../graph/coloring'
 import type { Fill } from '../graph/coloring'
@@ -234,7 +234,40 @@ describe('GraphCanvas', () => {
       const [mark] = heads({ waitingCalls: [call] })
       expect(mark!.x).toBeGreaterThan(250)
       expect([mark!.radius, mark!.alpha]).toEqual([6, 1])
-      expect(heads({ waitingCalls: [call], comets: { current: [{ edgeId: 'e', direction: 'forward', at: 1000, intensity: 1, call }] } })).toHaveLength(1)
+      // While its comet crosses, under a record the host rebuilt, no mark shows yet.
+      expect(heads({ waitingCalls: [call], comets: { current: [{ edgeId: 'e', direction: 'forward', at: 1000, intensity: 1, call: { ...call } }] } })).toHaveLength(1)
+    })
+
+    it('ends its hover on the next drawn frame once it no longer waits under the pointer', () => {
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(recordingCtx().ctx)
+      vi.stubGlobal('ResizeObserver', class {
+        constructor(private cb: (entries: unknown[]) => void) {}
+        observe() { this.cb([{ contentRect: { width: 400, height: 400 } }]) }
+        disconnect() {}
+      })
+      let frame: FrameRequestCallback | undefined
+      vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { frame = cb; return 1 })
+      vi.stubGlobal('cancelAnimationFrame', () => {})
+      const onHoverCall = vi.fn()
+      const taxonomy = createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind' }] })
+      const props = (waitingCalls: Call[]) => ({
+        nodes, edges, viewport: { x: 200, y: 200, scale: 1 }, nodeScale: DEFAULT_NODE_SCALE, theme: 'light',
+        selectedNodeIds: new Set(), focusedNodeId: null, highlightedNodes: null, highlightedEdges: null, hoveredNodeId: null,
+        hoveredEdgeId: null, flashNode: null, searchMatchIds: null, running: false, edgeStrokes: new Map(), edgeOffsets: new Map(), edgeLabels: new Map(),
+        undirectedEdges: new Set(), activeSection: null, glows: [], markedEdges: new Set(), dimmedNodes: new Set(), dimmedEdges: new Set(), comets: { current: [] },
+        waitingCalls, busyNodes: new Set(), onHoverNode: () => {}, onHoverEdge: () => {}, onHoverCall,
+      }) as unknown as React.ComponentProps<typeof GraphCanvas>
+      const el = document.body.appendChild(document.createElement('div'))
+      const root = createRoot(el)
+      const render = (waitingCalls: Call[]) => act(() => root.render(React.createElement(TaxonomyContext.Provider, { value: taxonomy }, React.createElement(GraphCanvas, props(waitingCalls)))))
+      render([call])
+      const rim = 300 - engineOf(taxonomy).nodeStyleOf(nodes[1]!).size.r * nodeSizeMul(1, DEFAULT_NODE_SCALE) - 2 - 6
+      act(() => { el.querySelector('canvas')!.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: rim, clientY: 200 })) })
+      expect(onHoverCall).toHaveBeenLastCalledWith(call)
+      render([])
+      act(() => frame!(0))
+      expect(onHoverCall).toHaveBeenLastCalledWith(null)
+      act(() => root.unmount())
     })
 
     it('marks its callee busy with one more ring', () => {

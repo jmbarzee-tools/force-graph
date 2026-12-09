@@ -13,7 +13,7 @@ import { filterAxesOf } from '../filter/types'
 import { callTimesValid } from './calls'
 import type { Coloring } from './coloring'
 import type { Graph, GraphEdge, GraphNode } from './model'
-import { nodesById, relationOf, seriesOf, unitWeight, windowOf, withContainmentEdges } from './model'
+import { nodesById, relationOf, spanOf, seriesOf, unitWeight, windowOf, withContainmentEdges } from './model'
 import type { Taxonomy } from './taxonomy'
 import { engineOf } from './taxonomy'
 
@@ -28,7 +28,7 @@ import { engineOf } from './taxonomy'
  * order (`call-times-invalid`), each skipped, a style value the taxonomy
  * does not declare, containment edges that contradict `parentId`,
  * containment edges derived from `parentId` that no type claims
- * (`containment-untyped`). The view adds its own, through
+ * (`containment-untyped`), a node span that is not one (`node-span-invalid`). The view adds its own, through
  * `onDiagnostics`: a colouring tier on an axis the taxonomy does not declare
  * (`coloring-axis-unknown`), a layout scalar's answer not finite or outside
  * [0, 1] (`scalar-answer-refused`), a layout scalar that threw
@@ -56,6 +56,7 @@ export type GraphDiagnosticCode =
   | 'containment-parent-mismatch'
   | 'node-value-undeclared'
   | 'node-id-duplicate'
+  | 'node-span-invalid'
   | 'containment-untyped'
   | 'coloring-axis-unknown'
   | 'scalar-answer-refused'
@@ -113,6 +114,9 @@ export function validateGraph(graph: Graph, taxonomy: Taxonomy): GraphDiagnostic
     seenNodes.add(node.id)
     if (node.parentId !== undefined && !byId.has(node.parentId)) {
       out.push({ severity: 'error', code: 'parent-missing', nodeId: node.id, message: `node ${JSON.stringify(node.id)} names parent ${JSON.stringify(node.parentId)}, which is not in the graph` })
+    }
+    if (node.span !== undefined && !spanOf(node)) {
+      out.push({ severity: 'warning', code: 'node-span-invalid', nodeId: node.id, message: `node ${JSON.stringify(node.id)} has the span ${JSON.stringify(node.span)}, which is not one: it needs finite bounds and until not before from; the node shows at every playhead` })
     }
     const value = engine.styleValueOf(node)
     if (value !== undefined && !declaredValues.has(value)) {

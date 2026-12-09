@@ -27,6 +27,7 @@ import { lassoed, type Point } from './graph-view/lasso'
 import type { EdgeStroke, Theme } from '../graph/scheme'
 import { NEUTRAL_STROKE } from '../graph/shapes'
 import { inFlight, progressOf } from '../graph/comets'
+import { callKey } from '../graph/calls'
 import type { Comet, Direction } from '../graph/comets'
 import { reducedMotion } from './graph-view/motion'
 import { glyphOf, withAlpha } from '../graph/scheme'
@@ -324,12 +325,12 @@ function cometTrack(edge: GraphEdge, direction: Direction, d: DrawData): { x: nu
 
 /** Where each waiting call's comet sits: against its callee's rim, once the comet carrying it there has landed. */
 function waitingMarks(d: DrawData): { call: Call; x: number; y: number }[] {
-  const crossing = new Set(d.comets.current.filter(c => c.direction === 'forward').map(c => c.call))
+  const crossing = new Set(d.comets.current.flatMap(c => (c.direction === 'forward' && c.call ? [callKey(c.call)] : [])))
   const byId = new Map(d.edges.map(e => [e.id, e]))
   const out: { call: Call; x: number; y: number }[] = []
   for (const call of d.waitingCalls) {
     const edge = byId.get(call.edgeId)
-    const track = edge && !crossing.has(call) && cometTrack(edge, 'forward', d)
+    const track = edge && !crossing.has(callKey(call)) && cometTrack(edge, 'forward', d)
     if (!track) continue
     const at = Math.max(0, track.length - WAIT_R)
     out.push({ call, x: track.x + track.ux * at, y: track.y + track.uy * at })
@@ -517,6 +518,16 @@ export function GraphCanvas({
     return listenWheelZoom(canvas, () => viewportRef.current, vp => onViewportChangeRef.current(vp))
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Where the pointer last hovered, or null once it left: the call under it
+  // is tested again on each drawn frame, so its hover ends when the comet
+  // lands, the call ends, or a seek or filter takes it away.
+  const pointerAt = React.useRef<Point | null>(null)
+  const hoverCallAt = useLatest((at: Point) => {
+    const call = hitTest(at.x, at.y) ? null : callAt(at.x, at.y, drawData.current, performance.now())
+    onHoverCall(call)
+    return call
+  })
+
   const handlePointerDown = React.useCallback((e: React.PointerEvent) => {
     const rect = e.currentTarget.getBoundingClientRect()
     const sx = e.clientX - rect.left
@@ -546,8 +557,8 @@ export function GraphCanvas({
       // Hover detection
       const node = hitTest(cx, cy)
       onHoverNode(node?.id ?? null)
-      const call = node ? null : callAt(cx, cy, drawData.current, performance.now())
-      onHoverCall(call)
+      pointerAt.current = { x: cx, y: cy }
+      const call = hoverCallAt.current(pointerAt.current)
       const edge = node || call ? null : edgeAt(cx, cy, edges, nodeMap, viewport, edgeOffsets, edgeStrokes)
       onHoverEdge(edge && { id: edge.id, x: cx, y: cy })
       return
@@ -570,7 +581,7 @@ export function GraphCanvas({
       dragState.current.path.push({ x: cx, y: cy })
       dirtyRef.current = true
     }
-  }, [viewport, hitTest, onViewportChange, onNodeDragMove, onHoverNode, onHoverCall, onHoverEdge, edges, nodeMap, edgeOffsets, edgeStrokes])
+  }, [viewport, hitTest, onViewportChange, onNodeDragMove, onHoverNode, hoverCallAt, onHoverEdge, edges, nodeMap, edgeOffsets, edgeStrokes])
 
   const handlePointerUp = React.useCallback((e: React.PointerEvent) => {
     const ds = dragState.current
@@ -1321,6 +1332,7 @@ export function GraphCanvas({
         // A flash's last frame is followed by one without it.
         dirtyRef.current = flashing || comets.current.length > 0
         drawFrame()
+        if (pointerAt.current && !dragState.current) hoverCallAt.current(pointerAt.current)
       }
       loopId = requestAnimationFrame(loop)
     }
@@ -1337,7 +1349,7 @@ export function GraphCanvas({
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
-        onPointerLeave={() => { onHoverNode(null); onHoverCall(null); onHoverEdge(null) }}
+        onPointerLeave={() => { pointerAt.current = null; onHoverNode(null); onHoverCall(null); onHoverEdge(null) }}
         onPointerCancel={handlePointerCancel}
         onDoubleClick={handleDoubleClick}
         // macOS raises the context menu on Ctrl+click, the selection's toggle.

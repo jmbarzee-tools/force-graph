@@ -23,6 +23,9 @@ export function callTimesValid(call: Call): boolean {
     && (endedAt === undefined || (startedAt ?? calledAt) <= endedAt)
 }
 
+/** What names one attempt of a call across graphs, whose objects a host may rebuild each step: its id, attempt, edge and `calledAt`. */
+export const callKey = (call: Call): string => JSON.stringify([call.id, call.attempt ?? 0, call.edgeId, call.calledAt])
+
 /** The calls the graph plays: each on an edge it holds, its times in order. `validateGraph` names the rest. */
 export function playableCalls(graph: Pick<Graph, 'edges' | 'calls'>): Call[] {
   if (!graph.calls?.length) return []

@@ -7,6 +7,7 @@ import { GraphView } from './GraphView'
 import { NEUTRAL_FILL, pairFor } from '../graph/coloring'
 import type { Coloring, Fill, ResolvedColoring, TierColoring } from '../graph/coloring'
 import type { GraphViewHandle, GraphViewProps } from './GraphView'
+import type { Simulation } from '../graph/simulation'
 import type { ColorPanelProps } from './ColorPanel'
 import { createTaxonomy, engineOf } from '../graph/taxonomy'
 import { createTuning, tuningFromJSON, tuningToJSON } from '../graph/tuning'
@@ -27,7 +28,7 @@ const drawn = vi.hoisted(() => ({
   select: (_id: string | null, _additive: boolean) => {}, lasso: (_ids: string[]) => {}, selected: new Set<string>() as ReadonlySet<string>,
   ring: null as ResolvedColoring | null, glows: [] as readonly Glow[], fill: undefined as Fill | undefined,
   dimmedNodes: new Set<string>() as ReadonlySet<string>, dimmedEdges: new Set<string>() as ReadonlySet<string>,
-  comets: { current: [] as Comet[] },
+  comets: { current: [] as Comet[] }, nodes: [] as { id: string }[], edges: [] as { id: string }[],
   waitingCalls: [] as readonly Call[], busyNodes: new Set<string>() as ReadonlySet<string>,
   hoverCall: (_call: Call | null) => {}, clickCall: (_call: Call) => {},
 }))
@@ -37,11 +38,13 @@ vi.mock('./GraphCanvas', async () => {
   return { GraphCanvas: (props: {
     edgeStrokes: typeof drawn.strokes; onHoverNode: typeof drawn.hover; onHoverEdge: typeof drawn.hoverEdge; hoveredEdgeId: string | null
     onSelectNode: typeof drawn.select; onLassoSelect: typeof drawn.lasso; selectedNodeIds: ReadonlySet<string>; ring: ResolvedColoring | null
+    nodes: typeof drawn.nodes; edges: typeof drawn.edges
     glows: readonly Glow[]; comets: typeof drawn.comets; dimmedNodes: ReadonlySet<string>; dimmedEdges: ReadonlySet<string>
     waitingCalls: readonly Call[]; busyNodes: ReadonlySet<string>; onHoverCall: typeof drawn.hoverCall; onClickCall: typeof drawn.clickCall
   }) => {
     drawn.strokes = props.edgeStrokes; drawn.hover = props.onHoverNode; drawn.hoverEdge = props.onHoverEdge; drawn.hoveredEdgeId = props.hoveredEdgeId
     drawn.select = props.onSelectNode; drawn.lasso = props.onLassoSelect; drawn.selected = props.selectedNodeIds; drawn.ring = props.ring; drawn.glows = props.glows; drawn.comets = props.comets; drawn.fill = useContext(FillContext)!
+    drawn.nodes = props.nodes; drawn.edges = props.edges
     drawn.dimmedNodes = props.dimmedNodes; drawn.dimmedEdges = props.dimmedEdges
     drawn.waitingCalls = props.waitingCalls; drawn.busyNodes = props.busyNodes; drawn.hoverCall = props.onHoverCall; drawn.clickCall = props.onClickCall
     return null
@@ -220,6 +223,101 @@ it('strokes an edge at the playhead by its series over the peak, and leaves the 
   expect(onPlayheadChange).not.toHaveBeenCalled()
 })
 
+describe('a node span', () => {
+  // `a` lives over [1, 2], `b` from 2 on, `c` always; every edge touches one of them.
+  const spanned: Graph = {
+    nodes: [
+      { id: 'a', name: 'a', values: {}, span: { from: 1, until: 2 } },
+      { id: 'b', name: 'b', values: {}, span: { from: 2 } },
+      { id: 'c', name: 'c', values: {} },
+    ],
+    edges: [{ id: 'ac', sourceId: 'a', targetId: 'c' }, { id: 'bc', sourceId: 'b', targetId: 'c' }, { id: 'ab', sourceId: 'a', targetId: 'b' }],
+    window: { since: 0, until: 4, buckets: 4 },
+  }
+  const ids = (list: { id: string }[]) => list.map(x => x.id)
+  const open = async (props: Partial<GraphViewProps> = {}) => {
+    const el = document.createElement('div')
+    const root = newRoot(el)
+    const render = (playhead: number | null, graph = spanned) => act(async () => {
+      root.render(React.createElement(GraphView, { graph, taxonomy, playhead, defaultSelectedIds: new Set(['a']), ...props }))
+    })
+    await render(null)
+    return Object.assign(render, { el })
+  }
+
+  it('hides the node and its edges outside it, and shows every node at the whole window', async () => {
+    const render = await open()
+    expect(ids(drawn.nodes)).toEqual(['a', 'b', 'c'])
+    await render(0.5)
+    expect([ids(drawn.nodes), ids(drawn.edges)]).toEqual([['c'], []])
+    await render(1.5)
+    expect([ids(drawn.nodes), ids(drawn.edges)]).toEqual([['a', 'c'], ['ac']])
+    await render(2)
+    expect(ids(drawn.nodes)).toEqual(['a', 'b', 'c'])
+    await render(3)
+    expect([ids(drawn.nodes), ids(drawn.edges)]).toEqual([['b', 'c'], ['bc']])
+    await render(null)
+    expect(ids(drawn.nodes)).toEqual(['a', 'b', 'c'])
+  })
+
+  it('keeps the same simulation, cold and unreheated, across a seek', async () => {
+    const render = await open()
+    const built = drawn.simulations.length
+    const sim = drawn.simulations[built - 1] as unknown as Simulation
+    sim.cool()
+    const reheat = vi.spyOn(sim, 'reheat')
+    for (const t of [0.5, 1.5, 3, null]) await render(t)
+    expect(drawn.simulations.length).toBe(built)
+    expect(reheat).not.toHaveBeenCalled()
+    expect(sim.alpha).toBeLessThan(0.0002)
+  })
+
+  it('redraws a changed span without rebuilding the simulation', async () => {
+    const render = await open()
+    const built = drawn.simulations.length
+    await render(0.5)
+    await render(0.5, { ...spanned, nodes: spanned.nodes.map(n => (n.id === 'a' ? { ...n, span: { from: 0 } } : n)) })
+    expect(ids(drawn.nodes)).toEqual(['a', 'c'])
+    expect(drawn.simulations.length).toBe(built)
+  })
+
+  it('ends the hover on a node the seek takes away, and keeps its selection', async () => {
+    const onHover = vi.fn()
+    const render = await open({ onHover })
+    await render(1.5)
+    await act(async () => drawn.hover('a'))
+    expect(onHover).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'a' }))
+    await render(3)
+    expect(onHover).toHaveBeenLastCalledWith(null)
+    expect(render.el.querySelector('.gv-graph-hover-tooltip')).toBeNull()
+    expect(drawn.selected).toEqual(new Set(['a']))
+  })
+
+  it('ends the hover on an edge the seek takes away', async () => {
+    const render = await open()
+    await render(1.5)
+    await act(async () => drawn.hoverEdge({ id: 'ac', x: 1, y: 1 }))
+    expect(drawn.hoveredEdgeId).toBe('ac')
+    await render(0.5)
+    expect(drawn.hoveredEdgeId).toBeNull()
+  })
+
+  it('reports a focus request for an absent node as not shown, and neither selects nor waits', async () => {
+    const events: string[] = []
+    const render = await open({ playhead: 0.5, defaultSelectedIds: new Set(), focus: { id: 'a', key: 'k' }, onFocusResult: (r, shown) => events.push(`${r.key}:${shown}`), onSelectionChange: n => events.push(`select:${n.map(x => x.id)}`) })
+    await render(0.5)
+    expect(events).toEqual(['k:false'])
+    await render(1.5)
+    expect(events).toEqual(['k:false'])
+  })
+
+  it('says when nothing exists at the playhead, apart from the filter hiding everything', async () => {
+    const render = await open()
+    await render(0.5, { ...spanned, nodes: spanned.nodes.slice(0, 2) })
+    expect(render.el.querySelector('.gv-graph-empty')?.textContent).toBe('Nothing exists at this time.')
+  })
+})
+
 describe('comets', () => {
   // Three edges busy in bucket 1: a directed dependency, an undirected one, and a containment.
   const peers = createTaxonomy({
@@ -312,6 +410,17 @@ describe('calls', () => {
     expect(sent()).toEqual([])
   })
 
+  it('plays nothing toward a callee whose span has not begun', async () => {
+    const later = graph()
+    const spanned: Graph = { ...later, nodes: later.nodes.map(n => (n.id === 'n1' ? { ...n, span: { from: 2.8 } } : n)) }
+    const render = await view()
+    await render(0.5, spanned)
+    drawn.comets.current = []
+    await render(1.7, spanned)
+    expect(drawn.waitingCalls).toEqual([])
+    expect(sent()).toEqual([['e', 'forward', undefined]])
+  })
+
   it('redraws a change to the calls and keeps the simulation', async () => {
     const render = await view()
     await render(1.7)
@@ -326,7 +435,8 @@ describe('calls', () => {
     const onCallClick = vi.fn()
     const render = await view({ onCallHover, onCallClick })
     await render(1.7)
-    await act(async () => { drawn.hoverCall(tries[1]!); drawn.hoverCall(tries[1]!) })
+    // A host that rebuilds its calls each step hands fresh records for one call.
+    await act(async () => { drawn.hoverCall(tries[1]!); drawn.hoverCall({ ...tries[1]! }) })
     await act(async () => drawn.hoverCall(null))
     expect(onCallHover.mock.calls).toEqual([[tries[1]], [null]])
     await act(async () => drawn.clickCall(tries[1]!))

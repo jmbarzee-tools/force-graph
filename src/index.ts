@@ -30,7 +30,7 @@ export type { Axis, AxisFilter, AxisId, AxisLabels, AxisValues, AxisValue, Relat
 export { coloringFromJSON } from './graph/coloring'
 export type { Coloring, TierColoring, TierRow, TierState, TierTree } from './graph/coloring'
 export { copyGroups, copyKeyOf, isContainment, nodesById, payloadNumber, payloadString } from './graph/model'
-export type { Call, CallOutcome, Graph, GraphEdge, GraphNode, ReadableGraph, TimeWindow } from './graph/model'
+export type { Call, CallOutcome, Graph, GraphEdge, GraphNode, NodeSpan, ReadableGraph, TimeWindow } from './graph/model'
 export { createTaxonomy } from './graph/taxonomy'
 export type { ContextLine, Highlight, HighlightDirection, HighlightGraph, Taxonomy, TaxonomySpec } from './graph/taxonomy'
 export { schemeVars } from './graph/scheme'
