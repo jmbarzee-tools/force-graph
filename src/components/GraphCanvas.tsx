@@ -124,7 +124,6 @@ const ARROWHEAD_SIZE = 8
 const EDGE_HIT_PX = 4
 const CULL_MARGIN = 100
 const FLASH_MS = 600
-/** A comet's tail: this share of its run, at most `COMET_TAIL_MAX` pixels, drawn in `COMET_STEPS` fading pieces. */
 const COMET_TAIL = 0.25
 const COMET_TAIL_MAX = 60
 const COMET_STEPS = 10
@@ -766,9 +765,7 @@ export function GraphCanvas({
         ctx.globalAlpha = 1
       }
 
-      // Comets: each crosses its edge from the source's rim to the target's
-      // arrowhead, a bright head with a tail fading behind it, in the edge's
-      // colour, sized and lit by its intensity.
+      // Comets: a head and a fading tail, from the source's rim to the target's arrowhead.
       if (d.comets.current.length > 0) {
         const now = performance.now()
         const byId = new Map(d.edges.map(e => [e.id, e]))

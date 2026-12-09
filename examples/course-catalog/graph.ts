@@ -18,7 +18,7 @@ const programmeOf = (catalog: Catalog, codes: readonly string[]): Record<string,
 }
 
 /** A twelve-week term, a bucket a day. */
-const DAYS = 84
+const DAYS = 12 * 7
 const TERM: TimeWindow = { since: Date.UTC(2026, 0, 5), until: Date.UTC(2026, 2, 30), buckets: DAYS }
 /** A requirement at least this heavy, against the heaviest, carries its lookup total as a label. */
 const HEAVY = 0.75

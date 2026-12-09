@@ -5,7 +5,7 @@ import React from 'react'
 import './GraphView.css'
 import { bucketsPassed, departures, inFlight } from '../graph/comets'
 import type { Comet } from '../graph/comets'
-import { intensityAt, nodesById, isContainment, peakOf, seriesOf, unitWeight, windowOf, withContainmentEdges } from '../graph/model'
+import { bucketAt, intensityAt, nodesById, isContainment, peakOf, seriesOf, unitWeight, windowOf, withContainmentEdges } from '../graph/model'
 import type { Graph, GraphEdge, GraphNode } from '../graph/model'
 import type { FilterState, AxisLocks } from '../filter/types'
 import { axesOf, changedAxes, filterAxesOf, initialFilter, filterStatesEqual, hiddenMatchesOf, listEqual, locksEqual, passesAxes, reseedFilter, setsEqual } from '../filter/types'
@@ -294,16 +294,20 @@ export interface GraphViewProps {
    */
   presets?: readonly TuningPreset[]
   /**
-   * Where in the graph's `window` the edges are drawn: a fractional bucket
-   * index, clamped to `[0, buckets − 1]`, at which each edge with a `series`
-   * strokes its count there. Null, the whole window: every edge draws its
-   * static `weight`. Default: `defaultPlayhead`, else null.
+   * Where in the graph's `window` the edges are drawn: a clock value,
+   * clamped to `[since, until]`, at which each edge with a `series` strokes
+   * its count there. Null, the whole window: every edge draws its static
+   * `weight`. Default: `defaultPlayhead`, else null.
    */
   playhead?: number | null
   /** Every change to the playhead — the scrubber's seek, play and reset. */
   onPlayheadChange?: (next: number | null) => void
   /** Where the view's own playhead starts when the host does not control it. Read once. */
   defaultPlayhead?: number | null
+  /** The scrubber's label for a clock value. Absent, the number. */
+  playheadLabel?: (at: number) => string
+  /** How fast play advances, in clock units per real second: finite and positive. Absent, the window's span over 10 s. */
+  playbackSpeed?: number
 
   /**
    * The selection the user made — a click, a lasso, Enter, Escape, a search
@@ -337,6 +341,12 @@ function heldBy(selection: ReadonlySet<string>, hostIndex: ReadonlyMap<string, G
 
 function unheldBy(selection: ReadonlySet<string>, hostIndex: ReadonlyMap<string, GraphNode>): ReadonlySet<string> {
   return new Set([...selection].filter(id => !hostIndex.has(id)))
+}
+
+const isSpeed = (n: number) => Number.isFinite(n) && n > 0
+
+function speedInvalid(speed: number): GraphDiagnostic {
+  return { severity: 'warning', code: 'playback-speed-invalid', message: `the playback speed ${speed} is not one: it needs a finite number of clock units per second above 0; play uses the default` }
 }
 
 function selectedMissing(id: string): GraphDiagnostic {
@@ -385,7 +395,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   search: searchProp, onSearchChange, defaultSearch,
   theme: themeProp, onThemeChange, defaultTheme, systemTheme, tokens,
   tuning: tuningProp, onTuningChange, defaultTuning, presets = TUNING_PRESETS,
-  playhead: playheadProp, onPlayheadChange, defaultPlayhead,
+  playhead: playheadProp, onPlayheadChange, defaultPlayhead, playheadLabel, playbackSpeed,
   onSelectionChange, onNodeActivate, onHover, onEdgeHover, onThemeResolved, onDiagnostics, onSettled,
 }: GraphViewProps, ref) {
   // The taxonomy: the prop, or the context. Neither is a wiring bug a
@@ -671,29 +681,28 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   // peak of the whole graph, not of what the filter shows; else its weight.
   const timeWindow = windowOf(graph)
   const peak = React.useMemo(() => peakOf(graph.edges, timeWindow), [graph, timeWindow])
-  const playhead = timeWindow && rawPlayhead !== null ? Math.min(timeWindow.buckets - 1, Math.max(0, rawPlayhead)) : null
+  const playhead = timeWindow && rawPlayhead !== null ? Math.min(timeWindow.until, Math.max(timeWindow.since, rawPlayhead)) : null
+  const bucket = timeWindow && playhead !== null ? bucketAt(timeWindow, playhead) : null
   const edgeStrokes = React.useMemo(() => {
     const strokes = new Map<GraphEdge, EdgeStroke>()
     for (const [edge, base] of typeStrokes) {
       const series = seriesOf(edge, timeWindow)
-      strokes.set(edge, playhead !== null && series ? played(base, intensityAt(series, playhead, peak)) : weighted(base, unitWeight(edge)))
+      strokes.set(edge, bucket !== null && series ? played(base, intensityAt(series, bucket, peak)) : weighted(base, unitWeight(edge)))
     }
     return strokes
-  }, [typeStrokes, playhead, timeWindow, peak])
+  }, [typeStrokes, bucket, timeWindow, peak])
 
   // Each bucket start the playhead passes sends a comet down every directed
-  // dependency edge active in that bucket. A comet crosses in real time, so
-  // the playhead's earlier position is all this needs; the canvas reads the
-  // flight each frame. Reduced motion sends none: the stroke alone plays.
+  // dependency edge active in that bucket.
   const comets = React.useRef<Comet[]>([])
   const lastPlayhead = React.useRef<number | null>(null)
   React.useEffect(() => {
     const from = lastPlayhead.current
     lastPlayhead.current = playhead
-    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    if (!timeWindow || (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)) return
     const crossing = visibleEdges.filter(e => !isContainment(e) && !undirected.has(e.id))
     const now = performance.now()
-    const sent = bucketsPassed(from, playhead).flatMap(b => departures(crossing, timeWindow, peak, b, now))
+    const sent = bucketsPassed(timeWindow, from, playhead).flatMap(b => departures(crossing, timeWindow, peak, b, now))
     if (sent.length > 0) comets.current = inFlight(comets.current, sent, now)
   }, [playhead]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -756,11 +765,13 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     (a, b) => listEqual(a.map(d => d.message), b.map(d => d.message)))
   // The filter's entries, not its choices: a toggle does not recompute the list.
   const entries = useStable(axesOf(filter), listEqual)
+  const speed = playbackSpeed !== undefined && isSpeed(playbackSpeed) ? playbackSpeed : undefined
   const diagnostics = React.useMemo(() => {
     const tiers = coloringDiagnostics({ fill: fillTier, ring: ringTier, glow: glowTier }, taxonomy)
-    const added = [...tiers, ...filterDiagnostics(taxonomy, entries), ...frame.diagnostics, ...[...unheld].map(selectedMissing), ...ignored]
+    const refused = playbackSpeed !== undefined && speed === undefined ? [speedInvalid(playbackSpeed)] : []
+    const added = [...tiers, ...filterDiagnostics(taxonomy, entries), ...frame.diagnostics, ...[...unheld].map(selectedMissing), ...ignored, ...refused]
     return added.length ? [...graphDiagnostics, ...added] : graphDiagnostics
-  }, [graphDiagnostics, fillTier, ringTier, glowTier, taxonomy, entries, frame, unheld, ignored])
+  }, [graphDiagnostics, fillTier, ringTier, glowTier, taxonomy, entries, frame, unheld, ignored, playbackSpeed, speed])
   const selectedRef = useLatest(selected)
   const onSelectionChangeRef = useLatest(onSelectionChange)
   // Read through refs so the callback never goes stale: the physics loop
@@ -1334,7 +1345,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
         </>}
       </div>}
 
-      {show.scrubber && timeWindow && <Scrubber window={timeWindow} playhead={playhead} onPlayheadChange={setPlayhead} />}
+      {show.scrubber && timeWindow && <Scrubber window={timeWindow} playhead={playhead} onPlayheadChange={setPlayhead} label={playheadLabel} speed={speed} />}
 
       {/* Control panel */}
       {show.controls && <GraphControlPanel

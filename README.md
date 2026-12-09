@@ -234,10 +234,14 @@ one.
   chip at its middle from a mid zoom. Changing only labels keeps the layout
   running. A label that is not a string is
   `'edge-label-invalid'`, a warning.
-- **Playback.** A graph may declare a `window`, a `TimeWindow` of
-  `{ since, until, buckets }` in epoch milliseconds, and an edge a `series`,
-  one count per bucket. At the view's `playhead`, a fractional bucket index,
-  an edge with a series strokes its count there over the heaviest bucket in
+- **Playback.** Playback runs on a clock: a monotonic number in the host's
+  own units (a day, a step, a sequence row, a millisecond), where equal
+  values are simultaneous. A graph may declare a `window`, a `TimeWindow` of
+  `{ since, until, buckets }` on that clock, and an edge a `series`, one
+  count per bucket. `playhead`, `defaultPlayhead` and `onPlayheadChange`
+  carry a clock value in `[since, until]`, clamped; a host wanting dates
+  writes them with `playheadLabel`. At the view's `playhead`, an edge with a series
+  strokes its count there over the heaviest bucket in
   the whole graph, widened by it as by a weight and faded with it, to a
   fifth of its alpha at a count of 0; at `null`, the whole window, every
   edge strokes its `weight`. The library derives neither from the other: a
@@ -250,8 +254,10 @@ one.
   finishes its crossing. An edge carries at most three at once, and a seek
   sends the last two buckets it passed. Under `prefers-reduced-motion` no
   comet is sent and the stroke alone plays. The pane's scrubber seeks,
-  plays from the playhead to the window's end in 10 s, and resets to the
-  whole window.
+  plays from the playhead to the window's end at `playbackSpeed` clock units
+  per real second (default: the window's span over 10 s), and resets to the
+  whole window. It shows the playhead, or the whole window's bounds, through
+  `playheadLabel(at)`; absent, the number.
 - **Identity.** Keep one `graph` object until something in it changes: a new
   object equal to the last rebuilds the layout for nothing, and the view says
   so once. The same for the taxonomy — build it once, outside render; the
@@ -282,7 +288,9 @@ one.
   `'selected-node-missing'`, once per id of `selectedIds` the graph does not
   hold, or of `defaultSelectedIds` the first graph does not, which is not
   selected; and `'tuning-field-ignored'`, once per clause of the
-  tuning or a preset the reader ignores. A host that wants to refuse a
+  tuning or a preset the reader ignores; and `'playback-speed-invalid'`
+  for a `playbackSpeed` not finite and above 0, which plays at the default.
+  A host that wants to refuse a
   bad graph calls it first.
 
 ## The view
@@ -526,7 +534,7 @@ When each output fires. Every node handed out is the host's own object.
 | `onThemeResolved(theme)` | the resolved theme changing — for the host's own chrome; a host that writes it as an ancestor's `data-theme` passes `systemTheme` too, so `'system'` follows the host and not the pane's echo | yes |
 | `onTuningChange(next)` | the control panel, a preset, and the view's retune for a new graph or taxonomy | when the tuning it opens with does not fit the first graph, so the host learns the tuning in effect |
 | `onPlayheadChange(next)` | the scrubber's seek, play and reset | no |
-| `onDiagnostics(diagnostics)` | the defects recomputed — a new graph, taxonomy, colouring, forces' tuning, `presets` or `selectedIds` — an empty list included | yes |
+| `onDiagnostics(diagnostics)` | the defects recomputed — a new graph, taxonomy, colouring, forces' tuning, `presets`, `selectedIds` or `playbackSpeed` — an empty list included | yes |
 | `onHover(node \| null)` | the pointer reaching a node; null 150 ms after it leaves, so a tooltip can be reached | no |
 | `onEdgeHover(edge \| null)` | the pointer on an edge while on no node, a graduated edge handed as the host's edge it stands for; null 150 ms after | no |
 | `onNodeActivate(node)` | a double-click on a node | no |

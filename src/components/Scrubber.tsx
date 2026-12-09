@@ -1,5 +1,5 @@
-// The playhead's control: play/pause, a seek over the window's buckets, a
-// reset to the whole window, and the time at the playhead.
+// The playhead's control: play/pause, a seek over the window, a reset to the
+// whole window, and the clock at the playhead.
 
 import React from 'react'
 import './Scrubber.css'
@@ -7,46 +7,43 @@ import type { TimeWindow } from '../graph/model'
 import { useLatest } from './graph-view/useControllable'
 import { useStrings } from './graph-view/strings'
 
-/** How long play takes from the playhead to the window's end. */
-const PLAY_MS = 10_000
-const DAY_MS = 86_400_000
+/** How long play takes across the whole window at the default speed. */
+const PLAY_S = 10
+const NUMBER = new Intl.NumberFormat()
 
 interface ScrubberProps {
   window: TimeWindow
-  /** A fractional bucket index in `[0, buckets − 1]`, or null for the whole window. */
+  /** A clock value in `[since, until]`, or null for the whole window. */
   playhead: number | null
   onPlayheadChange: (next: number | null) => void
+  label?: (at: number) => string
+  /** Clock units per real second. */
+  speed?: number
 }
 
-export function Scrubber({ window: span, playhead, onPlayheadChange }: ScrubberProps) {
+export function Scrubber({ window: span, playhead, onPlayheadChange, label = NUMBER.format, speed = (span.until - span.since) / PLAY_S }: ScrubberProps) {
   const s = useStrings()
   const [playing, setPlaying] = React.useState(false)
   const latest = useLatest({ playhead, onPlayheadChange })
-  const end = span.buckets - 1
 
   // Play runs from the playhead (the start, from the whole window or the
-  // end) to the end, then pauses.
+  // end) to the end at `speed`, then pauses.
   React.useEffect(() => {
     if (!playing) return
     const from = latest.current.playhead
-    const p0 = from === null || from >= end ? 0 : from
+    const start = from === null || from >= span.until ? span.since : from
     let t0: number | undefined
     let id = requestAnimationFrame(function step(t) {
       t0 ??= t
-      const f = Math.min(1, (t - t0) / PLAY_MS)
-      latest.current.onPlayheadChange(p0 + (end - p0) * f)
-      if (f < 1) id = requestAnimationFrame(step)
+      const at = Math.min(span.until, start + (speed * (t - t0)) / 1000)
+      latest.current.onPlayheadChange(at)
+      if (at < span.until) id = requestAnimationFrame(step)
       else setPlaying(false)
     })
     return () => cancelAnimationFrame(id)
-  }, [playing, end, latest])
+  }, [playing, span.since, span.until, speed, latest])
 
-  const format = React.useMemo(() => {
-    const bucket = (span.until - span.since) / span.buckets
-    const f = new Intl.DateTimeFormat(undefined, bucket >= DAY_MS ? { dateStyle: 'medium' } : { dateStyle: 'medium', timeStyle: 'short' })
-    return (p: number) => f.format(span.since + p * bucket)
-  }, [span.since, span.until, span.buckets])
-
+  const text = playhead === null ? `${label(span.since)} – ${label(span.until)}` : label(playhead)
   const seek = (next: number | null) => {
     setPlaying(false)
     onPlayheadChange(next)
@@ -67,12 +64,13 @@ export function Scrubber({ window: span, playhead, onPlayheadChange }: ScrubberP
       <input
         className="gv-scrubber-seek"
         type="range"
-        min={0}
-        max={end}
+        min={span.since}
+        max={span.until}
         step="any"
-        value={playhead ?? 0}
+        value={playhead ?? span.since}
         onChange={e => seek(Number(e.target.value))}
         aria-label={s.scrubberPlayhead}
+        aria-valuetext={text}
       />
       <button
         className={`gv-scrubber-btn${playhead === null ? ' active' : ''}`}
@@ -85,7 +83,7 @@ export function Scrubber({ window: span, playhead, onPlayheadChange }: ScrubberP
         </svg>
       </button>
       <output className="gv-scrubber-time">
-        {playhead === null ? `${format(0)} – ${format(span.buckets)}` : format(playhead)}
+        {text}
       </output>
     </div>
   )
