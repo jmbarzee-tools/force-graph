@@ -32,7 +32,7 @@ const drawn = vi.hoisted(() => ({
   dimmedNodes: new Set<string>() as ReadonlySet<string>, dimmedEdges: new Set<string>() as ReadonlySet<string>,
   comets: { current: [] as Comet[] }, nodes: [] as { id: string }[], edges: [] as { id: string }[],
   waitingCalls: [] as readonly Call[], busyNodes: new Set<string>() as ReadonlySet<string>,
-  twoWayEdges: new Set<string>() as ReadonlySet<string>, endMarks: [] as readonly EndMark[], absentEdges: [] as readonly { id: string }[], absentNodes: [] as readonly { id: string }[],
+  twoWayEdges: new Set<string>() as ReadonlySet<string>, endMarks: [] as readonly EndMark[],
   hoverCall: (_hit: CallHit | MarkHit | null) => {}, clickCall: (_call: Call) => {},
 }))
 vi.mock('./GraphCanvas', async () => {
@@ -44,14 +44,14 @@ vi.mock('./GraphCanvas', async () => {
     nodes: typeof drawn.nodes; edges: typeof drawn.edges
     glows: readonly Glow[]; comets: typeof drawn.comets; dimmedNodes: ReadonlySet<string>; dimmedEdges: ReadonlySet<string>
     waitingCalls: readonly Call[]; busyNodes: ReadonlySet<string>; onHoverCall: typeof drawn.hoverCall; onClickCall: typeof drawn.clickCall
-    twoWayEdges: ReadonlySet<string>; endMarks: typeof drawn.endMarks; absentEdges: typeof drawn.absentEdges; absentNodes: typeof drawn.absentNodes
+    twoWayEdges: ReadonlySet<string>; endMarks: typeof drawn.endMarks
   }) => {
     drawn.strokes = props.edgeStrokes; drawn.hover = props.onHoverNode; drawn.hoverEdge = props.onHoverEdge; drawn.hoveredEdgeId = props.hoveredEdgeId
     drawn.select = props.onSelectNode; drawn.lasso = props.onLassoSelect; drawn.selected = props.selectedNodeIds; drawn.ring = props.ring; drawn.glows = props.glows; drawn.comets = props.comets; drawn.fill = useContext(FillContext)!
     drawn.nodes = props.nodes; drawn.edges = props.edges
     drawn.dimmedNodes = props.dimmedNodes; drawn.dimmedEdges = props.dimmedEdges
     drawn.waitingCalls = props.waitingCalls; drawn.busyNodes = props.busyNodes; drawn.hoverCall = props.onHoverCall; drawn.clickCall = props.onClickCall
-    drawn.twoWayEdges = props.twoWayEdges; drawn.endMarks = props.endMarks; drawn.absentEdges = props.absentEdges; drawn.absentNodes = props.absentNodes
+    drawn.twoWayEdges = props.twoWayEdges; drawn.endMarks = props.endMarks
     return null
   } }
 })
@@ -208,7 +208,7 @@ const played: Graph = {
 }
 const strokeOf = (id: string) => [...drawn.strokes].find(([edge]) => edge.id === id)![1]
 
-it('strokes an edge at the playhead by its series over the peak, and leaves the simulation be', async () => {
+it('strokes an edge by its weight at every playhead, and leaves the simulation be', async () => {
   const onPlayheadChange = vi.fn()
   const root = newRoot(document.createElement('div'))
   const render = (playhead: number | null) => act(async () => {
@@ -216,14 +216,12 @@ it('strokes an edge at the playhead by its series over the peak, and leaves the 
   })
   await render(null)
   const built = drawn.simulations.length
-  expect(strokeOf('a').width).toBeCloseTo(2.4)
-  expect(strokeOf('a').alpha).toBeCloseTo(0.7)
-  await render(0.5)
-  expect(strokeOf('a').width).toBeCloseTo(1.2 * 1.5)
-  expect(strokeOf('a').alpha).toBeCloseTo(0.7 * (0.2 + 0.8 * 0.5))
+  expect(strokeOf('a')).toMatchObject({ width: 2.4, alpha: 0.7 })
   expect(strokeOf('b').width).toBeCloseTo(1.2 * 1.5)
-  await render(7)
-  expect(strokeOf('a').alpha).toBeCloseTo(0.7)
+  for (const at of [0.5, 1.5]) {
+    await render(at)
+    expect(strokeOf('a')).toMatchObject({ width: 2.4, alpha: 0.7 })
+  }
   expect(drawn.simulations.length).toBe(built)
   expect(onPlayheadChange).not.toHaveBeenCalled()
 })
@@ -241,96 +239,45 @@ describe('a node span', () => {
   }
   const ids = (list: { id: string }[]) => list.map(x => x.id)
   const open = async (props: Partial<GraphViewProps> = {}) => {
-    const el = document.createElement('div')
-    const root = newRoot(el)
-    const render = (playhead: number | null, graph = spanned) => act(async () => {
-      root.render(React.createElement(GraphView, { graph, taxonomy, playhead, defaultSelectedIds: new Set(['a']), ...props }))
+    const root = newRoot(document.createElement('div'))
+    const render = (playhead: number | null) => act(async () => {
+      root.render(React.createElement(GraphView, { graph: spanned, taxonomy, playhead, defaultSelectedIds: new Set(['a']), ...props }))
     })
     await render(null)
-    return Object.assign(render, { el })
+    return render
   }
 
-  it('hides the node and its edges outside it, and shows every node at the whole window', async () => {
-    const render = await open()
-    expect(ids(drawn.nodes)).toEqual(['a', 'b', 'c'])
+  it('draws a node and its edges outside its span, and the hover on it holds across a seek', async () => {
+    const onHover = vi.fn()
+    const render = await open({ onHover })
     await render(0.5)
-    expect([ids(drawn.nodes), ids(drawn.edges)]).toEqual([['c'], []])
-    await render(1.5)
-    expect([ids(drawn.nodes), ids(drawn.edges)]).toEqual([['a', 'c'], ['ac']])
-    await render(2)
-    expect(ids(drawn.nodes)).toEqual(['a', 'b', 'c'])
+    expect([ids(drawn.nodes), ids(drawn.edges)]).toEqual([['a', 'b', 'c'], ['ac', 'bc', 'ab']])
+    await act(async () => drawn.hoverEdge({ id: 'bc', x: 1, y: 1 }))
     await render(3)
-    expect([ids(drawn.nodes), ids(drawn.edges)]).toEqual([['b', 'c'], ['bc']])
-    await render(null)
-    expect(ids(drawn.nodes)).toEqual(['a', 'b', 'c'])
+    expect(drawn.hoveredEdgeId).toBe('bc')
+    await act(async () => drawn.hover('a'))
+    await render(0.5)
+    expect(onHover).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'a' }))
   })
 
-  it('keeps the same simulation, cold and unreheated, across a seek', async () => {
+  it('keeps the same simulation, cold and unreheated, and the same edge list, across a seek', async () => {
     const render = await open()
     const built = drawn.simulations.length
     const sim = drawn.simulations[built - 1] as unknown as Simulation
+    const edges = drawn.edges
     sim.cool()
     const reheat = vi.spyOn(sim, 'reheat')
     for (const t of [0.5, 1.5, 3, null]) await render(t)
     expect(drawn.simulations.length).toBe(built)
+    expect(drawn.edges).toBe(edges)
     expect(reheat).not.toHaveBeenCalled()
     expect(sim.alpha).toBeLessThan(0.0002)
   })
 
-  it('redraws a changed span without rebuilding the simulation', async () => {
-    const render = await open()
-    const built = drawn.simulations.length
-    await render(0.5)
-    await render(0.5, { ...spanned, nodes: spanned.nodes.map(n => (n.id === 'a' ? { ...n, span: { from: 0 } } : n)) })
-    expect(ids(drawn.nodes)).toEqual(['a', 'c'])
-    expect(drawn.simulations.length).toBe(built)
-  })
-
-  it('ends the hover on a node the seek takes away, and keeps its selection', async () => {
-    const onHover = vi.fn()
-    const render = await open({ onHover })
-    await render(1.5)
-    await act(async () => drawn.hover('a'))
-    expect(onHover).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'a' }))
-    await render(3)
-    expect(onHover).toHaveBeenLastCalledWith(null)
-    expect(render.el.querySelector('.gv-graph-hover-tooltip')).toBeNull()
-    expect(drawn.selected).toEqual(new Set(['a']))
-  })
-
-  it('ends the hover on an edge the seek takes away', async () => {
-    const render = await open()
-    await render(1.5)
-    await act(async () => drawn.hoverEdge({ id: 'ac', x: 1, y: 1 }))
-    expect(drawn.hoveredEdgeId).toBe('ac')
-    await render(0.5)
-    expect(drawn.hoveredEdgeId).toBeNull()
-    await render(1.5)
-    expect(drawn.hoveredEdgeId).toBeNull()
-  })
-
-  it('keeps the same edge list across ticks while the playhead hides no node', async () => {
-    const render = await open()
-    const whole = { ...spanned, nodes: spanned.nodes.map(({ span: _span, ...n }) => n) }
-    await render(1, whole)
-    const edges = drawn.edges
-    await render(2, whole)
-    expect(drawn.edges).toBe(edges)
-  })
-
-  it('reports a focus request for an absent node as not shown, and neither selects nor waits', async () => {
+  it('selects a node a focus request names outside its span', async () => {
     const events: string[] = []
-    const render = await open({ playhead: 0.5, defaultSelectedIds: new Set(), focus: { id: 'a', key: 'k' }, onFocusResult: (r, shown) => events.push(`${r.key}:${shown}`), onSelectionChange: n => events.push(`select:${n.map(x => x.id)}`) })
-    await render(0.5)
-    expect(events).toEqual(['k:false'])
-    await render(1.5)
-    expect(events).toEqual(['k:false'])
-  })
-
-  it('says when nothing exists at the playhead, apart from the filter hiding everything', async () => {
-    const render = await open()
-    await render(0.5, { ...spanned, nodes: spanned.nodes.slice(0, 2) })
-    expect(render.el.querySelector('.gv-graph-empty')?.textContent).toBe('Nothing exists at this time.')
+    await open({ playhead: 0.5, defaultSelectedIds: new Set(), focus: { id: 'a', key: 'k' }, onFocusResult: (r, shown) => events.push(`${r.key}:${shown}`), onSelectionChange: n => events.push(`select:${n.map(x => x.id)}`) })
+    expect(events).toEqual(['k:true', 'select:a'])
   })
 })
 
@@ -432,9 +379,9 @@ describe('calls', () => {
   }
   const marked = () => drawn.endMarks.map(m => [m.call.attempt, m.outcome, m.end])
 
-  it('sends a call toward a callee whose span has not begun to its hidden place, never waits, and marks it unreceived there', async () => {
+  it('sends a call toward a callee whose span has not begun down its drawn edge, never waits, and marks it unreceived there', async () => {
     const g = spanned('n1', { from: 2.8 })
-    const render = await view({ dimmedEdges: new Set(['d']) })
+    const render = await view()
     await render(0.5, g)
     drawn.comets.current = []
     await render(1.7, g)
@@ -444,19 +391,22 @@ describe('calls', () => {
     expect(drawn.busyNodes).toEqual(new Set())
     expect(drawn.twoWayEdges).toEqual(new Set())
     expect(marked()).toEqual([[1, 'unreceived', 'callee'], [2, 'unreceived', 'callee']])
-    expect(drawn.absentEdges.map(e => e.id)).toEqual(['d'])
-    expect(drawn.absentNodes.map(n => n.id)).toEqual(['n1'])
-    // The host's dimming reaches the hidden edge the call plays on.
-    expect(drawn.dimmedEdges).toEqual(new Set(['d']))
   })
 
   it('marks a result returning to a caller whose span has ended unreceived at the caller', async () => {
     const render = await view()
     await render(2.6, spanned('n0', { from: 0, until: 2.2 }))
-    // The first attempt, which returned while its caller lived, plays nowhere once the caller is gone.
-    expect(marked()).toEqual([[2, 'unreceived', 'caller']])
-    expect(drawn.absentNodes.map(n => n.id)).toEqual(['n0'])
-    expect(drawn.edges).toEqual([])
+    expect(marked()).toEqual([[1, 'failed', 'callee'], [2, 'unreceived', 'caller']])
+  })
+
+  it('redraws the marks of a changed span without rebuilding the simulation', async () => {
+    const render = await view()
+    await render(1.7)
+    const built = drawn.simulations.length
+    expect(marked()).toEqual([[1, 'failed', 'callee']])
+    await render(1.7, spanned('n1', { from: 2.8 }))
+    expect(marked()).toEqual([[1, 'unreceived', 'callee'], [2, 'unreceived', 'callee']])
+    expect(drawn.simulations.length).toBe(built)
   })
 
   it('shows a mark from the call\'s end on, and every mark over the whole window', async () => {
@@ -518,10 +468,11 @@ describe('calls', () => {
 it('keeps its own playhead from defaultPlayhead, moved by the scrubber', async () => {
   const onPlayheadChange = vi.fn()
   const view = await mount({ defaultPlayhead: 0, onPlayheadChange }, played)
-  expect(strokeOf('a').alpha).toBeCloseTo(0.7 * 0.2)
+  const time = () => view.el.querySelector('.gv-scrubber-time')!.textContent
+  expect(time()).toBe('0')
   await act(async () => view.el.querySelector<HTMLButtonElement>('[aria-label="Whole window"]')!.click())
   expect(onPlayheadChange).toHaveBeenLastCalledWith(null)
-  expect(strokeOf('a').alpha).toBeCloseTo(0.7)
+  expect(time()).toBe('0 – 2')
 })
 
 describe('the scrubber', () => {
@@ -653,9 +604,9 @@ describe('the scrubber', () => {
       expect(note(view.el)).toBe('')
     })
 
-    it('lands a quarter-second before a call time or a span bound', async () => {
+    it('lands a quarter-second before a call time, never a span bound', async () => {
       expect(await landsAt(0, { ...gap, calls: [{ id: 'c', edgeId: 'a', calledAt: 5, endedAt: 5 }] })).toBeCloseTo(4.75)
-      expect(await landsAt(0, { ...gap, nodes: [{ ...gap.nodes[0]!, span: { from: 6 } }, gap.nodes[1]!] })).toBeCloseTo(5.75)
+      expect(await landsAt(0, { ...gap, nodes: [{ ...gap.nodes[0]!, span: { from: 6 } }, gap.nodes[1]!] })).toBeCloseTo(7.75)
     })
 
     it('lands sooner when a call added mid-skip comes first', async () => {

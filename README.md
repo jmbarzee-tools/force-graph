@@ -236,31 +236,24 @@ one.
   chip at its middle from a mid zoom. Changing only labels keeps the layout
   running. A label that is not a string is
   `'edge-label-invalid'`, a warning. A node's `span`, `{ from, until? }` on the
-  playback clock, says when it exists (see Playback).
+  playback clock, says when it exists, which decides only where a call lands
+  on nothing (see Playback).
 - **Playback.** Playback runs on a clock: a monotonic number in the host's
   own units (a day, a step, a sequence row, a millisecond), where equal
   values are simultaneous. A graph may declare a `window`, a `TimeWindow` of
   `{ since, until, buckets }` on that clock, and an edge a `series`, one
   count per bucket. `playhead`, `defaultPlayhead` and `onPlayheadChange`
   carry a clock value in `[since, until]`, clamped; a host wanting dates
-  writes them with `playheadLabel`. At the view's `playhead`, an edge with a series
-  strokes its count there over the heaviest bucket in
-  the whole graph, widened by it as by a weight and faded with it, to a
-  fifth of its alpha at a count of 0; at `null`, the whole window, every
-  edge strokes its `weight`. The library derives neither from the other: a
-  `weight` that reads the whole window is the edge's series total over the
-  heaviest edge's total. A node with a `span` exists from `from` to `until`,
-  both included; no `until` never ends. At a playhead outside it the node and
-  its edges are not drawn and cannot be hovered, clicked, selected or
-  focused, while the simulation keeps it, so a seek never rebuilds or
-  reheats the layout; at `null` every node shows. A selected node that
-  disappears stays selected, undrawn; keyboard focus on one moves to its
-  nearest drawn container, and a focus request for it reports `shown: false`.
-  Search, the colour panel and the controls count what the filter shows,
-  whatever the playhead. An invalid span is
-  `'node-span-invalid'`, a warning, and never hides. Each bucket start the playhead passes moving
+  writes them with `playheadLabel`. The playhead never hides or restyles a
+  node or an edge, and a seek never rebuilds or reheats the layout. A
+  `series` never sets an edge's stroke: a host whose `weight` should read
+  the whole window gives the edge's series total over the heaviest edge's
+  total. A node with a `span` exists
+  from `from` to `until`, both included; no `until` never ends. An invalid
+  span is `'node-span-invalid'`, a warning. Each bucket start the playhead passes moving
   forward sends a comet down every directed dependency edge counting more
-  than 0 there, sized and lit by that count. A comet crosses its edge in
+  than 0 there, sized and lit by that count over the heaviest bucket in the
+  whole graph. A comet crosses its edge in
   0.8 s of real time, whatever the edge's length or the playback's pace, so
   comets that leave together arrive together, and one a pause catches
   finishes its crossing. An edge carries at most three at once, and a seek
@@ -269,10 +262,10 @@ one.
   startedAt?, endedAt?, attempt?, outcome? }`, its times on the clock, each
   played as a comet out, a wait at the callee, a busy callee and the result
   back ([SPEC § Playback](SPEC.md#playback) has the rules), and one that
-  ended badly or landed on an absent node as a mark where it ended. A comet of a
+  ended badly or landed on a node outside its span as a mark where it ended. A comet of a
   call, crossing or waiting, or its mark, hands its record to `onCallHover` and
   `onCallClick`. Changing only `calls` keeps the layout running. Under `prefers-reduced-motion` no
-  comet is sent, a waiting call sits still, and the stroke alone plays.
+  comet is sent and a waiting call sits still.
   The pane's scrubber seeks,
   plays from the playhead to the window's end at `playbackSpeed` clock units
   per real second (default: the window's span over 10 s), skipping a quiet

@@ -116,7 +116,7 @@ describe('GraphCanvas', () => {
     const onHoverNode = vi.fn()
     const onHoverEdge = vi.fn()
     const onHoverCall = vi.fn()
-    const props = { nodes: [], edges: [], absentEdges: [], absentNodes: [], onHoverNode, onHoverEdge, onHoverCall } as unknown as React.ComponentProps<typeof GraphCanvas>
+    const props = { nodes: [], edges: [], onHoverNode, onHoverEdge, onHoverCall } as unknown as React.ComponentProps<typeof GraphCanvas>
     const el = document.body.appendChild(document.createElement('div'))
     const root = createRoot(el)
     act(() => root.render(React.createElement(TaxonomyContext.Provider, { value: createTaxonomy({ styleAxis: 'kind', axes: [{ id: 'kind', label: 'kind' }] }) },
@@ -150,7 +150,7 @@ describe('GraphCanvas', () => {
       selectedNodeIds: new Set(), focusedNodeId: null, highlightedNodes: null, highlightedEdges: null, hoveredNodeId: null,
       hoveredEdgeId: null, flashNode: null, searchMatchIds: null, running: false, edgeStrokes: new Map(), edgeComets: new Map(), edgeOffsets: new Map(), edgeLabels: new Map(),
       undirectedEdges: new Set(), activeSection: null, glows: [], markedEdges: new Set(), dimmedNodes: new Set(), dimmedEdges: new Set(), comets: { current: [] },
-      waitingCalls: [], twoWayEdges: new Set(), busyNodes: new Set(), endMarks: [], absentEdges: [], absentNodes: [], ...props,
+      waitingCalls: [], twoWayEdges: new Set(), busyNodes: new Set(), endMarks: [], ...props,
     }
     const all = { allEndMarks: base.endMarks, ...base } as unknown as React.ComponentProps<typeof GraphCanvas>
     const el = document.body.appendChild(document.createElement('div'))
@@ -311,7 +311,7 @@ describe('GraphCanvas', () => {
         selectedNodeIds: new Set(), focusedNodeId: null, highlightedNodes: null, highlightedEdges: null, hoveredNodeId: null,
         hoveredEdgeId: null, flashNode: null, searchMatchIds: null, running: false, edgeStrokes: new Map(), edgeComets: new Map(), edgeOffsets: new Map(), edgeLabels: new Map(),
         undirectedEdges: new Set(), activeSection: null, glows: [], markedEdges: new Set(), dimmedNodes: new Set(), dimmedEdges: new Set(), comets: { current: [] },
-        waitingCalls, twoWayEdges: new Set(), busyNodes: new Set(), endMarks: [], allEndMarks: [], absentEdges: [], absentNodes: [], onHoverNode: () => {}, onHoverEdge: () => {}, onHoverCall,
+        waitingCalls, twoWayEdges: new Set(), busyNodes: new Set(), endMarks: [], allEndMarks: [], onHoverNode: () => {}, onHoverEdge: () => {}, onHoverCall,
       }) as unknown as React.ComponentProps<typeof GraphCanvas>
       const el = document.body.appendChild(document.createElement('div'))
       const root = createRoot(el)
@@ -346,15 +346,6 @@ describe('GraphCanvas', () => {
       it('marks a result landing on nothing at the caller\'s rim', () => {
         const [x] = chips({ endMarks: [{ call, outcome: 'unreceived', end: 'caller', from: 0 }] })
         expect(x).toBeLessThan(250)
-      })
-
-      it('runs a comet to an absent callee\'s simulated place, its edge undrawn', () => {
-        vi.spyOn(performance, 'now').mockReturnValue(1000)
-        const comets = { current: [{ edgeId: 'e', direction: 'forward' as const, at: 600, intensity: 1, call }] }
-        const heads = (props: Partial<React.ComponentProps<typeof GraphCanvas>>) =>
-          paintFrame({ nodes: [nodes[0]!], edges: [], comets, ...props }).paints.filter(p => p.op === 'fill' && p.y === 200 && p.x! > 200 && p.x! < 300)
-        expect(heads({})).toEqual([])
-        expect(heads({ absentEdges: edges, absentNodes: [nodes[1]!] })).toHaveLength(1)
       })
 
       it('draws each outcome in its own shape', () => {

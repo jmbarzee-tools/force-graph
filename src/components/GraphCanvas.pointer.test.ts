@@ -24,7 +24,7 @@ const render = (extra: Record<string, unknown> = {}) => act(async () => root.ren
     focusedNodeId: null, flashNode: null, searchMatchIds: null, running: false, edgeStrokes: new Map(), edgeComets: new Map(), edgeOffsets: new Map(), edgeLabels: new Map(),
     undirectedEdges: new Set(), activeSection: null, activePushBucket: null, activeGravityBucket: null, activePullEdge: null,
     glows: [], markedEdges: new Set(), dimmedNodes: new Set(), dimmedEdges: new Set(),
-    comets: { current: [] }, waitingCalls: [], twoWayEdges: new Set(), busyNodes: new Set(), endMarks: [], absentEdges: [], absentNodes: [],
+    comets: { current: [] }, waitingCalls: [], twoWayEdges: new Set(), busyNodes: new Set(), endMarks: [],
     // No forceParams, resolved, overlay or theme: only the draw loop reads
     // them, and a canvas with no context never runs it.
     allEndMarks: extra.endMarks ?? [],

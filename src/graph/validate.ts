@@ -116,7 +116,7 @@ export function validateGraph(graph: Graph, taxonomy: Taxonomy): GraphDiagnostic
       out.push({ severity: 'error', code: 'parent-missing', nodeId: node.id, message: `node ${JSON.stringify(node.id)} names parent ${JSON.stringify(node.parentId)}, which is not in the graph` })
     }
     if (node.span !== undefined && !spanOf(node)) {
-      out.push({ severity: 'warning', code: 'node-span-invalid', nodeId: node.id, message: `node ${JSON.stringify(node.id)} has the span ${JSON.stringify(node.span)}, which is not one: it needs finite bounds and until not before from; the node shows at every playhead` })
+      out.push({ severity: 'warning', code: 'node-span-invalid', nodeId: node.id, message: `node ${JSON.stringify(node.id)} has the span ${JSON.stringify(node.span)}, which is not one: it needs finite bounds and until not before from; the node exists at every playhead` })
     }
     const value = engine.styleValueOf(node)
     if (value !== undefined && !declaredValues.has(value)) {
