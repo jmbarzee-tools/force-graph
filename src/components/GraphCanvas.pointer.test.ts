@@ -27,6 +27,7 @@ const render = (extra: Record<string, unknown> = {}) => act(async () => root.ren
     comets: { current: [] }, waitingCalls: [], twoWayEdges: new Set(), busyNodes: new Set(), endMarks: [], absentEdges: [], absentNodes: [],
     // No forceParams, resolved, overlay or theme: only the draw loop reads
     // them, and a canvas with no context never runs it.
+    allEndMarks: extra.endMarks ?? [],
     ...extra,
   } as unknown as React.ComponentProps<typeof GraphCanvas>))))
 
@@ -115,6 +116,28 @@ it('hovers and clicks a call\'s mark, naming its outcome', async () => {
   await fire('pointerdown', rim, 100)
   await fire('pointerup', rim, 100)
   expect(props.onClickCall).toHaveBeenCalledWith(call)
+})
+
+it('fans marks at one end of one edge along the rim, each hit-testable', async () => {
+  const b: SimNode = { ...node, id: 'b', x: 200 }
+  const first = { id: 'c', edgeId: 'e', calledAt: 0, attempt: 1 }
+  const second = { id: 'c', edgeId: 'e', calledAt: 0, attempt: 2 }
+  const early = { call: first, outcome: 'failed' as const, end: 'callee' as const, from: 3 }
+  const late = { call: second, outcome: 'timedOut' as const, end: 'callee' as const, from: 5 }
+  const rim = 300 - engineOf(taxonomy).nodeStyleOf(b).size.r * nodeSizeMul(1, DEFAULT_NODE_SCALE) - 2 - 7
+  // Only the early mark shows: it already takes its place in the fan, and keeps it when the late one appears.
+  await render({ nodes: [node, b], edges: [{ id: 'e', sourceId: 'a', targetId: 'b' }], endMarks: [early], allEndMarks: [late, early] })
+  await fire('pointermove', rim, 100 - 7)
+  expect(props.onHoverCall).toHaveBeenLastCalledWith({ call: first, outcome: 'failed', x: rim, y: 93 })
+  await render({ nodes: [node, b], edges: [{ id: 'e', sourceId: 'a', targetId: 'b' }], endMarks: [late, early], allEndMarks: [late, early] })
+  // Earlier end first (y down: the edge runs along +x, so its tangent is +y).
+  await fire('pointermove', rim, 100 - 7)
+  expect(props.onHoverCall).toHaveBeenLastCalledWith({ call: first, outcome: 'failed', x: rim, y: 93 })
+  await fire('pointermove', rim, 100 + 7)
+  expect(props.onHoverCall).toHaveBeenLastCalledWith({ call: second, outcome: 'timedOut', x: rim, y: 107 })
+  await fire('pointerdown', rim, 107)
+  await fire('pointerup', rim, 107)
+  expect(props.onClickCall).toHaveBeenCalledWith(second)
 })
 
 it('hovers and clicks a mark before the node it overlaps', async () => {

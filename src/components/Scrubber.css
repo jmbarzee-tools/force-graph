@@ -52,4 +52,21 @@
   align-items: center;
   gap: 4px;
 }
+
+/* The sizer holds the notice's width, so the seek track never moves; the live text overlays it. */
+.gv-scrubber-skip {
+  display: inline-grid;
+}
+
+.gv-scrubber-skip-size,
+.gv-scrubber-skip-live {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.gv-scrubber-skip-size {
+  visibility: hidden;
+}
 }
