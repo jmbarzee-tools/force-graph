@@ -23,6 +23,14 @@ describe('a filter entry', () => {
   })
 })
 
+describe('an edge label', () => {
+  it('is a warning when it is not a string', () => {
+    const labels = ['2', '', undefined, 3 as unknown as string]
+    const graph: Graph = { nodes: [node('a'), node('b')], edges: labels.map((label, i) => ({ id: `e${i}`, sourceId: 'a', targetId: 'b', label })) }
+    expect(validateGraph(graph, taxonomy).filter(d => d.code === 'edge-label-invalid').map(d => [d.severity, d.edgeId])).toEqual([['warning', 'e3']])
+  })
+})
+
 describe('a parent cycle', () => {
   const diagnostics = validateGraph(graph, taxonomy)
 

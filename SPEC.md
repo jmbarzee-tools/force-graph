@@ -383,7 +383,9 @@ axis.
   8 px arrowhead toward the dependency, at every zoom; containment is
   undirected. Parallel edges between one pair draw in lanes. A `markedEdges`
   edge gets a dashed band in the label ink behind its own stroke, so it keeps
-  its type's colour and dash.
+  its type's colour and dash. A `label` draws as a chip at the edge's middle,
+  from a scale of 0.6, staggered along the line on labelled parallel edges;
+  it dims with its edge and draws under the comets.
 
 ## Linked views
 

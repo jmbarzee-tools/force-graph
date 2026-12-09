@@ -17,6 +17,7 @@ import type { Glow } from '../graph/glow'
 import { hueFor, pairFor } from '../graph/coloring'
 import type { Fill, ResolvedColoring } from '../graph/coloring'
 import { useTaxonomy } from './graph-view/useTaxonomy'
+import type { EdgeLabel } from './graph-view/edgeLabels'
 import { useFill } from './graph-view/useFill'
 import { useLatest } from './graph-view/useControllable'
 import { usePalette } from './graph-view/usePalette'
@@ -128,6 +129,10 @@ const COMET_TAIL_MAX = 60
 const COMET_STEPS = 10
 
 const LABEL_ELIDE_SCALE = 0.25    // hide name labels below this scale (except hovered/selected)
+const EDGE_LABEL_SCALE = 0.6      // hide edge labels below this scale: they would run into one another and the nodes
+const EDGE_LABEL_PX = 9
+const EDGE_LABEL_PAD = 3
+const EDGE_LABEL_CHIP_ALPHA = 0.9
 
 // A node's rings stack outward, each RING_GAP screen px clear of the one inside it.
 const RING_GAP = 2
@@ -211,6 +216,7 @@ interface GraphCanvasProps {
   edgeStrokes: ReadonlyMap<GraphEdge, EdgeStroke>
   /** Lane offsets in screen pixels for edges that share a pair of endpoints, by edge id; absent means on the line. */
   edgeOffsets: ReadonlyMap<string, number>
+  edgeLabels: ReadonlyMap<string, EdgeLabel>
   undirectedEdges: ReadonlySet<string>
   activeSection: ForceSection
   activePushBucket: string | null
@@ -319,6 +325,7 @@ interface DrawData {
   theme: Theme
   edgeStrokes: ReadonlyMap<GraphEdge, EdgeStroke>
   edgeOffsets: ReadonlyMap<string, number>
+  edgeLabels: ReadonlyMap<string, EdgeLabel>
   undirectedEdges: ReadonlySet<string>
   activeSection: ForceSection
   activePushBucket: string | null
@@ -343,7 +350,7 @@ export function GraphCanvas({
   onDoubleClickNode, onFitView, onHoverNode, onSelectNode, onLassoSelect,
   highlightedNodes, highlightedEdges,
   hoveredNodeId, hoveredEdgeId, onHoverEdge, selectedNodeIds, focusedNodeId, flashNode, searchMatchIds,
-  running, forceParams, resolved, overlay, theme, edgeStrokes, edgeOffsets, undirectedEdges, activeSection, activePushBucket,
+  running, forceParams, resolved, overlay, theme, edgeStrokes, edgeOffsets, edgeLabels, undirectedEdges, activeSection, activePushBucket,
   activeGravityBucket, activePullEdge, nodeScale, glows, ring, markedEdges, dimmedNodes, dimmedEdges, comets,
 }: GraphCanvasProps) {
   const canvasRef = React.useRef<HTMLCanvasElement>(null)
@@ -391,14 +398,14 @@ export function GraphCanvas({
     taxonomy, fill, ring,
     nodes, edges, nodeMap, viewport, glows, markedEdges, dimmedNodes, dimmedEdges, highlightedNodes, highlightedEdges,
     hoveredNodeId, hoveredEdgeId, selectedNodeIds, focusedNodeId, flashNode, searchMatchIds,
-    forceParams, resolved, overlay, theme, edgeStrokes, edgeOffsets, undirectedEdges, activeSection, activePushBucket, activeGravityBucket, activePullEdge, nodeScale, running,
+    forceParams, resolved, overlay, theme, edgeStrokes, edgeOffsets, edgeLabels, undirectedEdges, activeSection, activePushBucket, activeGravityBucket, activePullEdge, nodeScale, running,
     dupNodeIds, activeDupDefKeys, palette, comets,
   })
   drawData.current = {
     taxonomy, fill, ring,
     nodes, edges, nodeMap, viewport, glows, markedEdges, dimmedNodes, dimmedEdges, highlightedNodes, highlightedEdges,
     hoveredNodeId, hoveredEdgeId, selectedNodeIds, focusedNodeId, flashNode, searchMatchIds,
-    forceParams, resolved, overlay, theme, edgeStrokes, edgeOffsets, undirectedEdges, activeSection, activePushBucket, activeGravityBucket, activePullEdge, nodeScale, running,
+    forceParams, resolved, overlay, theme, edgeStrokes, edgeOffsets, edgeLabels, undirectedEdges, activeSection, activePushBucket, activeGravityBucket, activePullEdge, nodeScale, running,
     dupNodeIds, activeDupDefKeys, palette, comets,
   }
 
@@ -725,6 +732,36 @@ export function GraphCanvas({
           ctx.fill()
         }
 
+        ctx.globalAlpha = 1
+      }
+
+      // Edge labels, over every stroke and under the comets.
+      if (vp.scale >= EDGE_LABEL_SCALE) {
+        ctx.font = textFont(EDGE_LABEL_PX, p.fontSans)
+        ctx.textAlign = 'center'
+        ctx.textBaseline = 'middle'
+        const chipH = EDGE_LABEL_PX + EDGE_LABEL_PAD * 2
+        for (const edge of d.edges) {
+          const label = d.edgeLabels.get(edge.id)
+          const src = d.nodeMap.get(edge.sourceId)
+          const tgt = d.nodeMap.get(edge.targetId)
+          if (!label || !src || !tgt) continue
+          const [sx, sy, tx, ty] = segmentOf(edge, src, tgt, vp, d.edgeOffsets)
+          // From the end the lane offsets are taken from, so a pair's stops agree across directions.
+          const [fx, fy, gx, gy] = edge.sourceId < edge.targetId ? [sx, sy, tx, ty] : [tx, ty, sx, sy]
+          const mx = fx + (gx - fx) * label.stop
+          const my = fy + (gy - fy) * label.stop
+          if (mx < -CULL_MARGIN || mx > w + CULL_MARGIN || my < -CULL_MARGIN || my > h + CULL_MARGIN) continue
+          const alpha = edgeDimmedOf(edge) ? dimAlpha : 1
+          const chipW = ctx.measureText(label.text).width + EDGE_LABEL_PAD * 2
+          ctx.globalAlpha = alpha * EDGE_LABEL_CHIP_ALPHA
+          roundRectPath(ctx, mx - chipW / 2, my - chipH / 2, chipW, chipH, chipH / 2)
+          ctx.fillStyle = p.badgeFill
+          ctx.fill()
+          ctx.globalAlpha = alpha
+          ctx.fillStyle = p.badgeText
+          ctx.fillText(label.text, mx, my + 0.5)
+        }
         ctx.globalAlpha = 1
       }
 

@@ -30,7 +30,7 @@ beforeEach(async () => {
     React.createElement(GraphCanvas, {
       ...props, nodes: [node], edges: [], viewport, nodeScale: DEFAULT_NODE_SCALE,
       selectedNodeIds: new Set(), highlightedNodes: null, highlightedEdges: null, hoveredNodeId: null, hoveredEdgeId: null,
-      focusedNodeId: null, flashNode: null, searchMatchIds: null, running: false, edgeStrokes: new Map(), edgeOffsets: new Map(),
+      focusedNodeId: null, flashNode: null, searchMatchIds: null, running: false, edgeStrokes: new Map(), edgeOffsets: new Map(), edgeLabels: new Map(),
       undirectedEdges: new Set(), activeSection: null, activePushBucket: null, activeGravityBucket: null, activePullEdge: null,
       glows: [], markedEdges: new Set(), dimmedNodes: new Set(), dimmedEdges: new Set(),
       // No forceParams, resolved, overlay or theme: only the draw loop reads
