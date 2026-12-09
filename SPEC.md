@@ -469,12 +469,11 @@ nothing (Outcomes, below). An invalid span is
   edge that start together fan out along the rim's tangent, a burst's
   width apart and centred on the edge's line, in the order their calls
   end, then by attempt, so hover and click reach each. A shatter
-  draws in `--gv-diagnostic-error`: a flash, and shards ringing the
-  outcome's glyph that fly out, turning, as it fades. A ripple draws in
-  `--gv-diagnostic-warning`: a flash, and three rings spreading from the
-  glyph. The glyph tells the outcomes apart: `failed` a cross, `timedOut`
-  an hourglass, `cancelled` a bar, `unreceived` a slashed circle. Its
-  first frame is the most legible, the flash whole and the shards just
+  draws in `--gv-diagnostic-error`: a flash, and shards that fly out,
+  turning, as it fades. A ripple draws in `--gv-diagnostic-warning`: a
+  flash, and three rings spreading from it. Colour and shape tell a
+  failure from a missed message; the tooltip alone names the outcome.
+  Its first frame is the most legible, the flash whole and the shards just
   breaking, so one the layer holds as its comet lands reads at once. A
   seek clears them and sends those of the last two times it passes; at
   `null`, the whole window, none shows.
@@ -495,9 +494,8 @@ nothing (Outcomes, below). An invalid span is
   shows a fast-forward glyph and "Skipping a quiet stretch" in a polite
   live region, and its time keeps moving.
 - **Reduced motion.** No comet crosses, so no afterglow shows; a waiting
-  call and a busy ring sit still. A shatter is a still flash and its
-  glyph, a ripple a still flash, ring and glyph, each fading by opacity
-  alone.
+  call and a busy ring sit still. A shatter is a still flash, a ripple
+  a still flash and ring, each fading by opacity alone.
   Skipping still runs: it paces time and moves nothing.
 
 ## Linked views

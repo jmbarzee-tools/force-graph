@@ -18,7 +18,6 @@ are in [`graph.ts`](graph.ts), one per line, grouped by the moment in the story.
 | Comets per edge type | start, signal, activity, child and Nexus edges, each call brighter than its edge and each result darker | any time, in both themes |
 | A quiet stretch skipped | the durable timer; the bar says "Skipping a quiet stretch" | play from T+58 |
 | Dimming | "Dim what this run didn't touch" dims `refund`, `restock` and their edges | turn it on, any time |
-| Edge labels | how many calls each edge carried, `×3` on `charge-card` | any time |
 | A call ends badly and shatters | failed and timed out on `charge-card`; cancelled on `book-courier`; timed out on `send-receipt` | T+24, T+34, T+392, T+530 |
 | A message lands on nothing and ripples | the client's signal to `shipping` before it starts; the courier's result after `shipping` ends | T+14, T+450 |
 | A pause freezes the layer | every comet, afterglow, shatter and ripple holds where it is, and hover still reaches each | pause at T+15 or T+25 |

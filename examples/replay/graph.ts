@@ -102,15 +102,7 @@ const calls: Call[] = [
   { id: 'send-receipt', edgeId: 'order->send-receipt', calledAt: 470, endedAt: 530, outcome: 'timedOut' },
 ]
 
-/** How many calls each edge carried. */
-const callCounts = new Map<string, number>()
-for (const c of calls) callCounts.set(c.edgeId, (callCounts.get(c.edgeId) ?? 0) + 1)
-
-const edges: GraphEdge[] = links.map(([sourceId, targetId, link]) => {
-  const id = `${sourceId}->${targetId}`
-  const n = callCounts.get(id)
-  return { id, sourceId, targetId, values: { link }, label: n ? `×${n}` : undefined }
-})
+const edges: GraphEdge[] = links.map(([sourceId, targetId, link]) => ({ id: `${sourceId}->${targetId}`, sourceId, targetId, values: { link } }))
 
 // Each kind starts in its own row, along it from a fixed seed, so the layout
 // settles the same on every load.
@@ -122,6 +114,7 @@ export const startPositions = new Map(nodes.map(n => [n.id, { x: (rand() - 0.5) 
 export const graph: Graph ={ nodes, edges, window: { since: 0, until: 600, buckets: 60 }, calls }
 
 /** What the run never touched: edges that carried no call, and nodes only those edges reach. */
-export const untouchedEdges = new Set(edges.filter(e => !callCounts.has(e.id)).map(e => e.id))
-const touched = new Set(edges.filter(e => callCounts.has(e.id)).flatMap(e => [e.sourceId, e.targetId]))
+const called = new Set(calls.map(c => c.edgeId))
+export const untouchedEdges = new Set(edges.filter(e => !called.has(e.id)).map(e => e.id))
+const touched = new Set(edges.filter(e => called.has(e.id)).flatMap(e => [e.sourceId, e.targetId]))
 export const untouchedNodes = new Set(nodes.filter(n => !touched.has(n.id)).map(n => n.id))

@@ -437,28 +437,10 @@ function cometAt(px: number, py: number, d: DrawData): CallHit | null {
   }))
 }
 
-/** Traces an outcome's glyph within radius `r` of (x, y): a cross, an hourglass, a bar, a slashed circle. */
-export function traceOutcome(ctx: CanvasRenderingContext2D, outcome: CallOutcome, x: number, y: number, r: number): void {
-  const a = r * 0.6
-  ctx.beginPath()
-  if (outcome === 'failed') {
-    ctx.moveTo(x - a, y - a); ctx.lineTo(x + a, y + a)
-    ctx.moveTo(x + a, y - a); ctx.lineTo(x - a, y + a)
-  } else if (outcome === 'timedOut') {
-    ctx.moveTo(x - a, y - a); ctx.lineTo(x + a, y - a); ctx.lineTo(x - a, y + a); ctx.lineTo(x + a, y + a); ctx.closePath()
-  } else if (outcome === 'cancelled') {
-    ctx.moveTo(x - a, y); ctx.lineTo(x + a, y)
-  } else {
-    const s = a * Math.SQRT1_2
-    ctx.arc(x, y, a, 0, Math.PI * 2)
-    ctx.moveTo(x - s, y + s); ctx.lineTo(x + s, y - s)
-  }
-}
-
 /** Draws a burst `age` through its fade: SPEC › Playback › Outcomes gives the shatter and the ripple; `still` is the reduced-motion form. */
 function drawBurst(
   ctx: CanvasRenderingContext2D, outcome: CallOutcome, x: number, y: number, age: number,
-  color: string, halo: string, alpha: number, still: boolean,
+  color: string, alpha: number, still: boolean,
 ): void {
   const fade = alpha * (1 - age * age)
   const spread = still ? 0 : 1 - (1 - age) ** 3
@@ -494,14 +476,6 @@ function drawBurst(
       ctx.fill()
     }
   }
-  ctx.globalAlpha = fade
-  traceOutcome(ctx, outcome, x, y, BURST_R)
-  ctx.strokeStyle = halo
-  ctx.lineWidth = 4.5
-  ctx.stroke()
-  ctx.strokeStyle = color
-  ctx.lineWidth = 2
-  ctx.stroke()
 }
 
 /** The edges in drawing order, the hovered one last, so no other edge crosses it. */
@@ -1478,7 +1452,7 @@ export function GraphCanvas({
       for (const { hit: { call, outcome, x, y }, age } of burstsShowing(d)) {
         const edge = d.edgeById.get(call.edgeId)!
         const color = outcome === 'unreceived' ? p.diagnosticWarning : p.diagnosticError
-        drawBurst(ctx, outcome, x, y, age, color, p.badgeFill, edgeDimmedOf(edge) ? dimAlpha : 1, reducedMotion())
+        drawBurst(ctx, outcome, x, y, age, color, edgeDimmedOf(edge) ? dimAlpha : 1, reducedMotion())
       }
       ctx.globalAlpha = 1
 
