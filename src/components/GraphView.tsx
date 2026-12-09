@@ -5,6 +5,7 @@ import React from 'react'
 import './GraphView.css'
 import { bucketsPassed, departures, inFlight } from '../graph/comets'
 import type { Comet } from '../graph/comets'
+import { edgeOffsetsOf } from './graph-view/edgeOffsets'
 import { busyAt, callKey, crossings, playableCalls, twoWayEdges, waitingAt } from '../graph/calls'
 import { bucketAt, intensityAt, nodesById, isContainment, peakOf, presentAt, seriesOf, unitWeight, windowOf, withContainmentEdges } from '../graph/model'
 import type { Call, Graph, GraphEdge, GraphNode } from '../graph/model'
@@ -746,21 +747,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   // Parallel dependency edges — two or more between one pair of visible nodes,
   // kept apart — take lanes a few pixels either side of the line so
   // both read. One pass per visible set.
-  const edgeOffsets = React.useMemo(() => {
-    const byPair = new Map<string, string[]>()
-    for (const e of visibleEdges) {
-      if (isContainment(e)) continue
-      const key = e.sourceId < e.targetId ? `${e.sourceId}|${e.targetId}` : `${e.targetId}|${e.sourceId}`
-      const list = byPair.get(key)
-      if (list) list.push(e.id); else byPair.set(key, [e.id])
-    }
-    const out = new Map<string, number>()
-    for (const ids of byPair.values()) {
-      if (ids.length < 2) continue
-      ids.forEach((id, i) => out.set(id, (i - (ids.length - 1) / 2) * 7))
-    }
-    return out
-  }, [visibleEdges])
+  const edgeOffsets = React.useMemo(() => edgeOffsetsOf(visibleEdges, twoWay), [visibleEdges, twoWay])
 
   // Labels read the graph the host holds now, not the simulation's edges.
   const edgeLabels = React.useMemo(() => edgeLabelsOf(visibleEdges, graph.edges), [visibleEdges, graph])

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { COMET_MS, COMETS_PER_EDGE, LANE_PX, bucketsPassed, departures, inFlight, cometLane, progressOf } from './comets'
+import { COMET_MS, COMETS_PER_EDGE, bucketsPassed, departures, inFlight, progressOf } from './comets'
 import type { GraphEdge, TimeWindow } from './model'
 
 const window: TimeWindow = { since: 0, until: 4, buckets: 4 }
@@ -60,14 +60,5 @@ describe('a comet', () => {
     const late = [{ edgeId: 'e', direction: 'forward' as const, at: 9, intensity: 1 }]
     expect(inFlight(kept, late, 10)).toEqual(kept)
     expect(inFlight(kept.slice(0, 1), late, 10)).toHaveLength(2)
-  })
-})
-
-describe('cometLane', () => {
-  it('runs forward to the right of the edge and reverse to its left on a two-way edge, and on the line on any other', () => {
-    expect(cometLane('forward', true)).toBe(LANE_PX)
-    expect(cometLane('reverse', true)).toBe(-LANE_PX)
-    expect(cometLane('forward', false)).toBe(0)
-    expect(cometLane('reverse', false)).toBe(0)
   })
 })

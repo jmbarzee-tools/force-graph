@@ -17,14 +17,6 @@ export const BUCKETS_PER_MOVE = 2
 /** Which way a comet crosses its edge: source to target, or back. */
 export type Direction = 'forward' | 'reverse'
 
-/** How far, in pixels, a comet on a two-way edge runs from the edge's line. */
-export const LANE_PX = 3
-
-/** A comet's offset from its edge's line, positive to the right of the edge's direction: forward to the right and reverse to the left on a two-way edge, none on any other. */
-export function cometLane(direction: Direction, twoWay: boolean): number {
-  return !twoWay ? 0 : direction === 'forward' ? LANE_PX : -LANE_PX
-}
-
 /** One comet: the edge it crosses and which way, when it left (a `performance.now()` time), its intensity in `(0, 1]`, and the call it carries, if any. */
 export interface Comet {
   readonly edgeId: string
