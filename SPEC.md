@@ -439,7 +439,18 @@ and never hides.
   and before any edge; hover and click hand the host the call's record.
   Hover is tested again on each drawn frame, so it ends when its comet
   lands, its call ends, or a seek or filter takes it away.
+- **Skipping.** A stretch is quiet while nothing the filter shows is in
+  flight: no comet still crossing, no call waiting, no callee busy. It
+  lasts until the next event: a call time, the start of a bucket any series
+  counts in, or a span's `from` or `until`; with none, the window's end.
+  During play only, a quiet stretch longer than a second at the clock's
+  speed passes in about half a second of real time, whatever its length,
+  and play is back at the clock's speed a quarter-second (at that speed)
+  before the event. A seek never skips. While play skips, the scrubber
+  shows a fast-forward glyph and "Skipping a quiet stretch" in a polite
+  live region, and its time keeps moving.
 - **Reduced motion.** No comet crosses, and a waiting call sits still.
+  Skipping still runs: it paces time and moves nothing.
 
 ## Linked views
 
