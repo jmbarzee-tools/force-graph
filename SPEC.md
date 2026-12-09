@@ -431,12 +431,27 @@ and never hides.
 - **Which edges.** A call's `edgeId` names one of the host's edges; a
   derived containment edge takes no calls. A call plays on its edge while
   the edge is drawn as given at the playhead: not where a filter, a collapse or a span hides an
-  end. It runs on containment and undirected edges too, since a call has
+  end, unless that end is absent where the call lands on nothing (below)
+  and the other is shown. It runs on containment and undirected edges too, since a call has
   its own direction. An edge with any call sends comets for its calls
   alone, never for its `series`; a graduated edge whose origin has calls
   sends neither.
-- **Pointer.** A call's comet, crossing or waiting, is hit after the nodes
-  and before any edge; hover and click hand the host the call's record.
+- **Outcomes.** A call that ended badly draws one mark, in its edge's
+  stroke colour on a chip of the badge tokens, each outcome its own shape:
+  `failed` a cross, `timedOut` an hourglass, `cancelled` a bar,
+  `unreceived` a slashed circle. A call lands on nothing when its callee is
+  absent at `calledAt`, or else its caller is absent at `endedAt`; it is
+  then `unreceived`, whatever the host says, and its mark sits at that
+  end's rim, showing from `calledAt` or `endedAt` once its comet arrives.
+  Its edge is hidden, but its comet runs the edge's path to the absent
+  end's simulated place. A call landing on nothing at its callee never
+  waits, keeps it busy, or sends a result back. Otherwise a call's
+  `outcome` marks its callee's rim from its end on: `endedAt`, else
+  `startedAt`, else `calledAt`. At `null`, the whole window, every mark
+  shows.
+- **Pointer.** A call's comet, crossing or waiting, or its mark, is hit after the nodes
+  and before any edge; hover and click hand the host the call's record, and
+  hovering a mark names its outcome in a tooltip.
   Hover is tested again on each drawn frame, so it ends when its comet
   lands, its call ends, or a seek or filter takes it away.
 - **Reduced motion.** No comet crosses, and a waiting call sits still.

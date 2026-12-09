@@ -308,7 +308,7 @@ export interface Call {
   endedAt?: number
   /** Which attempt this record is. */
   attempt?: number
-  /** Why the call ended, when not by returning; #225 draws it. */
+  /** Why the call ended, when not by returning, marked where it ended. */
   outcome?: CallOutcome
 }
 

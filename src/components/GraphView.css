@@ -243,6 +243,12 @@
   box-shadow: var(--gv-tooltip-shadow);
 }
 
+/* A call mark's tooltip: its outcome, out of the pointer's way. */
+.gv-graph-mark-tooltip {
+  min-width: 0;
+  pointer-events: none;
+}
+
 /* The host's cross-view button inside the hover tooltip. */
 .gv-tooltip-cross-view {
   margin-top: 8px;

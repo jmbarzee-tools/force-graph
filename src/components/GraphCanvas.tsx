@@ -2,7 +2,7 @@
 
 import { copyKeyOf, isContainment } from '../graph/model'
 import React from 'react'
-import type { Call, GraphEdge } from '../graph/model'
+import type { Call, CallOutcome, GraphEdge } from '../graph/model'
 import type { ForceParams, SimNode } from '../graph/simulation'
 import { bucketOf } from '../graph/forces'
 import type { BandOverlay } from '../graph/forces'
@@ -28,6 +28,7 @@ import type { EdgeStroke, Theme } from '../graph/scheme'
 import { NEUTRAL_STROKE } from '../graph/shapes'
 import { inFlight, progressOf } from '../graph/comets'
 import { callKey } from '../graph/calls'
+import type { EndMark } from '../graph/outcomes'
 import type { Comet, Direction } from '../graph/comets'
 import { reducedMotion } from './graph-view/motion'
 import { glyphOf, withAlpha } from '../graph/scheme'
@@ -134,6 +135,7 @@ const WAIT_R = 6
 const LANE_PX = 3
 const WAIT_PULSE_MS = 1200
 const COMET_HIT_PX = 8
+const MARK_R = 7
 
 const LABEL_ELIDE_SCALE = 0.25    // hide name labels below this scale (except hovered/selected)
 const EDGE_LABEL_SCALE = 0.6      // hide edge labels below this scale: they would run into one another and the nodes
@@ -239,9 +241,15 @@ interface GraphCanvasProps {
   twoWayEdges: ReadonlySet<string>
   /** The nodes busy with a call at the playhead, by id. */
   busyNodes: ReadonlySet<string>
-  /** The call whose comet, crossing or waiting, is under the pointer, or null. */
-  onHoverCall: (call: Call | null) => void
-  /** A click on a call's comet. */
+  /** The marks of the calls that ended badly, showing at the playhead. */
+  endMarks: readonly EndMark[]
+  /** The hidden edges a shown call still plays on, to the end it lands on nothing at. */
+  absentEdges: readonly GraphEdge[]
+  /** The ends those edges reach, absent at the playhead, at their simulated places. */
+  absentNodes: readonly SimNode[]
+  /** The call whose comet or mark is under the pointer, or null. */
+  onHoverCall: (hit: CallHit | null) => void
+  /** A click on a call's comet or mark. */
   onClickCall: (call: Call) => void
   // The glow layer (drawn behind everything). Empty = no overlay.
   glows: Glow[]
@@ -310,8 +318,8 @@ export function edgeAt(
 
 /** A comet's track on screen, rim to rim in its edge's lane; null where the bodies meet. */
 function cometTrack(edge: GraphEdge, direction: Direction, d: DrawData): { x: number; y: number; ux: number; uy: number; length: number } | null {
-  const src = d.nodeMap.get(edge.sourceId)
-  const tgt = d.nodeMap.get(edge.targetId)
+  const src = d.trackNodes.get(edge.sourceId)
+  const tgt = d.trackNodes.get(edge.targetId)
   if (!src || !tgt) return null
   let [sx, sy, tx, ty] = segmentOf(edge, src, tgt, d.viewport, d.edgeOffsets)
   // On a two-way edge: forward to the right of the edge's direction, reverse to its left.
@@ -333,22 +341,42 @@ function cometTrack(edge: GraphEdge, direction: Direction, d: DrawData): { x: nu
   return { x: ax + ux * ar, y: ay + uy * ar, ux, uy, length }
 }
 
-/** Where each waiting call's comet sits: against its callee's rim, once the comet carrying it there has landed. */
-function waitingMarks(d: DrawData): { call: Call; x: number; y: number }[] {
-  const crossing = new Set(d.comets.current.flatMap(c => (c.direction === 'forward' && c.call ? [callKey(c.call)] : [])))
-  const out: { call: Call; x: number; y: number }[] = []
-  for (const call of d.waitingCalls) {
-    const edge = d.edgeById.get(call.edgeId)
-    const track = edge && !crossing.has(callKey(call)) && cometTrack(edge, 'forward', d)
-    if (!track) continue
-    const at = Math.max(0, track.length - WAIT_R)
-    out.push({ call, x: track.x + track.ux * at, y: track.y + track.uy * at })
-  }
-  return out
+/** A call's comet or mark on screen, and the outcome a mark names. */
+export interface CallHit {
+  readonly call: Call
+  readonly x: number
+  readonly y: number
+  readonly outcome?: CallOutcome
 }
 
-/** The call whose comet, crossing or waiting, is within `COMET_HIT_PX` of a screen point: the nearest. */
-function callAt(px: number, py: number, d: DrawData, now: number): Call | null {
+/** Where a call rests `r` short of the rim `direction` reaches, once no comet of it crosses that way; null where it has no track. */
+function restingAt(call: Call, direction: Direction, r: number, d: DrawData): Point | null {
+  const key = callKey(call)
+  const edge = d.edgeById.get(call.edgeId)
+  const track = edge && !d.comets.current.some(c => c.direction === direction && c.call && callKey(c.call) === key) && cometTrack(edge, direction, d)
+  if (!track) return null
+  const at = Math.max(0, track.length - r)
+  return { x: track.x + track.ux * at, y: track.y + track.uy * at }
+}
+
+/** Where each waiting call's comet sits: against its callee's rim, once the comet carrying it there has landed. */
+function waitingMarks(d: DrawData): CallHit[] {
+  return d.waitingCalls.flatMap(call => {
+    const at = restingAt(call, 'forward', WAIT_R, d)
+    return at ? [{ call, ...at }] : []
+  })
+}
+
+/** Where each end mark sits: against its end's rim, once the comet carrying its call there has landed. */
+function endMarkHits(d: DrawData): CallHit[] {
+  return d.endMarks.flatMap(({ call, outcome, end }) => {
+    const at = restingAt(call, end === 'callee' ? 'forward' : 'reverse', MARK_R, d)
+    return at ? [{ call, outcome, ...at }] : []
+  })
+}
+
+/** The call whose comet, crossing or waiting, or mark is within `COMET_HIT_PX` of a screen point: the nearest. */
+function callAt(px: number, py: number, d: DrawData, now: number): CallHit | null {
   const heads = d.comets.current.flatMap(comet => {
     const edge = d.edgeById.get(comet.edgeId)
     const track = comet.call && edge && cometTrack(edge, comet.direction, d)
@@ -356,13 +384,31 @@ function callAt(px: number, py: number, d: DrawData, now: number): Call | null {
     const head = track.length * progressOf(comet, now)
     return [{ call: comet.call!, x: track.x + track.ux * head, y: track.y + track.uy * head }]
   })
-  let hit: Call | null = null
+  let hit: CallHit | null = null
   let nearest = COMET_HIT_PX
-  for (const { call, x, y } of [...heads, ...waitingMarks(d)]) {
-    const dist = Math.hypot(px - x, py - y)
-    if (dist <= nearest) { hit = call; nearest = dist }
+  for (const candidate of [...heads, ...waitingMarks(d), ...endMarkHits(d)]) {
+    const dist = Math.hypot(px - candidate.x, py - candidate.y)
+    if (dist <= nearest) { hit = candidate; nearest = dist }
   }
   return hit
+}
+
+/** Traces an outcome's glyph within radius `r` of (x, y): a cross, an hourglass, a bar, a slashed circle. */
+export function traceOutcome(ctx: CanvasRenderingContext2D, outcome: CallOutcome, x: number, y: number, r: number): void {
+  const a = r * 0.6
+  ctx.beginPath()
+  if (outcome === 'failed') {
+    ctx.moveTo(x - a, y - a); ctx.lineTo(x + a, y + a)
+    ctx.moveTo(x + a, y - a); ctx.lineTo(x - a, y + a)
+  } else if (outcome === 'timedOut') {
+    ctx.moveTo(x - a, y - a); ctx.lineTo(x + a, y - a); ctx.lineTo(x - a, y + a); ctx.lineTo(x + a, y + a); ctx.closePath()
+  } else if (outcome === 'cancelled') {
+    ctx.moveTo(x - a, y); ctx.lineTo(x + a, y)
+  } else {
+    const s = a * Math.SQRT1_2
+    ctx.arc(x, y, a, 0, Math.PI * 2)
+    ctx.moveTo(x - s, y + s); ctx.lineTo(x + s, y - s)
+  }
 }
 
 /** The edges in drawing order, the hovered one last, so no other edge crosses it. */
@@ -382,6 +428,8 @@ interface DrawData {
   edges: GraphEdge[]
   edgeById: Map<string, GraphEdge>
   nodeMap: Map<string, SimNode>
+  /** The nodes a comet runs between: the drawn ones and the absent ends. */
+  trackNodes: ReadonlyMap<string, SimNode>
   viewport: Viewport
   glows: Glow[]
   markedEdges: ReadonlySet<string>
@@ -421,6 +469,7 @@ interface DrawData {
   waitingCalls: readonly Call[]
   twoWayEdges: ReadonlySet<string>
   busyNodes: ReadonlySet<string>
+  endMarks: readonly EndMark[]
 }
 
 export function GraphCanvas({
@@ -431,7 +480,7 @@ export function GraphCanvas({
   hoveredNodeId, hoveredEdgeId, onHoverEdge, selectedNodeIds, focusedNodeId, flashNode, searchMatchIds,
   running, forceParams, resolved, overlay, theme, edgeStrokes, edgeOffsets, edgeLabels, undirectedEdges, activeSection, activePushBucket,
   activeGravityBucket, activePullEdge, nodeScale, glows, ring, markedEdges, dimmedNodes, dimmedEdges, comets,
-  waitingCalls, twoWayEdges, busyNodes, onHoverCall, onClickCall,
+  waitingCalls, twoWayEdges, busyNodes, endMarks, absentEdges, absentNodes, onHoverCall, onClickCall,
 }: GraphCanvasProps) {
   const canvasRef = React.useRef<HTMLCanvasElement>(null)
   const containerRef = React.useRef<HTMLDivElement>(null)
@@ -453,7 +502,11 @@ export function GraphCanvas({
     return m
   }, [nodes])
 
-  const edgeById = React.useMemo(() => new Map(edges.map(e => [e.id, e])), [edges])
+  const edgeById = React.useMemo(() => new Map([...edges, ...absentEdges].map(e => [e.id, e])), [edges, absentEdges])
+  const trackNodes = React.useMemo(
+    () => (absentNodes.length === 0 ? nodeMap : new Map([...nodeMap, ...absentNodes.map(n => [n.id, n] as const)])),
+    [nodeMap, absentNodes],
+  )
 
   // IDs of nodes whose entity appears more than once in the visible set.
   // Computed from the visible `nodes` prop so the halo tracks the current filter.
@@ -478,17 +531,17 @@ export function GraphCanvas({
   // --- Ref-based draw data (updated every render, read by draw loop) ---
   const drawData = React.useRef<DrawData>({
     taxonomy, fill, ring,
-    nodes, edges, edgeById, nodeMap, viewport, glows, markedEdges, dimmedNodes, dimmedEdges, highlightedNodes, highlightedEdges,
+    nodes, edges, edgeById, nodeMap, trackNodes, viewport, glows, markedEdges, dimmedNodes, dimmedEdges, highlightedNodes, highlightedEdges,
     hoveredNodeId, hoveredEdgeId, selectedNodeIds, focusedNodeId, flashNode, searchMatchIds,
     forceParams, resolved, overlay, theme, edgeStrokes, edgeOffsets, edgeLabels, undirectedEdges, activeSection, activePushBucket, activeGravityBucket, activePullEdge, nodeScale, running,
-    dupNodeIds, activeDupDefKeys, palette, comets, waitingCalls, twoWayEdges, busyNodes,
+    dupNodeIds, activeDupDefKeys, palette, comets, waitingCalls, twoWayEdges, busyNodes, endMarks,
   })
   drawData.current = {
     taxonomy, fill, ring,
-    nodes, edges, edgeById, nodeMap, viewport, glows, markedEdges, dimmedNodes, dimmedEdges, highlightedNodes, highlightedEdges,
+    nodes, edges, edgeById, nodeMap, trackNodes, viewport, glows, markedEdges, dimmedNodes, dimmedEdges, highlightedNodes, highlightedEdges,
     hoveredNodeId, hoveredEdgeId, selectedNodeIds, focusedNodeId, flashNode, searchMatchIds,
     forceParams, resolved, overlay, theme, edgeStrokes, edgeOffsets, edgeLabels, undirectedEdges, activeSection, activePushBucket, activeGravityBucket, activePullEdge, nodeScale, running,
-    dupNodeIds, activeDupDefKeys, palette, comets, waitingCalls, twoWayEdges, busyNodes,
+    dupNodeIds, activeDupDefKeys, palette, comets, waitingCalls, twoWayEdges, busyNodes, endMarks,
   }
 
   // Resize observer
@@ -535,9 +588,9 @@ export function GraphCanvas({
   // lands, the call ends, or a seek or filter takes it away.
   const pointerAt = React.useRef<Point | null>(null)
   const hoverCallAt = useLatest((at: Point) => {
-    const call = hitTest(at.x, at.y) ? null : callAt(at.x, at.y, drawData.current, performance.now())
-    onHoverCall(call)
-    return call
+    const hit = hitTest(at.x, at.y) ? null : callAt(at.x, at.y, drawData.current, performance.now())
+    onHoverCall(hit)
+    return hit
   })
 
   const handlePointerDown = React.useCallback((e: React.PointerEvent) => {
@@ -610,8 +663,8 @@ export function GraphCanvas({
     } else if (ds?.type === 'pan' && !ds.moved) {
       // Click on a call's comet → the call; on background → deselect
       const rect = e.currentTarget.getBoundingClientRect()
-      const call = callAt(e.clientX - rect.left, e.clientY - rect.top, drawData.current, performance.now())
-      if (call) onClickCall(call)
+      const hit = callAt(e.clientX - rect.left, e.clientY - rect.top, drawData.current, performance.now())
+      if (hit) onClickCall(hit.call)
       else onSelectNode(null, false)
     } else if (ds?.type === 'lasso' && ds.moved) {
       onLassoSelect(lassoed(ds.path, nodes, viewport))
@@ -863,8 +916,9 @@ export function GraphCanvas({
       }
 
       // Comets: a head and a fading tail, from the rim they leave to the rim
-      // they reach; then each waiting call's head at its callee's rim.
-      if (d.comets.current.length > 0 || d.waitingCalls.length > 0) {
+      // they reach; then each waiting call's head at its callee's rim; then
+      // each end mark, its outcome's glyph in the edge's colour on a chip.
+      if (d.comets.current.length > 0 || d.waitingCalls.length > 0 || d.endMarks.length > 0) {
         const now = performance.now()
         const paint = (edge: GraphEdge) => {
           const color = (d.edgeStrokes.get(edge) ?? NEUTRAL_STROKE).color[d.theme]
@@ -907,6 +961,22 @@ export function GraphCanvas({
           ctx.beginPath()
           ctx.arc(x, y, WAIT_R * (2 + pulse) / 3, 0, Math.PI * 2)
           ctx.fill()
+        }
+        ctx.lineCap = 'round'
+        for (const { call, outcome, x, y } of endMarkHits(d)) {
+          ctx.globalAlpha = paint(d.edgeById.get(call.edgeId)!)
+          const color = ctx.strokeStyle
+          ctx.fillStyle = p.badgeFill
+          ctx.beginPath()
+          ctx.arc(x, y, MARK_R, 0, Math.PI * 2)
+          ctx.fill()
+          traceOutcome(ctx, outcome!, x, y, MARK_R)
+          ctx.strokeStyle = p.badgeText
+          ctx.lineWidth = 3.5
+          ctx.stroke()
+          ctx.strokeStyle = color
+          ctx.lineWidth = 1.5
+          ctx.stroke()
         }
         ctx.lineCap = 'butt'
         ctx.globalAlpha = 1
