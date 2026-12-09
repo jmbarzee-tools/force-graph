@@ -146,6 +146,13 @@ At the bottom, out of the bar's way:
   and the frame rate while the simulation runs;
 - **bottom right** — the control panel.
 
+Above the bottom centre sits the playback bar: the scrubber, then the host's
+`playbackControls` in the bar's own type and spacing. The bar shows for a
+valid `window` or for `playbackControls`; `chrome.scrubber: false` drops the
+scrubber and keeps the bar, hugging the controls, while the host has content
+in it. With neither, no bar shows. A host's buttons in the bar take its button
+look, which the host's own styles override.
+
 `chrome` turns each part off. Every word the pane and its bar render is one
 of `strings`, over the English `DEFAULT_STRINGS`; the control panel's
 equations are notation, and stay.
@@ -396,7 +403,12 @@ result, not focusable, and its edges are not drawn (they do not graduate). At
 `null`, the whole window, every node is present. Absence is a drawing
 decision only: the simulation keeps the node where the filter shows it, so a
 seek never rebuilds or reheats the layout. A node already selected stays
-selected while absent, and returns drawn. An invalid span is `node-span-invalid`
+selected while absent, and returns drawn; keyboard focus on one moves to its
+nearest drawn container, and a hover on one ends. A focus request for an
+absent node reports `shown: false`: it neither selects nor frames, and does
+not wait for the span. Search, the colour panel and the controls read the
+nodes the filter shows, so their counts do not change on a seek. A pane empty
+only at the playhead says "Nothing exists at this time." An invalid span is `node-span-invalid`
 and never hides.
 
 ## Linked views

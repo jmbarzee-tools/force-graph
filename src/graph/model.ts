@@ -68,21 +68,15 @@ export interface GraphNode {
    */
   stack?: boolean
 
-  /**
-   * When the node exists, in the clock's units: from `from` to `until`,
-   * both ends included. Outside it the playhead hides the node and its
-   * edges; the layout keeps it. A missing `until` never ends within the
-   * window. Absent, the node exists throughout. Changing only spans redraws;
-   * it never rebuilds the layout.
-   */
+  /** When the node exists on the clock, both ends included; absent, always. Outside it the playhead hides the node and its edges, and the layout keeps it. Changing only spans redraws. */
   span?: NodeSpan
 }
 
-/** A stretch of the host's clock a node exists over. */
+/** A stretch of the host's clock. */
 export interface NodeSpan {
-  /** The clock value the node begins at. */
+  /** Where it begins. */
   from: number
-  /** The clock value it ends at, not before `from`. Absent, it does not end. */
+  /** Where it ends, not before `from`. Absent, it does not end. */
   until?: number
 }
 
@@ -336,7 +330,7 @@ const redraw: Field<unknown> = { on: 'redraw', same: identical }
 /** What each field of a node, edge and graph costs when it changes. */
 const NODE = {
   id: layout, name: layout, parentId: layout, copyKey: layout, ring: layout, stack: layout,
-  payload: layout, span: { on: 'redraw', same: (a, b) => a === b || (a?.from === b?.from && a?.until === b?.until) },
+  payload: layout, span: { on: 'redraw', same: (a, b) => a?.from === b?.from && a?.until === b?.until },
   values: { on: 'layout', same: sameValues }, badges: { on: 'layout', same: sameList },
 } satisfies Fields<GraphNode>
 const EDGE = {

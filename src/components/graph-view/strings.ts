@@ -60,6 +60,8 @@ export interface GraphViewStrings {
   counts: (nodes: number, edges: number) => string
   /** The canvas's line when the filter hides every node. */
   paneEmpty: string
+  /** The canvas's line when the filter shows nodes but none exists at the playhead. */
+  paneEmptyAtPlayhead: string
   /** The pane's fallback when it throws. */
   paneFailed: string
   /** The canvas's fallback when it throws. */
@@ -351,6 +353,7 @@ export const DEFAULT_STRINGS: GraphViewStrings = {
   paneLabel: counts => `Graph, ${counts}`,
   counts: (nodes, edges) => `${plural(nodes, 'node')}, ${plural(edges, 'edge')}`,
   paneEmpty: 'No nodes match the filter.',
+  paneEmptyAtPlayhead: 'Nothing exists at this time.',
   paneFailed: 'The graph view failed to render.',
   canvasFailed: 'The graph canvas failed to render.',
   fit: 'Fit',

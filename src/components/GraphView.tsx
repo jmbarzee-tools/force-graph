@@ -308,6 +308,8 @@ export interface GraphViewProps {
   playheadLabel?: (at: number) => string
   /** How fast play advances, in clock units per real second: finite and positive. Absent, the window's span over 10 s. */
   playbackSpeed?: number
+  /** The host's own controls, drawn in the playback bar beside the scrubber. */
+  playbackControls?: React.ReactNode
 
   /**
    * The selection the user made — a click, a lasso, Enter, Escape, a search
@@ -395,7 +397,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   search: searchProp, onSearchChange, defaultSearch,
   theme: themeProp, onThemeChange, defaultTheme, systemTheme, tokens,
   tuning: tuningProp, onTuningChange, defaultTuning, presets = TUNING_PRESETS,
-  playhead: playheadProp, onPlayheadChange, defaultPlayhead, playheadLabel, playbackSpeed,
+  playhead: playheadProp, onPlayheadChange, defaultPlayhead, playheadLabel, playbackSpeed, playbackControls,
   onSelectionChange, onNodeActivate, onHover, onEdgeHover, onThemeResolved, onDiagnostics, onSettled,
 }: GraphViewProps, ref) {
   // The taxonomy: the prop, or the context. Neither is a wiring bug a
@@ -664,11 +666,12 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     useVisibleGraph(simRef, simVersion, filter, filterAxes, taxonomy)
   // What the playhead shows of it: a node outside its span, and every edge
   // at it, is neither drawn nor hit. The simulation keeps reading the
-  // filtered set, so a seek moves nothing.
+  // filtered set, so a seek moves nothing. The id set is the filtered one while
+  // the playhead hides nothing, so a reload that changes no span moves no reader.
   const { visibleNodes, visibleEdges, visibleIds } = React.useMemo(() => {
-    const nodes = playhead === null ? filteredNodes : filteredNodes.filter(n => presentAt(hostIndex.get(n.id) ?? n, playhead))
+    const nodes = filteredNodes.filter(n => presentAt(hostIndex.get(n.id) ?? n, playhead))
     const ids = nodes.length === filteredNodes.length ? filteredIds : new Set(nodes.map(n => n.id))
-    return { visibleNodes: nodes, visibleIds: ids, visibleEdges: ids === filteredIds ? filteredEdges : filteredEdges.filter(e => ids.has(e.sourceId) && ids.has(e.targetId)) }
+    return { visibleNodes: nodes, visibleIds: ids, visibleEdges: filteredEdges.filter(e => ids.has(e.sourceId) && ids.has(e.targetId)) }
   }, [filteredNodes, filteredEdges, filteredIds, hostIndex, playhead])
   visibleNodesRef.current = visibleNodes
   const visibleEdgesRef = useLatest(visibleEdges)
@@ -690,6 +693,9 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   }, [visibleEdges, edgeTypes, taxonomy])
   // At a playhead, an edge with a series strokes its count there over the
   // peak of the whole graph, not of what the filter shows; else its weight.
+  // The playback bar: the scrubber over a valid window, and the host's controls.
+  const scrubbing = show.scrubber ? timeWindow : undefined
+  const hasControls = React.Children.count(playbackControls) > 0
   const peak = React.useMemo(() => peakOf(graph.edges, timeWindow), [graph, timeWindow])
   const bucket = timeWindow && playhead !== null ? bucketAt(timeWindow, playhead) : null
   const edgeStrokes = React.useMemo(() => {
@@ -827,7 +833,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   // The glow as drawn: each source restricted to the visible set, the one the
   // colour panel emphasises glowing stronger.
   const [emphasizedGlow, setEmphasizedGlow] = React.useState<string | null>(null)
-  const activeGlows = React.useMemo(() => activeGlowsOf(glow, visibleIds, theme, emphasizedGlow), [glow, visibleIds, theme, emphasizedGlow])
+  const activeGlows = React.useMemo(() => activeGlowsOf(glow, filteredIds, theme, emphasizedGlow), [glow, filteredIds, theme, emphasizedGlow])
 
   // What the colour panel, the view's or the host's, is handed: each tier's
   // value tree while one is shown; a fill absent or on an undeclared axis
@@ -836,14 +842,14 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   const showsPanel = legend !== undefined || show.coloring
   const panel = React.useMemo<ColorPanelProps | undefined>(() => {
     if (!showsPanel) return undefined
-    const tree = (name: keyof Coloring, tier: TierColoring | undefined) => tierTree(name, tier, graph, taxonomy, labels, visibleIds, theme)
+    const tree = (name: keyof Coloring, tier: TierColoring | undefined) => tierTree(name, tier, graph, taxonomy, labels, filteredIds, theme)
     return {
       coloring,
       onColoringChange: coloringWritable ? setColoring : undefined,
       trees: { fill: tree('fill', fillTier) ?? tree('fill', styleTier(taxonomy))!, ring: tree('ring', ringTier), glow: tree('glow', glowTier) },
       emphasize: setEmphasizedGlow,
     }
-  }, [showsPanel, coloring, coloringWritable, setColoring, fillTier, ringTier, glowTier, graph, taxonomy, labels, visibleIds, theme])
+  }, [showsPanel, coloring, coloringWritable, setColoring, fillTier, ringTier, glowTier, graph, taxonomy, labels, filteredIds, theme])
 
   // Canvas glow set: the active glows with the one under the hovered/selected
   // node strengthened, so one surfaces from many faint ones as the pointer
@@ -866,9 +872,9 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
     const sim = simRef.current
     if (!sim) return { visibleMatchIds: new Set<string>(), hiddenMatches: undefined }
     // The host's hook is handed the host's own node, never the simulation's copy.
-    const split = hiddenMatchesOf({ nodes: sim.nodes, filter, taxonomy, axes, visibleIds, matches: node => taxonomy.searchText(hostIndex.get(node.id) ?? node).toLowerCase().includes(lq) })
+    const split = hiddenMatchesOf({ nodes: sim.nodes, filter, taxonomy, axes, visibleIds: filteredIds, matches: node => taxonomy.searchText(hostIndex.get(node.id) ?? node).toLowerCase().includes(lq) })
     return { visibleMatchIds: split.visible, hiddenMatches: split }
-  }, [searchQuery, visibleIds, filter, axes, taxonomy, hostIndex])
+  }, [searchQuery, filteredIds, filter, axes, taxonomy, hostIndex])
 
   // Every node's position, by id: what `getPositions` answers and `onSettled` hears.
   const positions = () => new Map((simRef.current?.nodes ?? []).map(n => [n.id, { x: n.x, y: n.y }]))
@@ -883,12 +889,17 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   })
 
   const { hover: handleHoverNode, hold: holdNodeHover } = useHoverGrace(setHoveredNodeId)
+  // A node the playhead takes away is no longer hovered.
+  React.useEffect(() => {
+    if (hoveredNodeId !== null && !visibleIds.has(hoveredNodeId)) setHoveredNodeId(null)
+  }, [hoveredNodeId, visibleIds, setHoveredNodeId])
   // The edge under the pointer, anchored where the pointer met it; shown only
   // while no node is hovered and only while the edge is drawn.
   const [hoveredEdge, setHoveredEdge] = React.useState<EdgeHover | null>(null)
   const keepEdgeAnchor = React.useCallback((next: EdgeHover | null) => setHoveredEdge(prev => (next && prev?.id === next.id ? prev : next)), [])
   const { hover: handleHoverEdge, hold: holdEdgeHover } = useHoverGrace(keepEdgeAnchor)
-  const shownEdge = hoveredNodeId === null && hoveredEdge && origins.has(hoveredEdge.id) ? hoveredEdge : null
+  const shownEdgeIds = React.useMemo(() => new Set(visibleEdges.map(e => e.id)), [visibleEdges])
+  const shownEdge = hoveredNodeId === null && hoveredEdge && shownEdgeIds.has(hoveredEdge.id) ? hoveredEdge : null
   const shownOrigin = shownEdge && (edgeIndex.get(origins.get(shownEdge.id)!) ?? null)
 
   // What the host hears: the hover, a double-click, the resolved theme and
@@ -959,12 +970,13 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
       setRunning(true)
     }
   }, [onFocusResultRef, running, setRunning, simRef, requestFrame, selectOnly, visibleEdgesRef])
+  const playheadRef = useLatest(playhead)
   const waitRef = React.useRef<{ id: string; request?: FocusRequest; from: FilterState } | null>(null)
   const focusNodeById = React.useCallback((id: string, request?: FocusRequest): boolean => {
     const waiting = waitRef.current
     waitRef.current = null
     const node = graphIndex.get(id)
-    if (!node) { settle(id, request, false); return false }
+    if (!node || !presentAt(node, playheadRef.current)) { settle(id, request, false); return false }
     // A waiting widening is not the host's filter until the host passes it back.
     const base = waiting?.from ?? filterRef.current
     const result = reconcileFilter({ destination: base, source: base, locks, transition: { kind: 'focus', target: { values: node.values } }, taxonomy, axes })
@@ -1169,10 +1181,8 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
   const edgeCount = visibleEdges.length
   const counted = s.counts(nodeCount, edgeCount)
   const [paneFocused, setPaneFocused] = React.useState(false)
-  // A node the playhead hides is not boxed, announced or hit, though it may stay hovered, focused or selected.
-  const shown = (id: string | null) => (id !== null && visibleIds.has(id) ? id : null)
-  const boxedNodeId = shown(hoveredNodeId ?? (paneFocused ? focusedNodeId : null))
-  const focusedNode = shown(focusedNodeId) === null ? undefined : getSimNode(focusedNodeId!)
+  const boxedNodeId = hoveredNodeId ?? (paneFocused ? focusedNodeId : null)
+  const focusedNode = focusedNodeId === null ? undefined : getSimNode(focusedNodeId)
   const contextOf = (node: GraphNode) => {
     const nodeOf = (id: string) => hostIndex.get(id) ?? getSimNode(id)
     return linesOf(engineOf(taxonomy).contextLine(nodeOf(node.id) ?? node, node.parentId === undefined ? undefined : nodeOf(node.parentId)))
@@ -1262,7 +1272,7 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
         <div className="gv-graph-announce" role="status">
           {focusedNode && [focusedNode.name, styleLabelOf(focusedNode), ...contextOf(focusedNode)].map((part, i) => <span key={i}>{i > 0 && ', '}{part}</span>)}
         </div>
-        {nodeCount === 0 && (simRef.current?.nodes.length ?? 0) > 0 && <p className="gv-graph-empty">{s.paneEmpty}</p>}
+        {nodeCount === 0 && (simRef.current?.nodes.length ?? 0) > 0 && <p className="gv-graph-empty">{filteredNodes.length > 0 ? s.paneEmptyAtPlayhead : s.paneEmpty}</p>}
         {shownEdge && shownOrigin && (
           <EdgeHoverTooltip
             hover={shownEdge}
@@ -1356,7 +1366,10 @@ const GraphViewBody = React.forwardRef<GraphViewHandle, GraphViewProps>(function
         </>}
       </div>}
 
-      {show.scrubber && timeWindow && <Scrubber window={timeWindow} playhead={playhead} onPlayheadChange={setPlayhead} label={playheadLabel} speed={speed} />}
+      {(scrubbing || hasControls) && <div className={`gv-playbar${scrubbing ? '' : ' controls-only'}`}>
+        {scrubbing && <Scrubber window={scrubbing}playhead={playhead} onPlayheadChange={setPlayhead} label={playheadLabel} speed={speed} />}
+        {hasControls && <div className="gv-playbar-controls">{playbackControls}</div>}
+      </div>}
 
       {/* Control panel */}
       {show.controls && <GraphControlPanel

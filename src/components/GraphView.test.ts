@@ -7,6 +7,7 @@ import { GraphView } from './GraphView'
 import { NEUTRAL_FILL, pairFor } from '../graph/coloring'
 import type { Coloring, Fill, ResolvedColoring, TierColoring } from '../graph/coloring'
 import type { GraphViewHandle, GraphViewProps } from './GraphView'
+import type { Simulation } from '../graph/simulation'
 import type { ColorPanelProps } from './ColorPanel'
 import { createTaxonomy, engineOf } from '../graph/taxonomy'
 import { createTuning, tuningFromJSON, tuningToJSON } from '../graph/tuning'
@@ -229,11 +230,11 @@ describe('a node span', () => {
     window: { since: 0, until: 4, buckets: 4 },
   }
   const ids = (list: { id: string }[]) => list.map(x => x.id)
-  const open = async () => {
+  const open = async (props: Partial<GraphViewProps> = {}) => {
     const el = document.createElement('div')
     const root = newRoot(el)
     const render = (playhead: number | null, graph = spanned) => act(async () => {
-      root.render(React.createElement(GraphView, { graph, taxonomy, playhead, defaultSelectedIds: new Set(['a']) }))
+      root.render(React.createElement(GraphView, { graph, taxonomy, playhead, defaultSelectedIds: new Set(['a']), ...props }))
     })
     await render(null)
     return Object.assign(render, { el })
@@ -254,13 +255,16 @@ describe('a node span', () => {
     expect(ids(drawn.nodes)).toEqual(['a', 'b', 'c'])
   })
 
-  it('keeps the same simulation across a seek', async () => {
+  it('keeps the same simulation, cold and unreheated, across a seek', async () => {
     const render = await open()
     const built = drawn.simulations.length
-    const sim = drawn.simulations[built - 1]
+    const sim = drawn.simulations[built - 1] as unknown as Simulation
+    sim.cool()
+    const reheat = vi.spyOn(sim, 'reheat')
     for (const t of [0.5, 1.5, 3, null]) await render(t)
     expect(drawn.simulations.length).toBe(built)
-    expect(drawn.simulations[built - 1]).toBe(sim)
+    expect(reheat).not.toHaveBeenCalled()
+    expect(sim.alpha).toBeLessThan(0.0002)
   })
 
   it('redraws a changed span without rebuilding the simulation', async () => {
@@ -272,14 +276,40 @@ describe('a node span', () => {
     expect(drawn.simulations.length).toBe(built)
   })
 
-  it('shows no tooltip for a hidden node it hovers, and keeps its selection', async () => {
-    const render = await open()
-    await render(0.5)
-    await act(async () => drawn.hover('c'))
-    expect(render.el.querySelector('.gv-graph-hover-tooltip')).not.toBeNull()
+  it('ends the hover on a node the seek takes away, and keeps its selection', async () => {
+    const onHover = vi.fn()
+    const render = await open({ onHover })
+    await render(1.5)
     await act(async () => drawn.hover('a'))
+    expect(onHover).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'a' }))
+    await render(3)
+    expect(onHover).toHaveBeenLastCalledWith(null)
     expect(render.el.querySelector('.gv-graph-hover-tooltip')).toBeNull()
     expect(drawn.selected).toEqual(new Set(['a']))
+  })
+
+  it('ends the hover on an edge the seek takes away', async () => {
+    const render = await open()
+    await render(1.5)
+    await act(async () => drawn.hoverEdge({ id: 'ac', x: 1, y: 1 }))
+    expect(drawn.hoveredEdgeId).toBe('ac')
+    await render(0.5)
+    expect(drawn.hoveredEdgeId).toBeNull()
+  })
+
+  it('reports a focus request for an absent node as not shown, and neither selects nor waits', async () => {
+    const events: string[] = []
+    const render = await open({ playhead: 0.5, defaultSelectedIds: new Set(), focus: { id: 'a', key: 'k' }, onFocusResult: (r, shown) => events.push(`${r.key}:${shown}`), onSelectionChange: n => events.push(`select:${n.map(x => x.id)}`) })
+    await render(0.5)
+    expect(events).toEqual(['k:false'])
+    await render(1.5)
+    expect(events).toEqual(['k:false'])
+  })
+
+  it('says when nothing exists at the playhead, apart from the filter hiding everything', async () => {
+    const render = await open()
+    await render(0.5, { ...spanned, nodes: spanned.nodes.slice(0, 2) })
+    expect(render.el.querySelector('.gv-graph-empty')?.textContent).toBe('Nothing exists at this time.')
   })
 })
 
@@ -405,6 +435,32 @@ it('shows no scrubber for a graph without a window, or when chrome turns it off'
   expect((await mount({}, played)).el.querySelector('.gv-scrubber')).not.toBeNull()
   expect((await mount({ chrome: { scrubber: false } }, played)).el.querySelector('.gv-scrubber')).toBeNull()
   expect((await mount({}, { ...played, window: undefined })).el.querySelector('.gv-scrubber')).toBeNull()
+})
+
+describe('the playback bar', () => {
+  const step = React.createElement('button', { className: 'step' }, 'Step')
+  const bar = (el: HTMLElement) => el.querySelector('.gv-playbar')
+
+  it('draws the host\'s playbackControls beside the scrubber', async () => {
+    const { el } = await mount({ playbackControls: step }, played)
+    expect(bar(el)!.querySelector('.gv-playbar-controls .step')!.textContent).toBe('Step')
+    expect(bar(el)!.querySelector('.gv-scrubber')).not.toBeNull()
+  })
+
+  it('keeps the bar with the controls alone when chrome turns the scrubber off, or the graph has no window', async () => {
+    for (const view of [
+      await mount({ playbackControls: step, chrome: { scrubber: false } }, played),
+      await mount({ playbackControls: step }, { ...played, window: undefined }),
+    ]) {
+      expect(bar(view.el)!.querySelector('.step')).not.toBeNull()
+      expect(view.el.querySelector('.gv-scrubber')).toBeNull()
+    }
+  })
+
+  it('shows no bar without a window and without controls', async () => {
+    expect(bar((await mount({}, { ...played, window: undefined })).el)).toBeNull()
+    expect(bar((await mount({ chrome: { scrubber: false } }, played)).el)).toBeNull()
+  })
 })
 
 it('shows the theme button as chrome.themeToggle says, whatever chrome.transport says', async () => {

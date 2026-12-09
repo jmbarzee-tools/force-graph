@@ -25,7 +25,7 @@ import { engineOf } from './taxonomy'
  * series that does not read against the window, a style value the taxonomy
  * does not declare, containment edges that contradict `parentId`,
  * containment edges derived from `parentId` that no type claims
- * (`containment-untyped`), a node span with a bound not finite or `until` before `from` (`node-span-invalid`; the node shows at every playhead). The view adds its own, through
+ * (`containment-untyped`), a node span that is not one (`node-span-invalid`). The view adds its own, through
  * `onDiagnostics`: a colouring tier on an axis the taxonomy does not declare
  * (`coloring-axis-unknown`), a layout scalar's answer not finite or outside
  * [0, 1] (`scalar-answer-refused`), a layout scalar that threw
